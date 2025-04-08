@@ -1,0 +1,62 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:15
+    container_name: mini_logistics_db
+    restart: always
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: logistics
+      POSTGRES_USER: logistics_user
+      POSTGRES_PASSWORD: strongpass
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - logistics_net
+
+  adminer:
+    image: adminer
+    container_name: adminer_ui
+    restart: always
+    ports:
+      - "8081:8080"
+    depends_on:
+      - db
+    networks:
+      - logistics_net
+
+  auth_api:
+    build:
+      context: ./auth-api
+    container_name: auth_api
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=postgresql://logistics_user:strongpass@db:5432/logistics
+      - JWT_SECRET=supersecretjwt
+    depends_on:
+      - db
+    networks:
+      - logistics_net
+
+  frontend:
+    build:
+      context: ./mini-logistics-app
+    container_name: mini_frontend
+    ports:
+      - "8080:80"
+    environment:
+      - VITE_API_URL=http://localhost:3000
+    depends_on:
+      - auth_api
+    networks:
+      - logistics_net
+
+volumes:
+  pgdata:
+
+networks:
+  logistics_net:
+    driver: bridge

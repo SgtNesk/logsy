@@ -1,0 +1,24 @@
+# Node.js modules
+node_modules/
+
+# Log files
+*.log
+npm-debug.log*
+yarn-debug.log*
+
+# Files generati da editor/IDE
+.DS_Store
+.idea/
+.vscode/
+
+# Variabili ambiente (non includere i file .env poiché contengono informazioni sensibili)
+.env
+.env.local
+.env.*.local
+
+# Cartelle di build/output
+dist/
+build/
+
+# Altro
+coverage/

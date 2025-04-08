@@ -1,0 +1,57 @@
+version: "3.8"
+
+services:
+  db:
+    container_name: mini_logistics_db
+    image: postgres:15
+    restart: always
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: logistics
+      POSTGRES_USER: logistics_user
+      POSTGRES_PASSWORD: strongpass
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - logistics_net
+
+  adminer:
+    container_name: mini_adminer_ui
+    image: adminer
+    restart: always
+    ports:
+      - "8081:8080"
+    networks:
+      - logistics_net
+
+  auth_api:
+    build:
+      context: ../auth-api
+    container_name: auth_api
+    ports:
+      - "3000:3000"
+    env_file:
+      - ../auth-api/.env
+    depends_on:
+      - db
+    networks:
+      - logistics_net
+
+  frontend:
+    build:
+      context: .
+    container_name: mini_frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - auth_api
+    networks:
+      - logistics_net
+
+volumes:
+  pgdata:
+
+networks:
+  logistics_net:
+    driver: bridge

@@ -1,0 +1,12 @@
+auth-api:
+  build: .
+  container_name: auth-api
+  ports:
+    - "3000:3000"
+  environment:
+    - DATABASE_URL=postgresql://logistics_user:strongpass@db:5433/logistics
+    - JWT_SECRET=supersecretjwt
+  depends_on:
+    - postgres
+  networks:
+    - backend
