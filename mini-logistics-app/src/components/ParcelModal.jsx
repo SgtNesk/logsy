@@ -16,17 +16,31 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
 
   const handleSave = async () => {
     try {
-      if (!form.recipientName) {
-        alert("Il Destinatario è obbligatorio");
-        return;
+      const requiredFields = [
+        "description",
+        "weight",
+        "senderName",
+        "senderPhone",
+        "senderAddress",
+        "recipientName",
+        "recipientPhone",
+        "recipientAddress",
+      ];
+  
+      for (const field of requiredFields) {
+        if (!form[field]) {
+          alert(`Il campo "${field}" è obbligatorio.`);
+          return;
+        }
       }
-
-      await onSubmit(form); // può essere create o update a seconda del contesto
+  
+      await onSubmit(form); // create o update
       onClose();
     } catch (err) {
       console.error("❌ Errore salvataggio:", err);
     }
   };
+  
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -36,7 +50,12 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
         </h3>
 
         <div className="space-y-3 text-sm">
-          <input className="border p-2 w-full rounded" placeholder="Codice" name="code" value={form.code || ""} onChange={handleChange} />
+        <div>
+          <label className="text-sm font-semibold block mb-1">📦 Codice Pacco (auto-generato)</label>
+          <div className="bg-gray-100 text-gray-600 text-sm p-2 rounded">
+          Il codice verrà creato automaticamente al momento della creazione.
+          </div>
+          </div>
           <input className="border p-2 w-full rounded" placeholder="Descrizione" name="description" value={form.description || ""} onChange={handleChange} />
           <input className="border p-2 w-full rounded" placeholder="Peso (kg)" name="weight" type="number" value={form.weight || ""} onChange={handleChange} />
           <input className="border p-2 w-full rounded" placeholder="Dimensioni" name="dimensions" value={form.dimensions || ""} onChange={handleChange} />

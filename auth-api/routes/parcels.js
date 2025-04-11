@@ -22,34 +22,36 @@ router.get("/", authenticateToken, async (req, res) => {
 // ➕ POST: aggiungi un pacco
 router.post("/", authenticateToken, async (req, res) => {
   try {
-    // Funzione per generare automaticamente un codice pacco leggibile e unico, max 16 caratteri.
     const generateParcelCode = () => {
-      const prefix = "PKG-"; // prefisso per rendere il codice immediatamente riconoscibile
-      const length = 8;      // genera 8 caratteri casuali (in totale 4+8=12 caratteri, rientrano nei 16)
+      const prefix = "PKG-";
       const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-      let result = '';
-      for (let i = 0; i < length; i++) {
-        result += chars.charAt(Math.floor(Math.random() * chars.length));
-      }
-      return prefix + result;
+      const random = Array.from({ length: 8 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+      return prefix + random;
     };
 
-    // Prepara i dati, sovrascrivendo qualsiasi eventuale 'code' inviato dal client.
     const parcelData = {
       ...req.body,
-      code: generateParcelCode()
+      code: generateParcelCode(),
+      weight: parseFloat(req.body.weight || "0"),
+      quantity: parseInt(req.body.quantity || "1"),
+      status: "Ground"
     };
+    
 
-    const newParcel = await prisma.parcel.create({
-      data: parcelData,
-    });
+    console.log("🛠️ Dati ricevuti per la creazione del pacco:", parcelData);
+
+    const newParcel = await prisma.parcel.create({ data: parcelData });
+
     res.status(201).json(newParcel);
   } catch (err) {
     console.error("❌ Errore creazione pacco:", err.message, err.stack);
-    res.status(500).json({ error: "Errore durante la creazione del pacco", details: err.message });
+    res.status(500).json({
+      error: "Errore durante la creazione del pacco",
+      message: err.message,
+      stack: err.stack
+    });
   }
 });
-
 
 // ✏️ PUT: aggiorna un pacco
 router.put("/:id", authenticateToken, async (req, res) => {
