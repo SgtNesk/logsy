@@ -6,7 +6,8 @@ import App from "./pages/Home";
 import Vehicles from "./pages/Vehicles";
 import VehicleDetail from "./pages/VehicleDetail";
 import UsersAdmin from "./pages/UsersAdmin";
-import Warehouse from "./pages/Warehouse"; // 👈 assicurati che sia importato
+import Warehouse from "./pages/Warehouse"; 
+import RoutesPage from "./pages/Routes";
 
 import RequireAuth from "./components/RequireAuth";
 import "./index.css";
@@ -40,7 +41,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           }
         />
         <Route path="/warehouse" element={<Warehouse />} />
-
+        <Route path="/routes" element={<RoutesPage />} />
         <Route
           path="/admin/users"
           element={

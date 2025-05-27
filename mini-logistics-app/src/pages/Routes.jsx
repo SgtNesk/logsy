@@ -1,0 +1,155 @@
+import { useEffect, useState } from "react";
+import Layout from "../components/Layout";
+import { fetchRoutes, deleteRoute, assignRouteToDriver } from "../utils/route";
+import RouteDetailsModal from "../components/RouteDetailsModal";
+
+export default function Routes() {
+  const [routes, setRoutes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [selectedRouteId, setSelectedRouteId] = useState(null);
+  const [driverId, setDriverId] = useState("");
+  const [viewingRoute, setViewingRoute] = useState(null);
+
+  const loadRoutes = async () => {
+    try {
+      setLoading(true);
+      const data = await fetchRoutes();
+      setRoutes(data);
+    } catch (err) {
+      console.error("Errore fetch rotte:", err);
+      setError("Errore nel recupero delle rotte.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm("Vuoi eliminare questa rotta?")) return;
+    try {
+      await deleteRoute(id);
+      await loadRoutes();
+    } catch (err) {
+      alert("Errore eliminazione rotta");
+    }
+  };
+
+  const handleAssign = async () => {
+    if (!selectedRouteId || !driverId) return;
+    try {
+      await assignRouteToDriver(selectedRouteId, driverId);
+      alert("Driver assegnato!");
+      setDriverId("");
+      setSelectedRouteId(null);
+      await loadRoutes();
+    } catch (err) {
+      alert("Errore assegnazione driver");
+    }
+  };
+
+  useEffect(() => {
+    loadRoutes();
+  }, []);
+
+  return (
+    <Layout>
+      <h2 className="text-2xl font-bold mb-4">🚚 Gestione Rotte</h2>
+
+      {error && <p className="text-red-600">{error}</p>}
+
+      {loading ? (
+        <p>Caricamento...</p>
+      ) : (
+        <table className="w-full text-sm border">
+          <thead className="bg-gray-100">
+            <tr>
+              <th className="p-2">ID</th>
+              <th>Origine</th>
+              <th>Destinazione</th>
+              <th>Stato</th>
+              <th>Pacchi</th>
+              <th>Azioni</th>
+            </tr>
+          </thead>
+          <tbody>
+            {routes.map((route) => (
+              <tr key={route.id} className="border-b hover:bg-gray-50">
+                <td className="p-2">{route.id}</td>
+                <td>{route.origin}</td>
+                <td>{route.destination}</td>
+                <td>{route.status || "-"}</td>
+                <td>{route.waybills?.reduce((acc, w) => acc + w.parcels.length, 0) || 0}</td>
+                <td className="flex gap-2 p-2">
+                  <button
+                    className="bg-blue-600 text-white px-3 py-1 rounded text-xs"
+                    title="Assegna driver"
+                    onClick={() => setSelectedRouteId(route.id)}
+                  >
+                    Assegna
+                  </button>
+                  <button
+                    className="bg-gray-600 text-white px-3 py-1 rounded text-xs"
+                    title="Dettagli rotta"
+                    onClick={() => setViewingRoute(route)}
+                  >
+                    Dettagli
+                  </button>
+                  <button
+                    className="bg-red-600 text-white px-3 py-1 rounded text-xs"
+                    title="Elimina rotta"
+                    onClick={() => handleDelete(route.id)}
+                  >
+                    Elimina
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {selectedRouteId && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white p-6 rounded shadow-md w-[400px]">
+            <h3 className="text-lg font-bold mb-4">📤 Assegna Driver alla Rotta #{selectedRouteId}</h3>
+            <select
+              value={driverId}
+              onChange={(e) => setDriverId(e.target.value)}
+              className="border p-2 rounded w-full mb-3"
+            >
+              <option value="">-- Seleziona driver --</option>
+              <option value="1">Mario Rossi</option>
+              <option value="2">Lucia Verdi</option>
+              <option value="3">Altro Driver</option>
+            </select>
+            <div className="flex justify-end gap-2">
+              <button
+                className="bg-green-600 text-white px-4 py-2 rounded"
+                onClick={handleAssign}
+                disabled={!driverId}
+              >
+                ✅ Assegna
+              </button>
+              <button
+                onClick={() => {
+                  setDriverId("");
+                  setSelectedRouteId(null);
+                }}
+                className="px-4 py-2 rounded bg-gray-300"
+              >
+                Annulla
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {viewingRoute && (
+        <RouteDetailsModal
+          route={viewingRoute}
+          onClose={() => setViewingRoute(null)}
+        />
+      )}
+    </Layout>
+  );
+}

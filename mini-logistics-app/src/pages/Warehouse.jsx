@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import Layout from "../components/Layout";
 import ParcelModal from "../components/ParcelModal";
-import { deleteParcel } from "../utils/parcel";
-import { createParcel, updateParcel } from "../utils/parcel";
+import ParcelDetailsModal from "../components/ParcelDetailsModal";
+import CSVImportModal from "../components/CSVImportModal";
+import { deleteParcel, createParcel, updateParcel } from "../utils/parcel";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -12,6 +13,8 @@ export default function Warehouse() {
   const [assignedDriver, setAssignedDriver] = useState("");
   const [creatingParcel, setCreatingParcel] = useState(false);
   const [editingParcel, setEditingParcel] = useState(null);
+  const [viewingParcel, setViewingParcel] = useState(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [error, setError] = useState("");
 
   const token = localStorage.getItem("token");
@@ -37,9 +40,7 @@ export default function Warehouse() {
   };
 
   const handleDeleteParcel = async (id) => {
-    const conferma = window.confirm("Sei sicuro di voler eliminare questo pacco?");
-    if (!conferma) return;
-
+    if (!window.confirm("Sei sicuro di voler eliminare questo pacco?")) return;
     try {
       await deleteParcel(id);
       await fetchParcels();
@@ -47,6 +48,40 @@ export default function Warehouse() {
       console.error("Errore durante l'eliminazione:", err.message);
       setError("Errore durante l'eliminazione del pacco.");
     }
+  };
+
+  const handleCreateRoute = async () => {
+    try {
+      const response = await fetch(`${API_URL}/api/routes`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          parcelIds: selectedParcels,
+          origin: "Centro Logistico Milano",
+          destination: "Destinazioni multiple",
+          departure_time: new Date(),
+          arrival_time: new Date(Date.now() + 2 * 60 * 60 * 1000),
+        }),
+      });
+
+      const result = await response.json();
+      if (!response.ok) throw new Error(result?.error || "Errore creazione rotta");
+
+      alert("✅ Rotta creata con successo!");
+      setSelectedParcels([]);
+      fetchParcels();
+    } catch (err) {
+      console.error("❌ Errore creazione rotta:", err.message);
+      setError("Errore durante la creazione della rotta.");
+    }
+  };
+
+  const handleCSVImport = async () => {
+    await fetchParcels();
+    setImportModalOpen(false);
   };
 
   useEffect(() => {
@@ -58,8 +93,8 @@ export default function Warehouse() {
       <h2 className="text-2xl font-bold mb-4">📦 Magazzino – Gestione Pacchi</h2>
 
       {error && <p className="text-red-600">{error}</p>}
-
-      <table className="w-full border text-sm">
+      <div className="max-h-[800px] overflow-y-auto border rounded">
+      <table className="w-full text-sm">
         <thead className="bg-gray-100">
           <tr>
             <th className="p-2">✔</th>
@@ -68,6 +103,7 @@ export default function Warehouse() {
             <th>Indirizzo</th>
             <th>Telefono</th>
             <th>Stato</th>
+            <th>📍</th>
             <th></th>
           </tr>
         </thead>
@@ -98,26 +134,44 @@ export default function Warehouse() {
                   {p.status}
                 </span>
               </td>
+              <td className="text-center p-2">
+                {p.assignedToRoute ? (
+                  <span title="Assegnato a rotta" className="text-green-500 text-xl">🟢</span>
+                ) : (
+                  <span title="Non assegnato" className="text-gray-300 text-xl">⚪</span>
+                )}
+              </td>
               <td className="p-2 text-right">
-                <button
-                  onClick={() => setEditingParcel(p)}
-                  className="text-blue-600 text-sm underline"
-                >
-                  Modifica
-                </button>
-                <button
-                  onClick={() => handleDeleteParcel(p.id)}
-                  className="text-red-600 text-sm ml-3 underline"
-                >
-                  Elimina
-                </button>
+                <div className="flex gap-2 justify-end">
+                  <button
+                    onClick={() => setViewingParcel(p)}
+                    className="text-blue-600 hover:text-blue-800 text-sm underline"
+                    title="Visualizza i dettagli del pacco"
+                  >
+                    📄
+                  </button>
+                  <button
+                    onClick={() => setEditingParcel(p)}
+                    className="text-yellow-600 hover:text-yellow-800 text-sm underline"
+                    title="Modifica questo pacco"
+                  >
+                    ✏️
+                  </button>
+                  <button
+                    onClick={() => handleDeleteParcel(p.id)}
+                    className="text-red-600 hover:text-red-800 text-sm underline"
+                    title="Elimina questo pacco"
+                  >
+                    🗑️
+                  </button>
+                </div>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-
-      <div className="mt-6 flex items-center gap-4">
+      </div>
+      <div className="sticky bottom-0 bg-white py-4 mt-6 flex items-center gap-4 border-t z-10">
         <select
           className="border p-2 rounded"
           value={assignedDriver}
@@ -133,7 +187,8 @@ export default function Warehouse() {
 
         <button
           className="bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50"
-          disabled={!assignedDriver || selectedParcels.length === 0}
+          disabled={selectedParcels.length === 0}
+          onClick={handleCreateRoute}
         >
           ➕ Crea rotta
         </button>
@@ -150,6 +205,13 @@ export default function Warehouse() {
           className="bg-purple-600 text-white px-4 py-2 rounded"
         >
           ➕ Nuovo Pacco
+        </button>
+
+        <button
+          onClick={() => setImportModalOpen(true)}
+          className="bg-gray-600 text-white px-4 py-2 rounded"
+        >
+          📥 Importa da CSV
         </button>
       </div>
 
@@ -176,6 +238,21 @@ export default function Warehouse() {
           }}
         />
       )}
+
+      {viewingParcel && (
+        <ParcelDetailsModal
+          parcel={viewingParcel}
+          onClose={() => setViewingParcel(null)}
+        />
+      )}
+
+      {importModalOpen && (
+        <CSVImportModal
+          onClose={() => setImportModalOpen(false)}
+          onImport={handleCSVImport} 
+        />
+      )}
+
     </Layout>
   );
 }

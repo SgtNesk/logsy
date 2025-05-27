@@ -9,7 +9,8 @@ const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/users');
 const vehicleRoutes = require('./routes/vehicles');
 const vehicleDocRoutes = require('./routes/vehicleDocuments');
-const parcelsRoute = require('./routes/parcels'); // ✅ Aggiunta qui
+const parcelsRoute = require('./routes/parcels');
+const routeRoutes = require('./routes/routes');
 
 const app = express();
 const prisma = new PrismaClient();
@@ -23,7 +24,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/vehicles', vehicleRoutes);
 app.use('/api/vehicle-docs', vehicleDocRoutes);
-app.use('/api/parcels', parcelsRoute); // ✅ Finalmente montata correttamente
+app.use('/api/parcels', parcelsRoute);
+app.use('/api/routes', routeRoutes);
 
 // 🗂️ Static files (upload documenti)
 app.use('/uploads', express.static('uploads'));

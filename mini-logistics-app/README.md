@@ -26,3 +26,13 @@ rebuild hard
  docker compose build --no-cache
  # Avvia tutti i container in modalità distaccata
  docker compose up -d
+
+ ==============================================
+
+ per la nuova impostazione potrebbe servire anche 
+
+ npx prisma migrate dev --name make-vehicle-optional
+
+ o da adminer 
+ ALTER TABLE "Route" ALTER COLUMN "vehicleId" DROP NOT NULL;
+

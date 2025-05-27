@@ -49,9 +49,11 @@ export default function Navbar() {
             </div>
 
             <nav className="flex flex-col space-y-4">
-              <Link to="/" onClick={() => setOpen(false)}>🏠 Dashboard</Link>
-              <Link to="/vehicles" onClick={() => setOpen(false)}>🚚 Mezzi</Link>
-              <Link to="/warehouse" onClick={() => setOpen(false)}>📦 Magazzino</Link>
+            <Link to="/" onClick={() => setOpen(false)}>🏠 Dashboard</Link>
+            <Link to="/vehicles" onClick={() => setOpen(false)}>🚚 Mezzi</Link>
+            <Link to="/warehouse" onClick={() => setOpen(false)}>📦 Magazzino</Link>
+            <Link to="/routes" onClick={() => setOpen(false)}>🛣️ Rotte</Link>   
+
 
               {user?.roleId === 1 && (
                 <Link to="/admin/users" onClick={() => setOpen(false)}>👤 Utenti</Link>

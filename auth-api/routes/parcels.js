@@ -11,13 +11,21 @@ router.get("/", authenticateToken, async (req, res) => {
   try {
     const parcels = await prisma.parcel.findMany({
       orderBy: { createdAt: "desc" },
+      include: { waybill: true }, 
     });
-    res.json(parcels);
+
+    const result = parcels.map((p) => ({
+      ...p,
+      assignedToRoute: !!p.waybillId, 
+    }));
+
+    res.json(result);
   } catch (err) {
     console.error("❌ Errore nel recupero pacchi:", err);
     res.status(500).json({ error: "Errore nel recupero pacchi" });
   }
 });
+
 
 // ➕ POST: aggiungi un pacco
 router.post("/", authenticateToken, async (req, res) => {
@@ -25,7 +33,7 @@ router.post("/", authenticateToken, async (req, res) => {
     const generateParcelCode = () => {
       const prefix = "PKG-";
       const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-      const random = Array.from({ length: 8 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+      const random = Array.from({ length: 12 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
       return prefix + random;
     };
 
