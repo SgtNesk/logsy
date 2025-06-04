@@ -89,9 +89,11 @@ CREATE TABLE "Route" (
     "id" SERIAL NOT NULL,
     "origin" TEXT NOT NULL,
     "destination" TEXT NOT NULL,
-    "vehicleId" INTEGER NOT NULL,
+    "vehicleId" INTEGER,
+    "driverId" INTEGER,
     "departure_time" TIMESTAMP(3) NOT NULL,
     "arrival_time" TIMESTAMP(3) NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'planned',
 
     CONSTRAINT "Route_pkey" PRIMARY KEY ("id")
 );
@@ -115,13 +117,21 @@ CREATE TABLE "Parcel" (
     "dimensions" TEXT,
     "quantity" INTEGER NOT NULL DEFAULT 1,
     "status" TEXT NOT NULL DEFAULT 'Ground',
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "deliveredAt" TIMESTAMP(3),
+    "trackingNotes" TEXT,
     "senderName" TEXT NOT NULL,
     "senderPhone" TEXT NOT NULL,
     "senderAddress" TEXT NOT NULL,
+    "senderCity" TEXT NOT NULL,
+    "senderProvince" TEXT NOT NULL,
+    "senderZip" TEXT NOT NULL,
     "recipientName" TEXT NOT NULL,
     "recipientPhone" TEXT NOT NULL,
     "recipientAddress" TEXT NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "recipientCity" TEXT NOT NULL,
+    "recipientProvince" TEXT NOT NULL,
+    "recipientZip" TEXT NOT NULL,
     "waybillId" INTEGER,
 
     CONSTRAINT "Parcel_pkey" PRIMARY KEY ("id")
@@ -182,7 +192,10 @@ ALTER TABLE "Maintenance" ADD CONSTRAINT "Maintenance_vehicleId_fkey" FOREIGN KE
 ALTER TABLE "Fine" ADD CONSTRAINT "Fine_vehicleId_fkey" FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Route" ADD CONSTRAINT "Route_vehicleId_fkey" FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Route" ADD CONSTRAINT "Route_vehicleId_fkey" FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Route" ADD CONSTRAINT "Route_driverId_fkey" FOREIGN KEY ("driverId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Waybill" ADD CONSTRAINT "Waybill_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

@@ -31,16 +31,20 @@ model RolePermission {
 }
 
 model User {
-  id         Int     @id @default(autoincrement())
+  id         Int       @id @default(autoincrement())
   name       String
   surname    String
-  email      String  @unique
+  email      String    @unique
   password   String
   roleId     Int
-  role       Role    @relation(fields: [roleId], references: [id])
-  is_deleted Boolean @default(false)
+  role       Role      @relation(fields: [roleId], references: [id])
+  is_deleted Boolean   @default(false)
+
   vehicles   Vehicle[]
   waybills   Waybill[]
+
+  // ✅ Rotte assegnate come driver
+  routesAsDriver Route[] @relation("UserToRoute")
 }
 
 model Vehicle {
@@ -89,13 +93,16 @@ model Fine {
 }
 
 model Route {
-  id             Int      @id @default(autoincrement())
+  id             Int       @id @default(autoincrement())
   origin         String
   destination    String
-  vehicleId      Int?     
-  vehicle        Vehicle? @relation(fields: [vehicleId], references: [id])
+  vehicleId      Int?
+  vehicle        Vehicle?  @relation(fields: [vehicleId], references: [id])
+  driverId       Int?
+  driver         User?     @relation("UserToRoute", fields: [driverId], references: [id])
   departure_time DateTime
   arrival_time   DateTime
+  status         String    @default("planned")
   waybills       Waybill[]
 }
 
@@ -111,28 +118,34 @@ model Waybill {
 
 model Parcel {
   id                Int      @id @default(autoincrement())
-  code              String   @unique               // codice identificativo del pacco (es. NDR001...)
+  code              String   @unique
   description       String
   weight            Float
-  dimensions        String?                         // opzionale
+  dimensions        String?
   quantity          Int      @default(1)
 
-  status            String   @default("Ground")     // Ground, Route, Delivered
+  status            String   @default("Ground")
+  createdAt         DateTime @default(now())
+  deliveredAt       DateTime? 
+  trackingNotes     String?
 
   senderName        String
   senderPhone       String
   senderAddress     String
+  senderCity        String
+  senderProvince    String
+  senderZip         String
 
   recipientName     String
   recipientPhone    String
   recipientAddress  String
-
-  createdAt         DateTime @default(now())
+  recipientCity     String
+  recipientProvince String
+  recipientZip      String
 
   waybill           Waybill? @relation(fields: [waybillId], references: [id])
   waybillId         Int?
 }
-
 
 model VehicleDocument {
   id          Int      @id @default(autoincrement())

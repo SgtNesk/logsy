@@ -10,11 +10,10 @@ router.post("/", authenticateToken, async (req, res) => {
   try {
     const { parcelIds, origin, destination } = req.body;
 
-    if (!Array.isArray(parcelIds) || parcelIds.length === 0) {
-      return res.status(400).json({ error: "Pacchi mancanti" });
+    if (!origin || !destination) {
+      return res.status(400).json({ error: "Origine e destinazione obbligatorie" });
     }
 
-    // Per ora usiamo orari fittizi
     const departure_time = new Date();
     const arrival_time = new Date(Date.now() + 2 * 60 * 60 * 1000); // +2 ore
 
@@ -22,15 +21,17 @@ router.post("/", authenticateToken, async (req, res) => {
       data: {
         origin,
         destination,
-        vehicleId: null, // sarà assegnato in seguito
+        vehicleId: null,
+        driverId: null,
+        status: "planned", // AGGIUNTO
         departure_time,
         arrival_time,
         waybills: {
           create: parcelIds.map((parcelId) => ({
             code: `WBL-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
-            userId: 1, // placeholder: l'admin che sta creando
+            userId: req.user.id,
             parcels: {
-              connect: { id: parcelId }
+              connect: [{ id: parcelId }]
             }
           }))
         }
@@ -55,7 +56,7 @@ router.put("/:id/assign", authenticateToken, async (req, res) => {
 
     const driver = await prisma.user.findUnique({
       where: { id: driverId },
-      include: { vehicles: true }
+      include: { vehicles: true, role: true }
     });
 
     if (!driver || driver.role.name !== "driver") {
@@ -71,7 +72,9 @@ router.put("/:id/assign", authenticateToken, async (req, res) => {
     const updatedRoute = await prisma.route.update({
       where: { id: routeId },
       data: {
-        vehicleId: vehicle.id
+        vehicleId: vehicle.id,
+        driverId: driver.id,
+        status: "ongoing"
       }
     });
 
@@ -79,6 +82,26 @@ router.put("/:id/assign", authenticateToken, async (req, res) => {
   } catch (err) {
     console.error("❌ Errore assegnazione rotta:", err);
     res.status(500).json({ error: "Errore durante l'assegnazione" });
+  }
+});
+
+// ✅ Completa una rotta
+router.put("/:id/complete", authenticateToken, async (req, res) => {
+  try {
+    const routeId = parseInt(req.params.id);
+
+    const completedRoute = await prisma.route.update({
+      where: { id: routeId },
+      data: {
+        status: "completed",
+        arrival_time: new Date()
+      }
+    });
+
+    res.json({ message: "Rotta completata", route: completedRoute });
+  } catch (err) {
+    console.error("❌ Errore completamento rotta:", err);
+    res.status(500).json({ error: "Errore completamento rotta" });
   }
 });
 

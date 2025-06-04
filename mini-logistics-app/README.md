@@ -36,3 +36,8 @@ rebuild hard
  o da adminer 
  ALTER TABLE "Route" ALTER COLUMN "vehicleId" DROP NOT NULL;
 
+========================
+Email: admin@logistics.com
+
+Password: strongpassword123
+

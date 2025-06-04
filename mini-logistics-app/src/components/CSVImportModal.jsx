@@ -14,35 +14,41 @@ export default function CSVImportModal({ onClose, onImport }) {
       skipEmptyLines: true,
       complete: async function (results) {
         const { data } = results;
-      
+
         try {
-          // Aspetta che tutte le chiamate siano completate
           await Promise.all(
             data.map((row) =>
               createParcel({
                 description: row.description,
-                weight: parseFloat(row.weight),
-                dimensions: row.dimensions,
+                weight: parseFloat(row.weight) || 0,
+                dimensions: row.dimensions || "",
                 quantity: parseInt(row.quantity) || 1,
+
                 senderName: row.senderName,
                 senderPhone: row.senderPhone,
                 senderAddress: row.senderAddress,
+                senderCity: row.senderCity,
+                senderProvince: row.senderProvince,
+                senderZip: row.senderZip,
+
                 recipientName: row.recipientName,
                 recipientPhone: row.recipientPhone,
                 recipientAddress: row.recipientAddress,
+                recipientCity: row.recipientCity,
+                recipientProvince: row.recipientProvince,
+                recipientZip: row.recipientZip,
               })
             )
           );
-      
+
           alert("✅ Importazione completata!");
-          await onImport(); // assicurati che fetchParcels venga aspettato
+          await onImport(); // refresh dei dati
           onClose();
         } catch (err) {
           console.error("❌ Errore importazione:", err.message);
           setError("Errore durante l'importazione.");
         }
-      }
-      
+      },
     });
   };
 
@@ -60,7 +66,11 @@ export default function CSVImportModal({ onClose, onImport }) {
 
         <div className="flex justify-end gap-2 mt-4">
           <button onClick={onClose} className="px-4 py-2 bg-gray-200 rounded">Annulla</button>
-          <button onClick={handleImport} className="px-4 py-2 bg-green-600 text-white rounded" disabled={!file}>
+          <button
+            onClick={handleImport}
+            className="px-4 py-2 bg-green-600 text-white rounded"
+            disabled={!file}
+          >
             Importa
           </button>
         </div>

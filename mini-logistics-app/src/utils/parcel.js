@@ -1,11 +1,10 @@
 // src/utils/parcel.js
 
 const API_URL = import.meta.env.VITE_API_URL;
-const token = localStorage.getItem("token");
-
 
 // POST: Crea pacco
 export async function createParcel(data) {
+  const token = localStorage.getItem("token"); // ✅ Spostato qui
   try {
     const res = await fetch(`${API_URL}/api/parcels`, {
       method: "POST",
@@ -27,16 +26,18 @@ export async function createParcel(data) {
     throw err;
   }
 }
+
 // ✏️ Funzione per aggiornare un pacco
 export async function updateParcel(id, updatedData) {
+  const token = localStorage.getItem("token"); // ✅ Spostato qui
   try {
     const res = await fetch(`${API_URL}/api/parcels/${id}`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`
+        Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify(updatedData)
+      body: JSON.stringify(updatedData),
     });
 
     if (!res.ok) {
@@ -50,14 +51,16 @@ export async function updateParcel(id, updatedData) {
     throw err;
   }
 }
+
 // 🗑️ Nuova funzione: elimina pacco
 export async function deleteParcel(id) {
+  const token = localStorage.getItem("token"); // ✅ Spostato qui
   try {
     const res = await fetch(`${API_URL}/api/parcels/${id}`, {
       method: "DELETE",
       headers: {
-        Authorization: `Bearer ${token}`
-      }
+        Authorization: `Bearer ${token}`,
+      },
     });
 
     if (!res.ok) {
