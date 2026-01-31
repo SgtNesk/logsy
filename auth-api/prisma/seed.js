@@ -7,141 +7,137 @@ async function main() {
   console.log('🌱 Avvio seeding...');
 
   // --- Roles ---
-  const rolesCount = await prisma.role.count();
-  if (rolesCount === 0) {
+  const adminRole = await prisma.role.findUnique({ where: { name: 'Admin' } });
+  const driverRole = await prisma.role.findUnique({ where: { name: 'Driver' } });
+  const dispatcherRole = await prisma.role.findUnique({ where: { name: 'Dispatcher' } });
+
+  if (!adminRole || !driverRole || !dispatcherRole) {
     await prisma.role.createMany({
       data: [
-        { id: 1, name: 'Admin' },
-        { id: 2, name: 'Driver' },
-        { id: 3, name: 'Dispatcher' },
+        { name: 'Admin' },
+        { name: 'Driver' },
+        { name: 'Dispatcher' },
       ],
+      skipDuplicates: true,
     });
-    console.log('Roles seeded');
+    console.log('✅ Roles seeded');
   }
+
+  // Get fresh role references
+  const admin = await prisma.role.findUniqueOrThrow({ where: { name: 'Admin' } });
+  const driver = await prisma.role.findUniqueOrThrow({ where: { name: 'Driver' } });
 
   // --- Users ---
   const usersCount = await prisma.user.count();
   if (usersCount === 0) {
-    const hashedPassword = await bcrypt.hash('strongpassword123', 10);
+    const hashedAdmin = await bcrypt.hash('admin123', 10);
+    const hashedDriver = await bcrypt.hash('driver123', 10);
+    
     await prisma.user.createMany({
       data: [
         {
-          id: 1,
           name: 'Admin',
-          surname: 'User',
-          email: 'admin@logistics.com',
-          password: hashedPassword,
-          roleId: 1,
+          surname: 'Logsy',
+          email: 'admin@logsy.it',
+          password: hashedAdmin,
+          roleId: admin.id,
         },
         {
-          id: 2,
-          name: 'Dispatcher',
-          surname: 'User',
-          email: 'dispatcher@logistics.com',
-          password: hashedPassword,
-          roleId: 3,
-        },
-        {
-          id: 3,
-          name: 'Driver',
-          surname: 'One',
-          email: 'driver1@logistics.com',
-          password: hashedPassword,
-          roleId: 2,
-        },
-        {
-          id: 4,
           name: 'Marco',
           surname: 'Rossi',
-          email: 'driver2@logistics.com',
-          password: hashedPassword,
-          roleId: 2,
+          email: 'marco@logsy.it',
+          password: hashedDriver,
+          roleId: driver.id,
         },
         {
-          id: 5,
+          name: 'Luca',
+          surname: 'Bianchi',
+          email: 'luca@logsy.it',
+          password: hashedDriver,
+          roleId: driver.id,
+        },
+        {
           name: 'Francesca',
           surname: 'Verdi',
-          email: 'driver3@logistics.com',
-          password: hashedPassword,
-          roleId: 2,
+          email: 'francesca@logsy.it',
+          password: hashedDriver,
+          roleId: driver.id,
         },
       ],
+      skipDuplicates: true,
     });
-    console.log('Users seeded');
+    console.log('✅ Users seeded');
   }
+
+  // Get admin user for vehicle assignment
+  const adminUser = await prisma.user.findFirst({ where: { email: 'admin@logsy.it' } });
 
   // --- Vehicles ---
   const vehiclesCount = await prisma.vehicle.count();
-  if (vehiclesCount === 0) {
+  if (vehiclesCount === 0 && adminUser) {
     await prisma.vehicle.createMany({
       data: [
         {
-          id: 1,
-          plate: 'ABC123',
+          plate: 'AB123CD',
           model: 'Fiat Ducato',
-          year: 2018,
-          total_km: 150000,
+          year: 2022,
+          total_km: 5000,
           status: 'attivo',
-          assignedUserId: 3,
+          assigned_user_id: adminUser.id,
         },
         {
-          id: 2,
-          plate: 'XYZ789',
+          plate: 'XY789ZW',
           model: 'Ford Transit',
-          year: 2020,
-          total_km: 120000,
+          year: 2021,
+          total_km: 8000,
           status: 'attivo',
-          assignedUserId: 3,
+          assigned_user_id: adminUser.id,
         },
         {
-          id: 3,
-          plate: 'LMN456',
+          plate: 'LM456NO',
           model: 'Mercedes Sprinter',
-          year: 2019,
-          total_km: 130000,
+          year: 2020,
+          total_km: 15000,
           status: 'attivo',
-          assignedUserId: 3,
+          assigned_user_id: adminUser.id,
         },
       ],
+      skipDuplicates: true,
     });
-    console.log('Vehicles seeded');
+    console.log('✅ Vehicles seeded');
   }
 
   // --- Routes ---
   const routesCount = await prisma.route.count();
-  if (routesCount === 0) {
-    await prisma.route.createMany({
-      data: [
-        {
-          origin: 'Milano',
-          destination: 'Roma',
-          departure_time: new Date(),
-          arrival_time: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
-          status: 'planned',
-          vehicleId: 1,
-          driverId: 3,
-        },
-        {
-          origin: 'Torino',
-          destination: 'Genova',
-          departure_time: new Date(),
-          arrival_time: new Date(Date.now() + 1 * 24 * 60 * 60 * 1000),
-          status: 'planned',
-          vehicleId: 2,
-          driverId: 3,
-        },
-        {
-          origin: 'Venezia',
-          destination: 'Firenze',
-          departure_time: new Date(),
-          arrival_time: new Date(Date.now() + 1 * 24 * 60 * 60 * 1000),
-          status: 'planned',
-          vehicleId: 3,
-          driverId: 3,
-        },
-      ],
-    });
-    console.log('Routes seeded');
+  if (routesCount === 0 && adminUser) {
+    const firstVehicle = await prisma.vehicle.findFirst();
+    
+    if (firstVehicle) {
+      await prisma.route.createMany({
+        data: [
+          {
+            origin: 'Milano',
+            destination: 'Roma',
+            departure_time: new Date(),
+            arrival_time: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
+            status: 'PLANNED',
+            vehicle_id: firstVehicle.id,
+            driver_id: adminUser.id,
+          },
+          {
+            origin: 'Torino',
+            destination: 'Genova',
+            departure_time: new Date(),
+            arrival_time: new Date(Date.now() + 1 * 24 * 60 * 60 * 1000),
+            status: 'PLANNED',
+            vehicle_id: firstVehicle.id,
+            driver_id: adminUser.id,
+          },
+        ],
+        skipDuplicates: true,
+      });
+      console.log('✅ Routes seeded');
+    }
   }
 
   // --- Parcels ---
@@ -150,48 +146,69 @@ async function main() {
     await prisma.parcel.createMany({
       data: [
         {
-          code: 'PARC001',
-          description: 'Elettronica',
-          weight: 5.0,
-          dimensions: '30x20x10',
+          code: 'PKG-2026-001',
+          description: 'Elettronica / Componenti',
+          weight: 5.5,
+          dimensions: '30x20x15',
           quantity: 1,
-          status: 'Ground',
-          senderName: 'Mario Rossi',
-          senderPhone: '1234567890',
-          senderAddress: 'Via Roma 1',
-          senderCity: 'Milano',
-          senderProvince: 'MI',
-          senderZip: '20121',
-          recipientName: 'Luigi Verdi',
-          recipientPhone: '0987654321',
-          recipientAddress: 'Via Dante 2',
-          recipientCity: 'Roma',
-          recipientProvince: 'RM',
-          recipientZip: '00185',
+          status: 'PENDING',
+          sender_name: 'Mario Rossi S.r.l.',
+          sender_phone: '+39 02 1234567',
+          sender_address: 'Via Roma 1',
+          sender_city: 'Milano',
+          sender_province: 'MI',
+          sender_zip: '20100',
+          recipient_name: 'Luigi Verdi',
+          recipient_phone: '+39 06 9876543',
+          recipient_address: 'Via Dante 2',
+          recipient_city: 'Roma',
+          recipient_province: 'RM',
+          recipient_zip: '00100',
         },
         {
-          code: 'PARC002',
+          code: 'PKG-2026-002',
           description: 'Abbigliamento',
           weight: 2.0,
           dimensions: '40x30x5',
           quantity: 2,
-          status: 'Ground',
-          senderName: 'Anna Bianchi',
-          senderPhone: '1122334455',
-          senderAddress: 'Corso Italia 10',
-          senderCity: 'Torino',
-          senderProvince: 'TO',
-          senderZip: '10121',
-          recipientName: 'Giulia Neri',
-          recipientPhone: '5544332211',
-          recipientAddress: 'Via Porto 5',
-          recipientCity: 'Genova',
-          recipientProvince: 'GE',
-          recipientZip: '16121',
+          status: 'PENDING',
+          sender_name: 'Fashion Store',
+          sender_phone: '+39 011 1234567',
+          sender_address: 'Corso Italia 10',
+          sender_city: 'Torino',
+          sender_province: 'TO',
+          sender_zip: '10100',
+          recipient_name: 'Giulia Neri',
+          recipient_phone: '+39 010 5544332',
+          recipient_address: 'Via Porto 5',
+          recipient_city: 'Genova',
+          recipient_province: 'GE',
+          recipient_zip: '16100',
+        },
+        {
+          code: 'PKG-2026-003',
+          description: 'Libri e Media',
+          weight: 3.2,
+          dimensions: '25x25x10',
+          quantity: 1,
+          status: 'PENDING',
+          sender_name: 'Publishing House',
+          sender_phone: '+39 055 1122334',
+          sender_address: 'Via dei Servi 1',
+          sender_city: 'Firenze',
+          sender_province: 'FI',
+          sender_zip: '50100',
+          recipient_name: 'Andrea Conti',
+          recipient_phone: '+39 041 5544332',
+          recipient_address: 'Calle larga 22',
+          recipient_city: 'Venezia',
+          recipient_province: 'VE',
+          recipient_zip: '30100',
         },
       ],
+      skipDuplicates: true,
     });
-    console.log('Parcels seeded');
+    console.log('✅ Parcels seeded');
   }
 
   console.log('✅ Seeding completato!');
