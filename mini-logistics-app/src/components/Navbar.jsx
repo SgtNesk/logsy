@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-const API_URL = window.__ENV?.VITE_API_URL || "http://localhost:3000";
+import { API_URL } from "../utils/api";
 
 export default function Navbar() {
   const [user, setUser] = useState(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const userRole = localStorage.getItem("userRole");
   const navigate = useNavigate();
 
@@ -16,7 +17,7 @@ export default function Navbar() {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((res) => res.json())
-      .then((data) => setUser(data.user))
+      .then(setUser)
       .catch(() => {
         localStorage.removeItem("token");
         setUser(null);
@@ -34,64 +35,81 @@ export default function Navbar() {
 
   // Nav items: Home, Flotta, Dipendenti, Magazzino, Report
   const navItems = [
-    { label: "Home", icon: "🏠", href: "/", show: true },
-    { label: "Flotta", icon: "🚚", href: "/vehicles", show: !isDriver },
-    { label: "Dipendenti", icon: "👥", href: "/employees", show: isAdmin },
-    { label: "Magazzino", icon: "📦", href: "/warehouse", show: !isDriver },
-    { label: "Report", icon: "📊", href: "/reports", show: !isDriver },
+    { label: "Home", icon: "🏠", href: "/" },
+    { label: "Flotta", icon: "🚚", href: "/vehicles" },
+    { label: "Dipendenti", icon: "👥", href: "/employees" },
+    { label: "Magazzino", icon: "📦", href: "/warehouse" },
+    { label: "Report", icon: "📊", href: "/report" },
   ];
 
-  const visibleItems = navItems.filter((item) => item.show);
+  const visibleItems = navItems.filter((item) => {
+    if (item.href === "/employees") return isAdmin;
+    if (item.href === "/vehicles" || item.href === "/warehouse" || item.href === "/reports") return !isDriver;
+    return true;
+  });
 
-  // Navbar orizzontale semplice per TUTTI gli schermi
+  // ===== DESKTOP: Sidebar collapsabile sinistra =====
   return (
     <>
-      {/* Navbar desktop - top fixed */}
-      <nav className="hidden md:flex fixed top-0 left-0 right-0 h-16 bg-slate-900 text-white shadow-lg z-50 justify-between items-center px-6 md:px-12">
-        {/* Logo + brand */}
+      {/* Sidebar Desktop */}
+      <aside
+        className={`hidden md:flex fixed left-0 top-0 h-screen bg-slate-900 text-white shadow-lg z-40 flex-col transition-all duration-300 ${
+          sidebarOpen ? "w-64" : "w-20"
+        }`}
+      >
+        {/* Logo */}
         <Link
           to="/"
-          className="text-xl font-bold flex items-center gap-2 hover:text-slate-300 transition"
+          className="flex items-center gap-3 px-4 py-6 hover:bg-slate-800 transition border-b border-slate-700"
         >
-          <span className="text-2xl">🚚</span>
-          <span>Logsy</span>
+          <span className="text-3xl">🚚</span>
+          {sidebarOpen && <span className="text-lg font-bold">Logsy</span>}
         </Link>
 
-        {/* Nav links center */}
-        <div className="flex gap-8">
+        {/* Toggle button */}
+        <button
+          onClick={() => setSidebarOpen(!sidebarOpen)}
+          className="flex items-center justify-center mx-2 my-2 p-2 hover:bg-slate-800 rounded transition text-xl"
+          title={sidebarOpen ? "Comprimi" : "Espandi"}
+        >
+          {sidebarOpen ? "«" : "»"}
+        </button>
+
+        {/* Nav links */}
+        <nav className="flex-1 px-2 py-4 space-y-2">
           {visibleItems.map((item) => (
             <Link
               key={item.href}
               to={item.href}
-              className="flex items-center gap-2 hover:bg-slate-800 px-3 py-2 rounded transition text-sm font-medium"
+              className="flex items-center gap-3 px-4 py-3 hover:bg-slate-800 rounded transition font-medium text-sm"
               title={item.label}
             >
-              <span className="text-lg">{item.icon}</span>
-              <span>{item.label}</span>
+              <span className="text-2xl flex-shrink-0">{item.icon}</span>
+              {sidebarOpen && <span>{item.label}</span>}
             </Link>
           ))}
-        </div>
+        </nav>
 
-        {/* User section */}
+        {/* User & Logout */}
         {user && (
-          <div className="flex items-center gap-3">
-            <span className="text-sm">{user.name}</span>
+          <div className="border-t border-slate-700 p-4 space-y-2">
+            {sidebarOpen && (
+              <div className="text-xs text-slate-300 truncate">
+                {user.name}
+              </div>
+            )}
             <button
               onClick={handleLogout}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 rounded transition text-sm font-medium"
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 rounded transition text-sm font-medium"
             >
-              Esci
+              <span>🚪</span>
+              {sidebarOpen && <span>Esci</span>}
             </button>
           </div>
         )}
-      </nav>
+      </aside>
 
-      {/* Spacer desktop */}
-      <div className="hidden md:block h-16" />
-
-      {/* Navbar mobile - bottom fixed */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 h-24 z-50" />
-
+      {/* ===== MOBILE: Bottom Tab Navigation ===== */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-slate-900 text-white shadow-2xl z-50 border-t border-slate-700">
         <div className="flex justify-around h-24">
           {visibleItems.map((item) => (

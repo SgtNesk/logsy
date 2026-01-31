@@ -30,15 +30,15 @@ async function main() {
   // --- Users ---
   const usersCount = await prisma.user.count();
   if (usersCount === 0) {
-    const hashedAdmin = await bcrypt.hash('admin123', 10);
+    const hashedAdmin = await bcrypt.hash('strongpassword123', 10);
     const hashedDriver = await bcrypt.hash('driver123', 10);
     
     await prisma.user.createMany({
       data: [
         {
           name: 'Admin',
-          surname: 'Logsy',
-          email: 'admin@logsy.it',
+          surname: 'Logistics',
+          email: 'admin@logistics.com',
           password: hashedAdmin,
           roleId: admin.id,
         },
@@ -70,11 +70,14 @@ async function main() {
   }
 
   // Get admin user for vehicle assignment
-  const adminUser = await prisma.user.findFirst({ where: { email: 'admin@logsy.it' } });
+  const adminUser = await prisma.user.findFirst({ where: { email: 'admin@logistics.com' } });
+  console.log('Admin user found:', adminUser ? adminUser.email : 'NOT FOUND');
 
   // --- Vehicles ---
   const vehiclesCount = await prisma.vehicle.count();
-  if (vehiclesCount === 0 && adminUser) {
+  console.log('Vehicles count:', vehiclesCount, 'Admin:', !!adminUser);
+  if (vehiclesCount === 0) {
+    const assignedId = adminUser?.id || null;
     await prisma.vehicle.createMany({
       data: [
         {
@@ -83,7 +86,7 @@ async function main() {
           year: 2022,
           total_km: 5000,
           status: 'attivo',
-          assignedUserId: adminUser.id,
+          assignedUserId: assignedId,
         },
         {
           plate: 'XY789ZW',
@@ -91,7 +94,7 @@ async function main() {
           year: 2021,
           total_km: 8000,
           status: 'attivo',
-          assignedUserId: adminUser.id,
+          assignedUserId: assignedId,
         },
         {
           plate: 'LM456NO',
@@ -99,7 +102,7 @@ async function main() {
           year: 2020,
           total_km: 15000,
           status: 'attivo',
-          assignedUserId: adminUser.id,
+          assignedUserId: assignedId,
         },
       ],
       skipDuplicates: true,
@@ -109,7 +112,7 @@ async function main() {
 
   // --- Routes ---
   const routesCount = await prisma.route.count();
-  if (routesCount === 0 && adminUser) {
+  if (routesCount === 0) {
     const firstVehicle = await prisma.vehicle.findFirst();
     const drivers = await prisma.user.findMany({ where: { role: { name: 'Driver' } } });
     

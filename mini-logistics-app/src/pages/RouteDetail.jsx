@@ -10,6 +10,8 @@ const mockRoute = {
   status: "in_progress",
   totalDistance: "128 km",
   estimatedTime: "4h 32m",
+  startTime: "08:00",
+  currentTime: "11:45",
   deliveries: [
     {
       id: 1,
@@ -60,19 +62,24 @@ const mockRoute = {
 };
 
 const statusConfig = {
-  delivered: { icon: "✓", color: "bg-green-500", label: "Consegnato" },
-  in_progress: { icon: "→", color: "bg-blue-500", label: "In corso" },
-  pending: { icon: "○", color: "bg-gray-400", label: "In attesa" },
-  failed: { icon: "✕", color: "bg-red-500", label: "Fallito" },
+  delivered: { icon: "✓", color: "bg-green-500", label: "Consegnato", textColor: "text-green-700" },
+  in_progress: { icon: "→", color: "bg-blue-500", label: "In corso", textColor: "text-blue-700" },
+  pending: { icon: "○", color: "bg-gray-400", label: "In attesa", textColor: "text-gray-700" },
+  failed: { icon: "✕", color: "bg-red-500", label: "Fallito", textColor: "text-red-700" },
 };
 
 export default function RouteDetail() {
   const navigate = useNavigate();
   const [expandedDelivery, setExpandedDelivery] = useState(null);
 
+  const completed = mockRoute.deliveries.filter((d) => d.status === "delivered").length;
+  const total = mockRoute.deliveries.length;
+  const progress = (completed / total) * 100;
+
   return (
     <Layout>
-      <div className="max-w-4xl mx-auto">
+      <div className="max-w-6xl mx-auto">
+        {/* Header */}
         <div className="card p-6 border border-slate-200 mb-8">
           <button onClick={() => navigate(-1)} className="text-slate-600 hover:text-slate-900 mb-4 font-medium">
             ← Indietro
@@ -111,80 +118,126 @@ export default function RouteDetail() {
           </div>
         </div>
 
-        <div className="card p-6 border border-slate-200 mb-8">
-          <p className="text-sm font-medium text-slate-600 mb-4">Progresso consegne</p>
-          <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
-            <div
-              className="bg-gradient-to-r from-green-500 to-blue-500 h-full transition-all duration-500"
-              style={{ width: "60%" }}
-            ></div>
-          </div>
-          <p className="text-xs text-slate-600 mt-2">3 di 5 consegne completate (60%)</p>
-        </div>
-
-        <div className="card p-6 border border-slate-200">
-          <h2 className="text-2xl font-bold text-slate-900 mb-8">Sequenza consegne</h2>
-
-          <div className="relative">
-            {mockRoute.deliveries.map((delivery, idx) => {
-              const config = statusConfig[delivery.status];
-              const isLast = idx === mockRoute.deliveries.length - 1;
-
-              return (
-                <div key={delivery.id} className="mb-8 relative">
-                  {!isLast && (
-                    <div className="absolute left-4 top-12 bottom-0 w-1 bg-slate-200"></div>
-                  )}
-
-                  <div className="flex items-start gap-6">
-                    <div
-                      className={`w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-sm flex-shrink-0 relative z-10 ${config.color}`}
-                    >
-                      {config.icon}
-                    </div>
-
-                    <div
-                      className="flex-1 card p-4 border border-slate-200 hover:shadow-md transition cursor-pointer"
-                      onClick={() =>
-                        setExpandedDelivery(
-                          expandedDelivery === delivery.id ? null : delivery.id
-                        )
-                      }
-                    >
-                      <div className="flex items-start justify-between mb-2">
-                        <div>
-                          <h4 className="font-bold text-slate-900">{delivery.order}</h4>
-                          <p className="text-sm text-slate-600 mt-1">{delivery.address}</p>
-                        </div>
-                        <span className={`badge ${delivery.status === "delivered" ? "badge-success" : delivery.status === "in_progress" ? "badge-info" : "badge-warning"}`}>
-                          {config.label}
-                        </span>
-                      </div>
-
-                      {delivery.timestamp && (
-                        <p className="text-xs text-slate-500 mt-2">⏰ {delivery.timestamp}</p>
-                      )}
-
-                      {expandedDelivery === delivery.id && (
-                        <div className="mt-4 pt-4 border-t border-slate-200 space-y-3">
-                          <div>
-                            <p className="text-xs font-medium text-slate-600">DESTINATARIO</p>
-                            <p className="text-sm text-slate-900 mt-1">{delivery.recipientName}</p>
-                          </div>
-                          <div>
-                            <p className="text-xs font-medium text-slate-600">NOTE</p>
-                            <p className="text-sm text-slate-900 mt-1">{delivery.notes}</p>
-                          </div>
-                          <button className="mt-3 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-sm text-slate-900 rounded-lg transition font-medium">
-                            📸 Vedi foto firma
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+          {/* Progress Bar + Mappa */}
+          <div className="lg:col-span-1 space-y-6">
+            {/* Progress Section */}
+            <div className="card p-6 border border-slate-200">
+              <p className="text-sm font-semibold text-slate-900 mb-4">Progresso rotta</p>
+              <div className="space-y-3">
+                <div className="w-full bg-slate-200 rounded-full h-4 overflow-hidden">
+                  <div
+                    className="bg-gradient-to-r from-green-500 to-blue-500 h-full transition-all duration-500"
+                    style={{ width: `${progress}%` }}
+                  ></div>
                 </div>
-              );
-            })}
+                <p className="text-2xl font-bold text-slate-900">{completed}/{total}</p>
+                <p className="text-xs text-slate-600">Consegne completate ({Math.round(progress)}%)</p>
+              </div>
+
+              {/* Stats */}
+              <div className="mt-6 space-y-3">
+                <div className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
+                  <span className="text-sm text-slate-600">Consegnati</span>
+                  <span className="font-bold text-green-600">{completed}</span>
+                </div>
+                <div className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
+                  <span className="text-sm text-slate-600">In corso</span>
+                  <span className="font-bold text-blue-600">1</span>
+                </div>
+                <div className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
+                  <span className="text-sm text-slate-600">In attesa</span>
+                  <span className="font-bold text-gray-600">2</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Mappa Placeholder */}
+            <div className="card p-6 border border-slate-200 overflow-hidden">
+              <p className="text-sm font-semibold text-slate-900 mb-3">Percorso</p>
+              <div className="w-full h-64 bg-gradient-to-br from-slate-100 to-slate-200 rounded-lg flex items-center justify-center border border-slate-300 relative">
+                <div className="text-center">
+                  <div className="text-3xl mb-2">🗺️</div>
+                  <p className="text-xs text-slate-600">Mappa interattiva</p>
+                  <p className="text-xs text-slate-500 mt-1">Integrabile con Leaflet/Mapbox</p>
+                </div>
+                {/* Marker example */}
+                <div className="absolute top-8 left-8 w-6 h-6 bg-green-500 rounded-full border-2 border-white shadow-lg"></div>
+                <div className="absolute top-20 left-16 w-6 h-6 bg-green-500 rounded-full border-2 border-white shadow-lg"></div>
+                <div className="absolute top-32 left-24 w-6 h-6 bg-blue-500 rounded-full border-2 border-white shadow-lg animate-pulse"></div>
+                <div className="absolute bottom-8 right-8 w-6 h-6 bg-gray-400 rounded-full border-2 border-white shadow-lg"></div>
+              </div>
+              <p className="text-xs text-slate-500 mt-2">🟢 Completate • 🔵 In corso • ⚫ In attesa</p>
+            </div>
+          </div>
+
+          {/* Timeline Verticale */}
+          <div className="lg:col-span-2">
+            <div className="card p-6 border border-slate-200">
+              <h2 className="text-lg font-bold text-slate-900 mb-6">📍 Sequenza consegne</h2>
+
+              <div className="space-y-4">
+                {mockRoute.deliveries.map((delivery, idx) => {
+                  const config = statusConfig[delivery.status];
+
+                  return (
+                    <div
+                      key={delivery.id}
+                      className={`relative pb-6 ${idx !== mockRoute.deliveries.length - 1 ? "border-b border-slate-200" : ""}`}
+                    >
+                      {/* Timeline dot + line */}
+                      <div className="flex gap-4">
+                        {/* Numero fermata */}
+                        <div
+                          className={`flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center font-bold text-white text-sm ${config.color} shadow-md`}
+                        >
+                          {idx + 1}
+                        </div>
+
+                        {/* Content */}
+                        <div
+                          className="flex-1 cursor-pointer hover:bg-slate-50 p-3 rounded-lg transition"
+                          onClick={() => setExpandedDelivery(expandedDelivery === delivery.id ? null : delivery.id)}
+                        >
+                          {/* Header */}
+                          <div className="flex justify-between items-start mb-2">
+                            <div className="flex-1">
+                              <h4 className="font-bold text-slate-900">{delivery.order}</h4>
+                              <p className="text-sm text-slate-600 mt-1">{delivery.address}</p>
+                            </div>
+                            <span className={`badge ${delivery.status === "delivered" ? "badge-success" : delivery.status === "in_progress" ? "badge-info" : "badge-warning"}`}>
+                              {config.label}
+                            </span>
+                          </div>
+
+                          {/* Timestamp */}
+                          {delivery.timestamp && (
+                            <p className="text-xs text-slate-500 font-medium">⏰ {delivery.timestamp}</p>
+                          )}
+
+                          {/* Expanded Details */}
+                          {expandedDelivery === delivery.id && (
+                            <div className="mt-4 pt-4 border-t border-slate-200 space-y-3 bg-slate-50 p-3 rounded-lg">
+                              <div>
+                                <p className="text-xs font-semibold text-slate-600 uppercase">Destinatario</p>
+                                <p className="text-sm text-slate-900 mt-1">{delivery.recipientName}</p>
+                              </div>
+                              <div>
+                                <p className="text-xs font-semibold text-slate-600 uppercase">Note</p>
+                                <p className="text-sm text-slate-900 mt-1">{delivery.notes}</p>
+                              </div>
+                              <button className="mt-3 px-3 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-sm text-slate-900 rounded-lg transition font-medium">
+                                📸 Vedi foto firma
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
       </div>

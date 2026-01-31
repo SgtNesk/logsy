@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Layout from "../components/Layout";
 
-const API_URL = import.meta.env.VITE_API_URL || window.__ENV?.VITE_API_URL || "http://localhost:3000";
+import { API_URL } from "../utils/api";
 
 const statusConfig = {
   attivo: { badge: "badge-success", label: "Attivo", icon: "🟢" },

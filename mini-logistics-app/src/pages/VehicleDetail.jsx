@@ -4,7 +4,7 @@ import Layout from "../components/Layout";
 import QRCode from "qrcode.react";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 
-const API_URL = import.meta.env.VITE_API_URL || window.__ENV?.VITE_API_URL || "http://localhost:3000";
+import { API_URL } from "../utils/api";
 
 const mockKmData = [
   { day: "Lun", km: 145 },
@@ -71,7 +71,10 @@ export default function VehicleDetail() {
 
   // Upload documento
   const handleUploadDocument = async () => {
-    if (!uploadFile) return;
+    if (!uploadFile) {
+      alert("Seleziona un file prima di caricare");
+      return;
+    }
 
     try {
       setUploading(true);
@@ -79,6 +82,7 @@ export default function VehicleDetail() {
       const formData = new FormData();
       formData.append("file", uploadFile);
       formData.append("vehicleId", vehicle.id);
+      formData.append("type", uploadFile.name.split(".").pop().toUpperCase());
 
       const response = await fetch(`${API_URL}/api/vehicle-docs`, {
         method: "POST",
@@ -89,14 +93,57 @@ export default function VehicleDetail() {
       if (!response.ok) throw new Error("Errore caricamento documento");
 
       const newDoc = await response.json();
-      setDocuments([...documents, newDoc]);
+      // Genera URL blob per download diretto
+      const docWithUrl = {
+        ...newDoc,
+        url: URL.createObjectURL(uploadFile),
+        uploadDate: new Date().toISOString().split("T")[0],
+      };
+      setDocuments([...documents, docWithUrl]);
       setUploadFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
+      alert("✅ Documento caricato con successo");
     } catch (err) {
       console.error("Errore upload:", err);
-      alert("Errore durante il caricamento del documento");
+      alert("❌ Errore durante il caricamento del documento");
     } finally {
       setUploading(false);
+    }
+  };
+
+  // Download documento
+  const handleDownloadDoc = (doc) => {
+    if (doc.url && doc.url.startsWith("blob:")) {
+      const link = document.createElement("a");
+      link.href = doc.url;
+      link.download = doc.filename || "documento.pdf";
+      link.click();
+    } else if (doc.url && doc.url !== "#") {
+      // Se c'è un URL reale dal server
+      const link = document.createElement("a");
+      link.href = doc.url;
+      link.download = doc.filename || "documento.pdf";
+      link.click();
+    } else {
+      alert("⚠️ Link di download non disponibile");
+    }
+  };
+
+  // Elimina documento
+  const handleDeleteDoc = async (docId) => {
+    if (!confirm("Vuoi eliminare questo documento?")) return;
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_URL}/api/vehicle-docs/${docId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error("Errore eliminazione");
+      setDocuments(documents.filter((doc) => doc.id !== docId));
+      alert("✅ Documento eliminato");
+    } catch (err) {
+      console.error("Errore:", err);
+      alert("❌ Errore durante l'eliminazione");
     }
   };
 
@@ -203,42 +250,59 @@ export default function VehicleDetail() {
                       ref={fileInputRef}
                       type="file"
                       onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
-                      className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                      accept=".pdf,.doc,.docx,.jpg,.png"
+                      className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      aria-label="Seleziona file da caricare"
                     />
                     <button
                       onClick={handleUploadDocument}
                       disabled={!uploadFile || uploading}
-                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-sm font-medium disabled:opacity-50"
+                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-sm font-medium disabled:opacity-50 whitespace-nowrap"
                     >
-                      {uploading ? "⏳ Caricamento..." : "📤 Upload"}
+                      {uploading ? "⏳..." : "📤 Upload"}
                     </button>
                   </div>
+                  {uploadFile && <p className="text-xs text-slate-600 mt-2">✓ {uploadFile.name} ({(uploadFile.size / 1024).toFixed(1)} KB)</p>}
                 </div>
 
                 {/* Documents List */}
-                <div className="space-y-3">
+                <div>
+                  <h3 className="font-semibold text-slate-900 mb-3">Documenti caricati ({documents.length})</h3>
                   {documents.length === 0 ? (
                     <p className="text-slate-600 text-center py-6">Nessun documento caricato</p>
                   ) : (
-                    documents.map((doc) => (
-                      <div key={doc.id} className="p-4 border border-slate-200 rounded-lg flex items-center justify-between hover:bg-slate-50">
-                        <div>
-                          <p className="font-medium text-slate-900">{doc.type || doc.name}</p>
-                          <p className="text-sm text-slate-600">{doc.filename}</p>
-                          <p className="text-xs text-slate-500 mt-1">Caricato il {doc.uploadDate}</p>
+                    <div className="space-y-3">
+                      {documents.map((doc) => (
+                        <div key={doc.id} className="p-4 border border-slate-200 rounded-lg flex items-center justify-between hover:bg-slate-50 transition">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-3 mb-2">
+                              <span className="text-2xl">📄</span>
+                              <div>
+                                <p className="font-medium text-slate-900">{doc.type || "Documento"}</p>
+                                <p className="text-sm text-slate-600">{doc.filename}</p>
+                              </div>
+                            </div>
+                            <p className="text-xs text-slate-500">Caricato il {doc.uploadDate}</p>
+                          </div>
+                          <div className="flex gap-2 ml-4">
+                            <button
+                              onClick={() => handleDownloadDoc(doc)}
+                              className="px-3 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-medium"
+                              title="Scarica documento"
+                            >
+                              📥
+                            </button>
+                            <button
+                              onClick={() => handleDeleteDoc(doc.id)}
+                              className="px-3 py-2 text-sm text-red-600 border border-red-300 rounded-lg hover:bg-red-50 transition font-medium"
+                              title="Elimina documento"
+                            >
+                              🗑️
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex gap-2">
-                          <a
-                            href={doc.url || "#"}
-                            download={doc.filename}
-                            className="px-3 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 transition"
-                          >
-                            📥 Scarica
-                          </a>
-                          <button className="px-3 py-2 text-sm text-red-600 border border-red-300 rounded-lg hover:bg-red-50">🗑️</button>
-                        </div>
-                      </div>
-                    ))
+                      ))}
+                    </div>
                   )}
                 </div>
               </div>
@@ -246,23 +310,27 @@ export default function VehicleDetail() {
 
             {activeTab === "metrics" && (
               <div className="space-y-8">
-                <div>
+                {/* Grafico Km e Benzina */}
+                <div className="w-full">
                   <h3 className="text-lg font-bold text-slate-900 mb-4">📊 Km e Consumo (Settimana)</h3>
-                  <ResponsiveContainer width="100%" height={300}>
-                    <LineChart data={mockCombinedData}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="day" />
-                      <YAxis yAxisId="left" label={{ value: "Km", angle: -90, position: "insideLeft" }} />
-                      <YAxis yAxisId="right" orientation="right" label={{ value: "Benzina (L)", angle: 90, position: "insideRight" }} />
-                      <Tooltip />
-                      <Legend />
-                      <Line yAxisId="left" type="monotone" dataKey="km" stroke="#2563eb" strokeWidth={2} name="Km percorsi" />
-                      <Line yAxisId="right" type="monotone" dataKey="benzina" stroke="#f97316" strokeWidth={2} name="Benzina (L)" />
-                    </LineChart>
-                  </ResponsiveContainer>
+                  <div className="w-full h-80">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={mockCombinedData}>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis dataKey="day" />
+                        <YAxis yAxisId="left" label={{ value: "Km", angle: -90, position: "insideLeft" }} />
+                        <YAxis yAxisId="right" orientation="right" label={{ value: "Benzina (L)", angle: 90, position: "insideRight" }} />
+                        <Tooltip />
+                        <Legend />
+                        <Line yAxisId="left" type="monotone" dataKey="km" stroke="#2563eb" strokeWidth={2} name="Km percorsi" />
+                        <Line yAxisId="right" type="monotone" dataKey="benzina" stroke="#f97316" strokeWidth={2} name="Benzina (L)" />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {/* Stat Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
                     <p className="text-sm text-blue-600 font-medium">Km totali</p>
                     <p className="text-2xl font-bold text-blue-900 mt-2">{vehicle?.total_km?.toLocaleString() || 0}</p>

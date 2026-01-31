@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Layout from "../components/Layout";
 
-const API_URL = import.meta.env.VITE_API_URL || window.__ENV?.VITE_API_URL || "http://localhost:3000";
+import { API_URL } from "../utils/api";
 
 const roleConfig = {
   admin: { badge: "badge-info", label: "Admin", icon: "👨‍💼" },
@@ -188,6 +188,20 @@ export default function Employees() {
                         {statusConfig_.icon} {statusConfig_.label}
                       </span>
                     </div>
+                    
+                    {/* Veicoli assegnati */}
+                    {employee.vehicles && employee.vehicles.length > 0 && (
+                      <div>
+                        <span className="text-slate-600 text-sm block mb-2">Veicoli</span>
+                        <div className="flex flex-wrap gap-2">
+                          {employee.vehicles.map((vehicle) => (
+                            <span key={vehicle.id} className="badge badge-warning text-xs">
+                              🚗 {vehicle.plate}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Footer */}

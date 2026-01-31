@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import Layout from "../components/Layout";
 
-const API_URL = import.meta.env.VITE_API_URL;
+import { API_URL } from "../utils/api";
 
 export default function UsersAdmin() {
   const [users, setUsers] = useState([]);

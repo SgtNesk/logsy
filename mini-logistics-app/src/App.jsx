@@ -4,6 +4,7 @@ import RequireAuth from './components/RequireAuth';
 // Pages
 import Login from './pages/Login';
 import Home from './pages/Home';
+import Dashboard from './pages/Dashboard';
 import Vehicles from './pages/Vehicles';
 import VehicleDetail from './pages/VehicleDetail';
 import Employees from './pages/Employees';
@@ -12,7 +13,7 @@ import Warehouse from './pages/Warehouse';
 import Report from './pages/Report';
 import RouteDetail from './pages/RouteDetail';
 import MyDeliveries from './pages/MyDeliveries';
-import Routes from './pages/Routes';
+import RoutesPage from './pages/Routes';
 import UsersAdmin from './pages/UsersAdmin';
 
 function App() {
@@ -26,6 +27,7 @@ function App() {
         <Route element={<RequireAuth />}>
           {/* Dashboard */}
           <Route path="/" element={<Home />} />
+          <Route path="/dashboard" element={<Dashboard />} />
 
           {/* Fleet Management */}
           <Route path="/vehicles" element={<Vehicles />} />
@@ -39,12 +41,12 @@ function App() {
           <Route path="/warehouse" element={<Warehouse />} />
 
           {/* Routes/Deliveries */}
-          <Route path="/routes" element={<Routes />} />
+          <Route path="/routes" element={<RoutesPage />} />
           <Route path="/routes/:id" element={<RouteDetail />} />
           <Route path="/my-deliveries" element={<MyDeliveries />} />
 
           {/* Reports */}
-          <Route path="/reports" element={<Report />} />
+          <Route path="/report" element={<Report />} />
 
           {/* Administration */}
           <Route path="/users" element={<UsersAdmin />} />

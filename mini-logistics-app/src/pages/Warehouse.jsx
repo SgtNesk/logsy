@@ -6,7 +6,7 @@ import ParcelDetailsModal from "../components/ParcelDetailsModal";
 import CSVImportModal from "../components/CSVImportModal";
 import { deleteParcel, createParcel, updateParcel } from "../utils/parcel";
 
-const API_URL = import.meta.env.VITE_API_URL || window.__ENV?.VITE_API_URL || "http://localhost:3000";
+import { API_URL } from "../utils/api";
 
 export default function Warehouse() {
   const [parcels, setParcels] = useState([]);

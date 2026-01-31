@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
 import ReactDOM from "react-dom";
+import QRCode from "qrcode.react";
 
 export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
   const isEdit = mode === "edit";
   const [form, setForm] = useState(parcel || {});
   const [loading, setLoading] = useState(false);
+  const [showQR, setShowQR] = useState(false);
 
   useEffect(() => {
     if (parcel) setForm(parcel);
@@ -37,6 +39,17 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
       setLoading(false);
     }
   };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  // QR data: { parcelId, indirizzo, sequenza }
+  const qrData = JSON.stringify({
+    parcelId: form.id || "N/A",
+    indirizzo: form.recipientAddress || "N/A",
+    sequenza: form.sequenza || "1",
+  });
 
   // Modal content
   const modalContent = (
@@ -98,22 +111,51 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
           </div>
         </div>
 
+        {/* QR Code Section - visible when toggled */}
+        {showQR && (
+          <div className="mt-4 p-3 bg-gray-50 rounded-lg border border-gray-200 text-center">
+            <p className="text-xs font-semibold mb-2">📋 Etichetta QR</p>
+            <div className="flex justify-center mb-2">
+              <QRCode value={qrData} size={120} level="H" includeMargin={true} />
+            </div>
+            <p className="text-xs text-gray-600 break-words">
+              ID: {form.id || "N/A"}
+            </p>
+            <button
+              onClick={handlePrint}
+              className="mt-2 w-full px-3 py-1 bg-blue-600 text-white text-xs font-medium rounded hover:bg-blue-700 transition"
+            >
+              🖨️ Stampa
+            </button>
+          </div>
+        )}
+
         {/* Action buttons */}
-        <div className="flex gap-2 mt-6">
-          <button
-            onClick={onClose}
-            disabled={loading}
-            className="flex-1 px-4 py-2 bg-red-600 text-white text-sm font-medium rounded hover:bg-red-700 transition disabled:opacity-50"
-          >
-            Chiudi
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={loading}
-            className="flex-1 px-4 py-2 bg-green-600 text-white text-sm font-medium rounded hover:bg-green-700 transition disabled:opacity-50"
-          >
-            {loading ? "⏳..." : isEdit ? "💾 Salva" : "➕ Crea"}
-          </button>
+        <div className="space-y-2 mt-6">
+          {isEdit && (
+            <button
+              onClick={() => setShowQR(!showQR)}
+              className="w-full px-4 py-2 bg-purple-600 text-white text-sm font-medium rounded hover:bg-purple-700 transition"
+            >
+              {showQR ? "❌ Nascondi QR" : "📦 Genera Etichetta QR"}
+            </button>
+          )}
+          <div className="flex gap-2">
+            <button
+              onClick={onClose}
+              disabled={loading}
+              className="flex-1 px-4 py-2 bg-red-600 text-white text-sm font-medium rounded hover:bg-red-700 transition disabled:opacity-50"
+            >
+              Chiudi
+            </button>
+            <button
+              onClick={handleSave}
+              disabled={loading}
+              className="flex-1 px-4 py-2 bg-green-600 text-white text-sm font-medium rounded hover:bg-green-700 transition disabled:opacity-50"
+            >
+              {loading ? "⏳..." : isEdit ? "💾 Salva" : "➕ Crea"}
+            </button>
+          </div>
         </div>
       </div>
     </div>

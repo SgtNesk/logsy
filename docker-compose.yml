@@ -1,8 +1,9 @@
+version: '3'
+
 services:
   db:
-    image: postgres:15
-    container_name: mini_logistics_db
-    restart: always
+    image: postgres:15-alpine
+    container_name: logsy_db
     ports:
       - "5433:5432"
     environment:
@@ -11,70 +12,36 @@ services:
       POSTGRES_PASSWORD: strongpass
     volumes:
       - pgdata:/var/lib/postgresql/data
-    networks:
-      - logistics_net
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB -h localhost || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
 
   adminer:
     image: adminer
-    container_name: adminer_ui
-    restart: always
+    container_name: logsy_adminer
     ports:
       - "8081:8080"
     depends_on:
       - db
-    networks:
-      - logistics_net
 
   auth_api:
-    build:
-      context: ./auth-api
-    container_name: auth_api
+    build: ./auth-api
+    container_name: logsy_api
     ports:
       - "3000:3000"
-    env_file:
-      - ./auth-api/.env
     environment:
-      - JWT_SECRET=dev_super_secret_key
-    depends_on:
-      - db
-    restart: unless-stopped
+      DATABASE_URL: postgresql://logistics_user:strongpass@db:5432/logistics
+      JWT_SECRET: logsy_secret_key_2026
+      PORT: 3000
     volumes:
       - ./auth-api/uploads:/app/uploads
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-    networks:
-      - logistics_net
+    depends_on:
+      - db
 
   frontend:
-    build:
-      context: ./mini-logistics-app
-    container_name: mini_frontend
+    build: ./mini-logistics-app
+    container_name: logsy_frontend
     ports:
       - "8080:80"
-    environment:
-      - VITE_API_URL=http://localhost:3000
     depends_on:
       - auth_api
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:80/" ]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-    networks:
-      - logistics_net
 
 volumes:
   pgdata:
-
-networks:
-  logistics_net:
-    driver: bridge

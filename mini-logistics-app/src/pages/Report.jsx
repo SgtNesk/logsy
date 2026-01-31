@@ -5,7 +5,7 @@ import {
   Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell
 } from "recharts";
 
-const API_URL = import.meta.env.VITE_API_URL || window.__ENV?.VITE_API_URL || "http://localhost:3000";
+import { API_URL } from "../utils/api";
 
 // Mock data
 const deliveriesPerDay = [
@@ -56,6 +56,7 @@ export default function Report() {
   const [dateEnd, setDateEnd] = useState(
     new Date().toISOString().split("T")[0]
   );
+  const [driverFilter, setDriverFilter] = useState("");
 
   const handleExportPDF = () => {
     alert("Export PDF: Non implementato in questa demo");
@@ -83,8 +84,8 @@ export default function Report() {
 
         {/* Filtri */}
         <div className="card p-6 border border-slate-200 mb-8">
-          <div className="flex flex-col md:flex-row gap-4 items-end">
-            <div className="flex-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 items-end">
+            <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 Data inizio
               </label>
@@ -92,10 +93,10 @@ export default function Report() {
                 type="date"
                 value={dateStart}
                 onChange={(e) => setDateStart(e.target.value)}
-                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900 text-sm"
               />
             </div>
-            <div className="flex-1">
+            <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 Data fine
               </label>
@@ -103,18 +104,35 @@ export default function Report() {
                 type="date"
                 value={dateEnd}
                 onChange={(e) => setDateEnd(e.target.value)}
-                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900 text-sm"
               />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">
+                Driver
+              </label>
+              <select
+                value={driverFilter}
+                onChange={(e) => setDriverFilter(e.target.value)}
+                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900 text-sm"
+              >
+                <option value="">Tutti</option>
+                {driverPerformance.map((d) => (
+                  <option key={d.name} value={d.name}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
             </div>
             <button
               onClick={handleExportPDF}
-              className="btn-primary"
+              className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition font-medium text-sm"
             >
               📄 PDF
             </button>
             <button
               onClick={handleExportCSV}
-              className="btn-primary"
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-medium text-sm"
             >
               📊 CSV
             </button>
@@ -148,111 +166,124 @@ export default function Report() {
         {/* Grafici */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
           {/* Consegne per giorno */}
-          <div className="card p-6 border border-slate-200">
+          <div className="card p-6 border border-slate-200 shadow-sm hover:shadow-md transition">
             <h3 className="text-lg font-bold text-slate-900 mb-4">
-              Consegne per giorno
+              📦 Consegne per giorno
             </h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={deliveriesPerDay}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="day" />
-                <YAxis />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="consegne" fill="#4f6c3f" />
-                <Bar dataKey="ritardi" fill="#ef4444" />
-              </BarChart>
-            </ResponsiveContainer>
+            <div className="w-full h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={deliveriesPerDay}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="day" stroke="#64748b" />
+                  <YAxis stroke="#64748b" />
+                  <Tooltip contentStyle={{ backgroundColor: "#f1f5f9", border: "1px solid #e2e8f0", borderRadius: "6px" }} />
+                  <Legend />
+                  <Bar dataKey="consegne" fill="#4f6c3f" radius={[4, 4, 0, 0]} name="Consegne" />
+                  <Bar dataKey="ritardi" fill="#ef4444" radius={[4, 4, 0, 0]} name="Ritardi" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
 
           {/* Performance driver */}
-          <div className="card p-6 border border-slate-200">
+          <div className="card p-6 border border-slate-200 shadow-sm hover:shadow-md transition">
             <h3 className="text-lg font-bold text-slate-900 mb-4">
-              Performance driver (top 4)
+              👥 Performance driver (top 4)
             </h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={driverPerformance} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis type="number" />
-                <YAxis dataKey="name" type="category" width={120} fontSize={12} />
-                <Tooltip />
-                <Bar dataKey="consegne" fill="#3b82f6" />
-              </BarChart>
-            </ResponsiveContainer>
+            <div className="w-full h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={driverPerformance} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis type="number" stroke="#64748b" />
+                  <YAxis dataKey="name" type="category" width={120} fontSize={12} stroke="#64748b" />
+                  <Tooltip contentStyle={{ backgroundColor: "#f1f5f9", border: "1px solid #e2e8f0", borderRadius: "6px" }} />
+                  <Bar dataKey="consegne" fill="#3b82f6" radius={[0, 4, 4, 0]} name="Consegne" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
 
           {/* Km per veicolo */}
-          <div className="card p-6 border border-slate-200">
+          <div className="card p-6 border border-slate-200 shadow-sm hover:shadow-md transition">
             <h3 className="text-lg font-bold text-slate-900 mb-4">
-              Km percorsi per veicolo
+              🚗 Km percorsi per veicolo
             </h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={kmPerVehicle}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="vehicle" />
-                <YAxis />
-                <Tooltip />
-                <Bar dataKey="km" fill="#8b5cf6" />
-              </BarChart>
-            </ResponsiveContainer>
+            <div className="w-full h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={kmPerVehicle}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="vehicle" stroke="#64748b" />
+                  <YAxis stroke="#64748b" />
+                  <Tooltip contentStyle={{ backgroundColor: "#f1f5f9", border: "1px solid #e2e8f0", borderRadius: "6px" }} />
+                  <Bar dataKey="km" fill="#8b5cf6" radius={[4, 4, 0, 0]} name="Km" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
 
           {/* Consumo carburante */}
-          <div className="card p-6 border border-slate-200">
+          <div className="card p-6 border border-slate-200 shadow-sm hover:shadow-md transition">
             <h3 className="text-lg font-bold text-slate-900 mb-4">
-              Consumo carburante giornaliero
+              ⛽ Consumo carburante giornaliero
             </h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={fuelConsumption}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="day" />
-                <YAxis />
-                <Tooltip />
-                <Line type="monotone" dataKey="litri" stroke="#ea580c" strokeWidth={2} />
-              </LineChart>
-            </ResponsiveContainer>
+            <div className="w-full h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={fuelConsumption}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="day" stroke="#64748b" />
+                  <YAxis stroke="#64748b" />
+                  <Tooltip contentStyle={{ backgroundColor: "#f1f5f9", border: "1px solid #e2e8f0", borderRadius: "6px" }} />
+                  <Line type="monotone" dataKey="litri" stroke="#ea580c" strokeWidth={3} dot={{ fill: "#ea580c", r: 5 }} activeDot={{ r: 7 }} name="Litri" />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
           </div>
 
           {/* Motivi ritardi */}
-          <div className="card p-6 border border-slate-200">
+          <div className="card p-6 border border-slate-200 shadow-sm hover:shadow-md transition">
             <h3 className="text-lg font-bold text-slate-900 mb-4">
-              Motivi dei ritardi
+              ⚠️ Motivi dei ritardi
             </h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <PieChart>
-                <Pie
-                  data={delayReasons}
-                  cx="50%"
-                  cy="50%"
-                  labelLine={false}
-                  label={({ name, value }) => `${name}: ${value}`}
-                  outerRadius={80}
-                  fill="#8884d8"
-                  dataKey="value"
-                >
-                  {delayReasons.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-              </PieChart>
-            </ResponsiveContainer>
+            <div className="w-full h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={delayReasons}
+                    cx="50%"
+                    cy="50%"
+                    labelLine={true}
+                    label={({ name, value }) => `${name} (${value})`}
+                    outerRadius={100}
+                    fill="#8884d8"
+                    dataKey="value"
+                  >
+                    {delayReasons.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip contentStyle={{ backgroundColor: "#f1f5f9", border: "1px solid #e2e8f0", borderRadius: "6px" }} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
           </div>
 
-          {/* Statistiche settimanali */}
-          <div className="card p-6 border border-slate-200">
+          {/* Trend settimanale */}
+          <div className="card p-6 border border-slate-200 shadow-sm hover:shadow-md transition">
             <h3 className="text-lg font-bold text-slate-900 mb-4">
-              Trend settimanale
+              📈 Trend consegne settimanale
             </h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={deliveriesPerDay}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="day" />
-                <YAxis />
-                <Tooltip />
-                <Legend />
-                <Line type="monotone" dataKey="consegne" stroke="#4f6c3f" strokeWidth={2} />
-              </LineChart>
-            </ResponsiveContainer>
+            <div className="w-full h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={deliveriesPerDay}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="day" stroke="#64748b" />
+                  <YAxis stroke="#64748b" />
+                  <Tooltip contentStyle={{ backgroundColor: "#f1f5f9", border: "1px solid #e2e8f0", borderRadius: "6px" }} />
+                  <Legend />
+                  <Line type="monotone" dataKey="consegne" stroke="#4f6c3f" strokeWidth={3} dot={{ fill: "#4f6c3f", r: 5 }} activeDot={{ r: 7 }} name="Consegne" />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
           </div>
         </div>
 

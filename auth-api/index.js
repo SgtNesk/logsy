@@ -20,8 +20,11 @@ const app = express();
 const prisma = new PrismaClient();
 const PORT = process.env.PORT || 3000;
 
-// Security headers
-app.use(helmet());
+// Security headers - configurato per non bloccare API
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+  crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" }
+}));
 
 // Rate limiting - basic global limiter
 const apiLimiter = rateLimit({
@@ -32,9 +35,27 @@ const apiLimiter = rateLimit({
 });
 app.use(apiLimiter);
 
-// CORS - restrict in production via FRONTEND_URL env
-const allowedOrigin = process.env.FRONTEND_URL || 'http://localhost:5173';
-app.use(cors({ origin: allowedOrigin }));
+// CORS - configurato per frontend
+const allowedOrigins = [
+  process.env.FRONTEND_URL || 'http://localhost:8080',
+  'http://localhost:5173',
+  'http://localhost:8080'
+];
+
+app.use(cors({
+  origin: function(origin, callback) {
+    // Allow requests with no origin (mobile apps, curl, etc)
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, true); // In dev, allow all
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}));
+
 app.use(express.json());
 
 // 🌐 Mount API routes
@@ -67,7 +88,7 @@ app.get('/api/me', authenticateToken, async (req, res) => {
 
     if (!user) return res.status(404).json({ message: 'Utente non trovato' });
 
-    res.json({ user });
+    res.json(user);
   } catch (err) {
     console.error("Errore in /api/me:", err);
     res.status(500).json({ error: 'Errore interno al server' });

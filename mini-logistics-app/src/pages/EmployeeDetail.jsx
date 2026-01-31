@@ -2,16 +2,31 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
+  BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell
 } from "recharts";
 
-const API_URL = import.meta.env.VITE_API_URL || window.__ENV?.VITE_API_URL || "http://localhost:3000";
+import { API_URL } from "../utils/api";
 
 const mockWeeklyDeliveries = [
-  { week: "W1", consegne: 28 },
-  { week: "W2", consegne: 35 },
-  { week: "W3", consegne: 31 },
-  { week: "W4", consegne: 42 },
+  { week: "Lun", consegne: 28, completate: 26 },
+  { week: "Mar", consegne: 35, completate: 34 },
+  { week: "Mer", consegne: 31, completate: 29 },
+  { week: "Gio", consegne: 42, completate: 40 },
+  { week: "Ven", consegne: 38, completate: 37 },
+  { week: "Sab", consegne: 15, completate: 15 },
+];
+
+const mockStatusDeliveries = [
+  { name: "Completate", value: 156, color: "#10b981" },
+  { name: "In transito", value: 8, color: "#f59e0b" },
+  { name: "Ritardate", value: 3, color: "#ef4444" },
+];
+
+const mockRouteHistory = [
+  { id: 1, date: "28 Gen 2025", route: "RT-001", stops: 5, destination: "Milano - Varese", status: "completata", distance: "42 km" },
+  { id: 2, date: "27 Gen 2025", route: "RT-045", stops: 8, destination: "Milano - Como", status: "completata", distance: "55 km" },
+  { id: 3, date: "26 Gen 2025", route: "RT-032", stops: 6, destination: "Milano - Brescia", status: "completata", distance: "68 km" },
+  { id: 4, date: "25 Gen 2025", route: "RT-089", stops: 7, destination: "Milano - Pavia", status: "completata", distance: "38 km" },
 ];
 
 export default function EmployeeDetail() {
@@ -22,6 +37,7 @@ export default function EmployeeDetail() {
   const [activeTab, setActiveTab] = useState("profile");
   const [documents, setDocuments] = useState([]);
   const [assignedVehicles, setAssignedVehicles] = useState([]);
+  const [dragActive, setDragActive] = useState(false);
 
   useEffect(() => {
     const fetchEmployee = async () => {
@@ -34,11 +50,13 @@ export default function EmployeeDetail() {
         const data = await response.json();
         setEmployee(data);
         setDocuments([
-          { id: 1, type: "Patente", filename: "patente_marco.pdf", uploadDate: "2025-01-15" },
-          { id: 2, type: "Certificato", filename: "cqc_marco.pdf", uploadDate: "2025-01-10" },
+          { id: 1, type: "Patente", filename: "patente_marco.pdf", uploadDate: "2025-01-15", size: "1.2 MB" },
+          { id: 2, type: "Certificato", filename: "cqc_marco.pdf", uploadDate: "2025-01-10", size: "2.1 MB" },
+          { id: 3, type: "Polizza", filename: "assicurazione.pdf", uploadDate: "2024-12-20", size: "0.8 MB" },
         ]);
         setAssignedVehicles([
-          { id: 1, plate: "AB123CD", model: "Mercedes Sprinter", status: "attivo" },
+          { id: 1, plate: "AB123CD", model: "Mercedes Sprinter", status: "attivo", mileage: "45,231 km" },
+          { id: 2, plate: "EF456GH", model: "Fiat Ducato", status: "attivo", mileage: "28,450 km" },
         ]);
       } catch (err) {
         console.error("Errore:", err);
@@ -49,6 +67,48 @@ export default function EmployeeDetail() {
 
     fetchEmployee();
   }, [id]);
+
+  const handleDrag = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === "dragenter" || e.type === "dragover") {
+      setDragActive(true);
+    } else if (e.type === "dragleave") {
+      setDragActive(false);
+    }
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    
+    const files = e.dataTransfer.files;
+    if (files && files.length > 0) {
+      Array.from(files).forEach((file) => {
+        if (file.type === "application/pdf" || file.type.startsWith("image/")) {
+          const newDoc = {
+            id: documents.length + 1,
+            type: "Caricato",
+            filename: file.name,
+            uploadDate: new Date().toISOString().split("T")[0],
+            size: (file.size / 1024 / 1024).toFixed(1) + " MB",
+          };
+          setDocuments([...documents, newDoc]);
+        } else {
+          alert("Carica solo PDF o immagini");
+        }
+      });
+    }
+  };
+
+  const handleDownloadDoc = (filename) => {
+    alert(`📥 Download di ${filename} avviato`);
+  };
+
+  const handleDeleteDoc = (id) => {
+    setDocuments(documents.filter((doc) => doc.id !== id));
+  };
 
   if (loading) {
     return (
@@ -73,7 +133,7 @@ export default function EmployeeDetail() {
 
   return (
     <Layout>
-      <div className="max-w-4xl mx-auto">
+      <div className="max-w-6xl mx-auto">
         <div className="card p-6 border border-slate-200 mb-8">
           <button onClick={() => navigate(-1)} className="text-slate-600 hover:text-slate-900 mb-4 font-medium">
             ← Indietro
@@ -93,12 +153,12 @@ export default function EmployeeDetail() {
         </div>
 
         <div className="card border border-slate-200 mb-8">
-          <div className="flex border-b border-slate-200">
+          <div className="flex border-b border-slate-200 overflow-x-auto">
             {["profile", "documents", "vehicles", "history"].map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`flex-1 px-6 py-4 text-center font-medium transition ${
+                className={`px-6 py-4 text-center font-medium transition whitespace-nowrap ${
                   activeTab === tab
                     ? "text-slate-900 border-b-2 border-slate-900"
                     : "text-slate-600 hover:text-slate-900"
@@ -142,21 +202,57 @@ export default function EmployeeDetail() {
 
             {activeTab === "documents" && (
               <div className="space-y-6">
-                <button className="btn-primary">📤 Carica documento</button>
-                <div className="space-y-3">
-                  {documents.map((doc) => (
-                    <div key={doc.id} className="p-4 border border-slate-200 rounded-lg flex items-center justify-between hover:bg-slate-50">
-                      <div>
-                        <p className="font-medium text-slate-900">{doc.type}</p>
-                        <p className="text-sm text-slate-600">{doc.filename}</p>
-                        <p className="text-xs text-slate-500 mt-1">Caricato il {doc.uploadDate}</p>
+                {/* Drag-drop zone */}
+                <div
+                  onDragEnter={handleDrag}
+                  onDragLeave={handleDrag}
+                  onDragOver={handleDrag}
+                  onDrop={handleDrop}
+                  className={`border-2 border-dashed rounded-lg p-8 text-center transition ${
+                    dragActive ? "border-blue-500 bg-blue-50" : "border-slate-300 bg-slate-50"
+                  }`}
+                >
+                  <p className="text-3xl mb-2">📤</p>
+                  <p className="font-semibold text-slate-900">Trascina documenti qui</p>
+                  <p className="text-sm text-slate-600 mt-1">oppure clicca per sfogliare</p>
+                  <input type="file" multiple className="hidden" accept=".pdf,image/*" />
+                </div>
+
+                {/* Documenti list */}
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900 mb-4">Documenti caricati ({documents.length})</h3>
+                  <div className="space-y-3">
+                    {documents.map((doc) => (
+                      <div key={doc.id} className="p-4 border border-slate-200 rounded-lg flex items-center justify-between hover:bg-slate-50 transition">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-3">
+                            <span className="text-2xl">📄</span>
+                            <div>
+                              <p className="font-medium text-slate-900">{doc.type}</p>
+                              <p className="text-sm text-slate-600">{doc.filename}</p>
+                            </div>
+                          </div>
+                          <p className="text-xs text-slate-500 mt-2">
+                            Caricato il {doc.uploadDate} • {doc.size}
+                          </p>
+                        </div>
+                        <div className="flex gap-2 ml-4">
+                          <button
+                            onClick={() => handleDownloadDoc(doc.filename)}
+                            className="px-3 py-2 text-sm border border-slate-300 rounded-lg hover:bg-slate-50 transition font-medium"
+                          >
+                            📥
+                          </button>
+                          <button
+                            onClick={() => handleDeleteDoc(doc.id)}
+                            className="px-3 py-2 text-sm text-red-600 border border-red-300 rounded-lg hover:bg-red-50 transition font-medium"
+                          >
+                            🗑️
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex gap-2">
-                        <button className="px-3 py-2 text-sm border border-slate-300 rounded-lg hover:bg-slate-50">📥 Scarica</button>
-                        <button className="px-3 py-2 text-sm text-red-600 border border-red-300 rounded-lg hover:bg-red-50">🗑️</button>
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
@@ -167,13 +263,23 @@ export default function EmployeeDetail() {
                   <p className="text-slate-600">Nessun veicolo assegnato</p>
                 ) : (
                   assignedVehicles.map((vehicle) => (
-                    <div key={vehicle.id} className="p-4 border border-slate-200 rounded-lg hover:shadow-md transition cursor-pointer">
-                      <div className="flex justify-between items-start">
+                    <div key={vehicle.id} className="p-4 border border-slate-200 rounded-lg hover:shadow-md transition">
+                      <div className="flex justify-between items-start mb-3">
                         <div>
-                          <h4 className="font-bold text-slate-900">{vehicle.plate}</h4>
+                          <h4 className="font-bold text-slate-900 text-lg">{vehicle.plate}</h4>
                           <p className="text-slate-600 text-sm">{vehicle.model}</p>
                         </div>
                         <span className="badge badge-success">🟢 {vehicle.status}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-4 text-sm">
+                        <div>
+                          <span className="text-slate-600">Chilometri</span>
+                          <p className="font-semibold text-slate-900">{vehicle.mileage}</p>
+                        </div>
+                        <div>
+                          <span className="text-slate-600">Assegnato</span>
+                          <p className="font-semibold text-slate-900">Dal 2023</p>
+                        </div>
                       </div>
                     </div>
                   ))
@@ -182,35 +288,79 @@ export default function EmployeeDetail() {
             )}
 
             {activeTab === "history" && (
-              <div className="space-y-6">
+              <div className="space-y-8">
+                {/* Grafici consegne */}
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900 mb-4">Consegne settimanali</h3>
+                  <h3 className="text-lg font-bold text-slate-900 mb-4">📊 Consegne settimanali</h3>
                   <ResponsiveContainer width="100%" height={300}>
                     <BarChart data={mockWeeklyDeliveries}>
                       <CartesianGrid strokeDasharray="3 3" />
                       <XAxis dataKey="week" />
                       <YAxis />
                       <Tooltip />
-                      <Bar dataKey="consegne" fill="#4f6c3f" />
+                      <Legend />
+                      <Bar dataKey="consegne" fill="#4f6c3f" name="Totale" />
+                      <Bar dataKey="completate" fill="#10b981" name="Completate" />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
+
+                {/* Pie chart stati */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900 mb-4">📈 Stato consegne</h3>
+                    <ResponsiveContainer width="100%" height={250}>
+                      <PieChart>
+                        <Pie data={mockStatusDeliveries} cx="50%" cy="50%" labelLine={false} label={({ name, value }) => `${name}: ${value}`} outerRadius={80} fill="#8884d8" dataKey="value">
+                          {mockStatusDeliveries.map((entry) => (
+                            <Cell key={`cell-${entry.name}`} fill={entry.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900 mb-4">📉 Trend consegne</h3>
+                    <ResponsiveContainer width="100%" height={250}>
+                      <LineChart data={mockWeeklyDeliveries}>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis dataKey="week" />
+                        <YAxis />
+                        <Tooltip />
+                        <Line type="monotone" dataKey="consegne" stroke="#4f6c3f" strokeWidth={2} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                {/* Timeline rotte */}
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900 mb-4">Ultime rotte (timeline)</h3>
-                  <div className="space-y-4">
-                    {[
-                      { date: "28 Gen 2025", stop: 1, destination: "Via Roma, 123 - Milano", status: "completata" },
-                      { date: "28 Gen 2025", stop: 2, destination: "Corso Vittorio, 456 - Milano", status: "completata" },
-                      { date: "27 Gen 2025", stop: 1, destination: "Via Verdi, 789 - Monza", status: "completata" },
-                    ].map((rotta, idx) => (
-                      <div key={idx} className="p-4 border border-slate-200 rounded-lg">
+                  <h3 className="text-lg font-bold text-slate-900 mb-4">🗺️ Storico rotte recenti</h3>
+                  <div className="space-y-3">
+                    {mockRouteHistory.map((rotta, idx) => (
+                      <div key={rotta.id} className="p-4 border border-slate-200 rounded-lg">
                         <div className="flex items-start gap-4">
-                          <div className="w-8 h-8 bg-green-500 rounded-full flex items-center justify-center text-white text-sm font-bold">✓</div>
-                          <div className="flex-1">
-                            <p className="font-medium text-slate-900">{rotta.date} - Fermata {rotta.stop}</p>
-                            <p className="text-slate-600 text-sm mt-1">{rotta.destination}</p>
+                          <div className="w-10 h-10 bg-green-500 rounded-full flex items-center justify-center text-white font-bold flex-shrink-0">
+                            {idx + 1}
                           </div>
-                          <span className="badge badge-success">✓ {rotta.status}</span>
+                          <div className="flex-1">
+                            <div className="flex justify-between items-start mb-2">
+                              <div>
+                                <p className="font-bold text-slate-900">{rotta.route} - {rotta.date}</p>
+                                <p className="text-slate-600 text-sm">{rotta.destination}</p>
+                              </div>
+                              <span className="badge badge-success">✓ {rotta.status}</span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3 text-xs">
+                              <div className="text-slate-600">
+                                <span>🛑 Fermate:</span> <span className="font-semibold">{rotta.stops}</span>
+                              </div>
+                              <div className="text-slate-600">
+                                <span>📍 Distanza:</span> <span className="font-semibold">{rotta.distance}</span>
+                              </div>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     ))}
