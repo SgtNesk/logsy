@@ -26,4 +26,4 @@ USER app
 EXPOSE 3000
 
 # Start: apply migrations THEN seed THEN start
-CMD ["sh", "-c", "npx prisma migrate deploy && npx prisma db seed && npm start"]
+CMD ["sh", "-c", "npx prisma migrate deploy && npx prisma db seed && node index.js"]

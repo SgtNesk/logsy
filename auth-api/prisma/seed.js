@@ -83,7 +83,7 @@ async function main() {
           year: 2022,
           total_km: 5000,
           status: 'attivo',
-          assigned_user_id: adminUser.id,
+          assignedUserId: adminUser.id,
         },
         {
           plate: 'XY789ZW',
@@ -91,7 +91,7 @@ async function main() {
           year: 2021,
           total_km: 8000,
           status: 'attivo',
-          assigned_user_id: adminUser.id,
+          assignedUserId: adminUser.id,
         },
         {
           plate: 'LM456NO',
@@ -99,7 +99,7 @@ async function main() {
           year: 2020,
           total_km: 15000,
           status: 'attivo',
-          assigned_user_id: adminUser.id,
+          assignedUserId: adminUser.id,
         },
       ],
       skipDuplicates: true,

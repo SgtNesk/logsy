@@ -3,7 +3,7 @@
     "version": "1.0.0",
     "main": "index.js",
     "scripts": {
-      "start": "npm run postinstall && node index.js",
+      "start": "node index.js",
       "seed": "npx prisma db seed",
       "postinstall": "npx prisma generate"
     },
