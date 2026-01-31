@@ -7,6 +7,17 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// 📦 Enum per lo stato dei pacchi
+enum ParcelStatus {
+  PENDING
+  ASSIGNED
+  PICKED_UP
+  IN_TRANSIT
+  DELIVERED
+  FAILED
+  RETURNED
+}
+
 model Role {
   id          Int             @id @default(autoincrement())
   name        String          @unique
@@ -36,12 +47,18 @@ model User {
   surname    String
   email      String    @unique
   password   String
+  phone      String?   // 📞 Telefono dipendente
   roleId     Int
   role       Role      @relation(fields: [roleId], references: [id])
   is_deleted Boolean   @default(false)
+  status     String    @default("attivo")  // 🟢 attivo/inattivo
 
-  vehicles   Vehicle[]
-  waybills   Waybill[]
+  // 📊 Metriche mock KPI dipendente
+  metrics    Json?     @default("{}") // { deliveries: 42, hours: 160, delays: 3, rating: 4.8 }
+
+  vehicles           Vehicle[]
+  waybills           Waybill[]
+  employeeDocuments  EmployeeDocument[]
 
   // ✅ Rotte assegnate come driver
   routesAsDriver Route[] @relation("UserToRoute")
@@ -56,6 +73,11 @@ model Vehicle {
   status         String   @default("attivo")
   assignedUserId Int?
   assigned_user  User?    @relation(fields: [assignedUserId], references: [id])
+  
+  // 📊 Metriche mock per grafici
+  kmMetrics      Json?    @default("[]") // Array: [{data: "2025-01-01", km: 150}, ...]
+  benzinaMetrics Json?    @default("[]") // Array: [{data: "2025-01-01", litri: 50, costo: 75}, ...]
+  
   documents      VehicleDocument[]
   refuels        Refuel[]
   maintenances   Maintenance[]
@@ -124,10 +146,11 @@ model Parcel {
   dimensions        String?
   quantity          Int      @default(1)
 
-  status            String   @default("Ground")
+  status            ParcelStatus  @default(PENDING)
   createdAt         DateTime @default(now())
   deliveredAt       DateTime? 
   trackingNotes     String?
+  routeOrder        Int?     // 📍 Ordine nel percorso della rotta
 
   senderName        String
   senderPhone       String
@@ -155,4 +178,16 @@ model VehicleDocument {
   description String
   fileUrl     String
   createdAt   DateTime @default(now())
+}
+
+// 👤 Documenti dipendente (patente, certificati, etc)
+model EmployeeDocument {
+  id         Int      @id @default(autoincrement())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     Int
+  name       String   // nome documento: "Patente di guida", "Certificato ADR", etc
+  description String?
+  type       String   // estensione: pdf, jpg, png
+  fileUrl    String
+  uploadDate DateTime @default(now())
 }

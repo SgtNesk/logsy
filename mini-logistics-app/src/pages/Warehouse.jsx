@@ -5,19 +5,51 @@ import ParcelDetailsModal from "../components/ParcelDetailsModal";
 import CSVImportModal from "../components/CSVImportModal";
 import { deleteParcel, createParcel, updateParcel } from "../utils/parcel";
 
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = import.meta.env.VITE_API_URL || window.__ENV?.VITE_API_URL || "http://localhost:3000";
 
 export default function Warehouse() {
   const [parcels, setParcels] = useState([]);
   const [selectedParcels, setSelectedParcels] = useState([]);
-  const [assignedDriver, setAssignedDriver] = useState("");
+  const [drivers, setDrivers] = useState([]);
   const [creatingParcel, setCreatingParcel] = useState(false);
   const [editingParcel, setEditingParcel] = useState(null);
   const [viewingParcel, setViewingParcel] = useState(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [showCreateRouteModal, setShowCreateRouteModal] = useState(false);
+  const [showAssignModal, setShowAssignModal] = useState(false);
+  const [routeOrigin, setRouteOrigin] = useState("");
+  const [routeDestination, setRouteDestination] = useState("");
+  const [selectedDriver, setSelectedDriver] = useState("");
+  const [selectedRouteId, setSelectedRouteId] = useState(null);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [editingStatusId, setEditingStatusId] = useState(null);
+  const [newStatus, setNewStatus] = useState("");
 
   const token = localStorage.getItem("token");
+  const userRole = localStorage.getItem("userRole") || "admin";
+
+  // Enum dei status
+  const PARCEL_STATUSES = [
+    "PENDING",
+    "ASSIGNED",
+    "PICKED_UP",
+    "IN_TRANSIT",
+    "DELIVERED",
+    "FAILED",
+    "RETURNED"
+  ];
+
+  // Mappa colori per status
+  const statusColors = {
+    PENDING: "bg-gray-500",
+    ASSIGNED: "bg-blue-600",
+    PICKED_UP: "bg-indigo-600",
+    IN_TRANSIT: "bg-orange-500",
+    DELIVERED: "bg-green-600",
+    FAILED: "bg-red-600",
+    RETURNED: "bg-purple-600"
+  };
 
   const fetchParcels = async () => {
     try {
@@ -33,10 +65,51 @@ export default function Warehouse() {
     }
   };
 
+  const fetchDrivers = async () => {
+    try {
+      const res = await fetch(`${API_URL}/api/users`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Errore caricamento driver");
+      // Filtra solo i driver
+      const driverList = data.filter((u) => u.role?.name?.toLowerCase() === "driver");
+      setDrivers(driverList);
+    } catch (err) {
+      console.error("Errore fetch driver:", err);
+    }
+  };
+
   const toggleSelect = (id) => {
     setSelectedParcels((prev) =>
       prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]
     );
+  };
+
+  const handleChangeStatus = async (parcelId, status) => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/api/parcels/${parcelId}/status`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status }),
+      });
+
+      const result = await response.json();
+      if (!response.ok) throw new Error(result?.error || "Errore cambio status");
+
+      await fetchParcels();
+      setEditingStatusId(null);
+      setNewStatus("");
+    } catch (err) {
+      console.error("❌ Errore cambio status:", err.message);
+      setError("Errore: " + err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleDeleteParcel = async (id) => {
@@ -51,8 +124,18 @@ export default function Warehouse() {
   };
 
   const handleCreateRoute = async () => {
+    if (!routeOrigin || !routeDestination) {
+      setError("Compila origine e destinazione");
+      return;
+    }
+    if (selectedParcels.length === 0) {
+      setError("Seleziona almeno un pacco");
+      return;
+    }
+
+    setLoading(true);
     try {
-      const response = await fetch(`${API_URL}/api/routes`, {
+      const response = await fetch(`${API_URL}/api/routes/create`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -60,22 +143,67 @@ export default function Warehouse() {
         },
         body: JSON.stringify({
           parcelIds: selectedParcels,
-          origin: "Centro Logistico Milano",
-          destination: "Destinazioni multiple",
-          departure_time: new Date(),
-          arrival_time: new Date(Date.now() + 2 * 60 * 60 * 1000),
+          origin: routeOrigin,
+          destination: routeDestination,
         }),
       });
 
       const result = await response.json();
       if (!response.ok) throw new Error(result?.error || "Errore creazione rotta");
 
-      alert("✅ Rotta creata con successo!");
-      setSelectedParcels([]);
-      fetchParcels();
+      setSelectedRouteId(result.id);
+      setShowCreateRouteModal(false);
+      setShowAssignModal(true);
+      setError("");
+      await fetchParcels();
     } catch (err) {
       console.error("❌ Errore creazione rotta:", err.message);
-      setError("Errore durante la creazione della rotta.");
+      setError("Errore: " + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAssignDriver = async () => {
+    if (!selectedDriver) {
+      setError("Seleziona un driver");
+      return;
+    }
+    if (!selectedRouteId) {
+      setError("Rotta non trovata");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/api/routes/${selectedRouteId}/assign`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          driverId: parseInt(selectedDriver),
+        }),
+      });
+
+      const result = await response.json();
+      if (!response.ok) throw new Error(result?.error || "Errore assegnazione driver");
+
+      alert("✅ Driver assegnato con successo!");
+      setShowAssignModal(false);
+      setSelectedParcels([]);
+      setSelectedDriver("");
+      setRouteOrigin("");
+      setRouteDestination("");
+      setSelectedRouteId(null);
+      setError("");
+      await fetchParcels();
+    } catch (err) {
+      console.error("❌ Errore assegnazione:", err.message);
+      setError("Errore: " + err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -86,6 +214,7 @@ export default function Warehouse() {
 
   useEffect(() => {
     fetchParcels();
+    fetchDrivers();
   }, []);
 
   return (
@@ -122,17 +251,62 @@ export default function Warehouse() {
               <td className="p-2">{p.recipientAddress}</td>
               <td className="p-2">{p.recipientPhone}</td>
               <td className="p-2">
-                <span
-                  className={`px-3 py-1 rounded text-white text-xs font-bold ${
-                    p.status === "Ground"
-                      ? "bg-red-600"
-                      : p.status === "Route"
-                      ? "bg-orange-400"
-                      : "bg-green-500"
-                  }`}
-                >
-                  {p.status}
-                </span>
+                {editingStatusId === p.id ? (
+                  <div className="flex gap-1">
+                    <select
+                      value={newStatus}
+                      onChange={(e) => setNewStatus(e.target.value)}
+                      className="text-sm border rounded px-2 py-1"
+                    >
+                      <option value="">-- Seleziona --</option>
+                      {PARCEL_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => {
+                        if (newStatus) handleChangeStatus(p.id, newStatus);
+                      }}
+                      disabled={loading || !newStatus}
+                      className="bg-green-500 text-white px-2 py-1 rounded text-xs disabled:opacity-50"
+                    >
+                      ✓
+                    </button>
+                    <button
+                      onClick={() => {
+                        setEditingStatusId(null);
+                        setNewStatus("");
+                      }}
+                      className="bg-gray-400 text-white px-2 py-1 rounded text-xs"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`px-3 py-1 rounded text-white text-xs font-bold ${
+                        statusColors[p.status] || "bg-gray-400"
+                      }`}
+                    >
+                      {p.status}
+                    </span>
+                    {userRole?.toLowerCase() === "admin" && (
+                      <button
+                        onClick={() => {
+                          setEditingStatusId(p.id);
+                          setNewStatus(p.status);
+                        }}
+                        className="text-blue-600 hover:text-blue-800 text-sm underline"
+                        title="Cambia status"
+                      >
+                        📝
+                      </button>
+                    )}
+                  </div>
+                )}
               </td>
               <td className="text-center p-2">
                 {p.assignedToRoute ? (
@@ -172,32 +346,15 @@ export default function Warehouse() {
       </table>
       </div>
       <div className="sticky bottom-0 bg-white py-4 mt-6 flex items-center gap-4 border-t z-10">
-        <select
-          className="border p-2 rounded"
-          value={assignedDriver}
-          onChange={(e) => setAssignedDriver(e.target.value)}
-        >
-          <option value="">-- Assegna a driver --</option>
-          {["Mario", "Luisa", "Paolo"].map((d) => (
-            <option key={d} value={d}>
-              {d}
-            </option>
-          ))}
-        </select>
-
         <button
           className="bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50"
           disabled={selectedParcels.length === 0}
-          onClick={handleCreateRoute}
+          onClick={() => {
+            setError("");
+            setShowCreateRouteModal(true);
+          }}
         >
-          ➕ Crea rotta
-        </button>
-
-        <button
-          className="bg-green-600 text-white px-4 py-2 rounded disabled:opacity-50"
-          disabled={!assignedDriver || selectedParcels.length === 0}
-        >
-          📤 Assegna a {assignedDriver || "(driver)"}
+          ➕ Crea rotta ({selectedParcels.length} pacco{selectedParcels.length !== 1 ? "i" : ""})
         </button>
 
         <button
@@ -251,6 +408,107 @@ export default function Warehouse() {
           onClose={() => setImportModalOpen(false)}
           onImport={handleCSVImport} 
         />
+      )}
+
+      {/* Modal: Crea Rotta */}
+      {showCreateRouteModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white p-6 rounded-lg shadow-lg max-w-md w-full">
+            <h3 className="text-xl font-bold mb-4">📍 Crea nuova rotta</h3>
+            {error && <p className="text-red-600 mb-2">{error}</p>}
+            
+            <div className="mb-4">
+              <label className="block font-semibold mb-1">Origine</label>
+              <input
+                type="text"
+                value={routeOrigin}
+                onChange={(e) => setRouteOrigin(e.target.value)}
+                placeholder="es: Centro Logistico Milano"
+                className="w-full border p-2 rounded"
+              />
+            </div>
+
+            <div className="mb-4">
+              <label className="block font-semibold mb-1">Destinazione</label>
+              <input
+                type="text"
+                value={routeDestination}
+                onChange={(e) => setRouteDestination(e.target.value)}
+                placeholder="es: Torino"
+                className="w-full border p-2 rounded"
+              />
+            </div>
+
+            <p className="text-sm text-gray-600 mb-4">
+              Pacchi selezionati: <strong>{selectedParcels.length}</strong>
+            </p>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => {
+                  setShowCreateRouteModal(false);
+                  setError("");
+                }}
+                className="flex-1 bg-gray-400 text-white px-4 py-2 rounded"
+              >
+                Annulla
+              </button>
+              <button
+                onClick={handleCreateRoute}
+                disabled={loading}
+                className="flex-1 bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50"
+              >
+                {loading ? "⏳ Creazione..." : "✅ Crea rotta"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Assegna Driver */}
+      {showAssignModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white p-6 rounded-lg shadow-lg max-w-md w-full">
+            <h3 className="text-xl font-bold mb-4">🚚 Assegna driver alla rotta</h3>
+            {error && <p className="text-red-600 mb-2">{error}</p>}
+            
+            <div className="mb-4">
+              <label className="block font-semibold mb-2">Seleziona driver</label>
+              <select
+                value={selectedDriver}
+                onChange={(e) => setSelectedDriver(e.target.value)}
+                className="w-full border p-2 rounded"
+              >
+                <option value="">-- Seleziona --</option>
+                {drivers.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} {d.surname} ({d.email})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => {
+                  setShowAssignModal(false);
+                  setSelectedDriver("");
+                  setError("");
+                }}
+                className="flex-1 bg-gray-400 text-white px-4 py-2 rounded"
+              >
+                Annulla
+              </button>
+              <button
+                onClick={handleAssignDriver}
+                disabled={loading}
+                className="flex-1 bg-green-600 text-white px-4 py-2 rounded disabled:opacity-50"
+              >
+                {loading ? "⏳ Assegnazione..." : "📤 Assegna"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
     </Layout>

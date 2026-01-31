@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-const API_URL = import.meta.env.VITE_API_URL;
+// Get API URL from runtime config or fallback to import.meta.env
+const getAPIUrl = () => {
+  if (typeof window !== 'undefined' && window.__ENV && window.__ENV.VITE_API_URL) {
+    return window.__ENV.VITE_API_URL;
+  }
+  return import.meta.env.VITE_API_URL || 'http://localhost:3000';
+};
+
+const API_URL = getAPIUrl();
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -43,6 +51,20 @@ export default function Login() {
 
       if (mode === "login" && data.token) {
         localStorage.setItem("token", data.token);
+        
+        // Decodifica JWT per estrarre il ruolo
+        try {
+          const parts = data.token.split('.');
+          if (parts.length === 3) {
+            const payload = JSON.parse(atob(parts[1]));
+            if (payload.role) {
+              localStorage.setItem("userRole", payload.role);
+            }
+          }
+        } catch (e) {
+          console.warn("Non riesco a decodificare il token");
+        }
+        
         navigate("/");
       } else if (mode === "register") {
         setMode("login");

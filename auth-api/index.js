@@ -1,6 +1,8 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const { PrismaClient } = require('@prisma/client');
 const { authenticateToken } = require('./middleware/auth');
 
@@ -9,6 +11,8 @@ const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/users');
 const vehicleRoutes = require('./routes/vehicles');
 const vehicleDocRoutes = require('./routes/vehicleDocuments');
+const employeeRoutes = require('./routes/employees');
+const employeeDocRoutes = require('./routes/employeeDocuments');
 const parcelsRoute = require('./routes/parcels');
 const routeRoutes = require('./routes/routes');
 
@@ -16,7 +20,21 @@ const app = express();
 const prisma = new PrismaClient();
 const PORT = process.env.PORT || 3000;
 
-app.use(cors());
+// Security headers
+app.use(helmet());
+
+// Rate limiting - basic global limiter
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 120, // limit each IP to 120 requests per windowMs
+  standardHeaders: true,
+  legacyHeaders: false
+});
+app.use(apiLimiter);
+
+// CORS - restrict in production via FRONTEND_URL env
+const allowedOrigin = process.env.FRONTEND_URL || 'http://localhost:5173';
+app.use(cors({ origin: allowedOrigin }));
 app.use(express.json());
 
 // 🌐 Mount API routes
@@ -24,6 +42,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/vehicles', vehicleRoutes);
 app.use('/api/vehicle-docs', vehicleDocRoutes);
+app.use('/api/employees', employeeRoutes);
+app.use('/api/employee-docs', employeeDocRoutes);
 app.use('/api/parcels', parcelsRoute);
 app.use('/api/routes', routeRoutes);
 
@@ -100,6 +120,11 @@ app.get('/api/vehicles/:plate', authenticateToken, async (req, res) => {
     console.error("❌ Errore nel recupero del veicolo:", err);
     res.status(500).json({ error: "Errore interno del server" });
   }
+});
+
+// Health check for orchestrators/load balancers
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok' });
 });
 
 // ▶ Avvio server

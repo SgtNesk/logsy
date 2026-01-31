@@ -10,10 +10,21 @@
     "@vitejs/plugin-react": "^4.3.4",
     "jwt-decode": "^4.0.0",
     "papaparse": "^5.5.2",
+    "qrcode.react": "^1.0.1",
+    "react-dnd": "^16.0.1",
+    "react-dnd-html5-backend": "^16.0.1",
+    "react-infinite-scroller": "^1.2.4",
+    "react-dropzone": "^14.2.3",
+    "react-tooltip": "^5.11.0",
+    "react-portal": "^4.2.1",
+    "hammerjs": "^2.0.8",
+    "@radix-ui/react-tabs": "latest",
+    "@radix-ui/react-dialog": "latest",
+    "@radix-ui/react-tooltip": "latest",
+    "recharts": "^2.7.2",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "react-router-dom": "^6.14.1",
-    "recharts": "^2.7.2"
+    "react-router-dom": "^6.14.1"
   },
   "devDependencies": {
     "autoprefixer": "^10.4.21",

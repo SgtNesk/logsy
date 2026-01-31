@@ -1,14 +1,139 @@
 const express = require('express');
 const router = express.Router();
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requireAdmin } = require('../middleware/auth');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
-
-// ✅ Ottieni documenti di un veicolo
-router.get('/:id/docs', authenticateToken, async (req, res) => {
-  const vehicleId = parseInt(req.params.id);
+// 🚗 GET /api/vehicles - Lista veicoli con filtri
+router.get('/', authenticateToken, async (req, res) => {
   try {
+    const { status, search, sortBy = 'plate', sortOrder = 'asc' } = req.query;
+    
+    // Build filter
+    const where = {};
+    if (status) where.status = status;
+    if (search) where.plate = { contains: search, mode: 'insensitive' };
+
+    // Build orderBy
+    const orderBy = {};
+    if (sortBy === 'km') {
+      orderBy.total_km = sortOrder.toLowerCase();
+    } else if (sortBy === 'year') {
+      orderBy.year = sortOrder.toLowerCase();
+    } else {
+      orderBy.plate = sortOrder.toLowerCase();
+    }
+
+    const vehicles = await prisma.vehicle.findMany({
+      where,
+      orderBy,
+      include: {
+        assigned_user: {
+          select: { id: true, name: true, surname: true }
+        },
+        documents: true
+      }
+    });
+
+    res.json(vehicles);
+  } catch (err) {
+    console.error('❌ Errore lista veicoli:', err);
+    res.status(500).json({ error: 'Errore nel recupero veicoli' });
+  }
+});
+
+// 🚗 GET /api/vehicles/:id - Dettaglio veicolo completo
+router.get('/:id', authenticateToken, async (req, res) => {
+  try {
+    const vehicleId = parseInt(req.params.id);
+
+    const vehicle = await prisma.vehicle.findUnique({
+      where: { id: vehicleId },
+      include: {
+        assigned_user: {
+          select: { id: true, name: true, surname: true, email: true, role: { select: { name: true } } }
+        },
+        documents: { orderBy: { createdAt: 'desc' } },
+        refuels: { orderBy: { date: 'desc' }, take: 10 },
+        maintenances: { orderBy: { date: 'desc' }, take: 10 },
+        fines: { orderBy: { date: 'desc' }, take: 10 },
+        routes: { take: 5 }
+      }
+    });
+
+    if (!vehicle) {
+      return res.status(404).json({ error: 'Veicolo non trovato' });
+    }
+
+    // Check access: only admin or assigned user can view
+    if (req.user.role.toLowerCase() !== 'admin' && req.user.id !== vehicle.assignedUserId) {
+      return res.status(403).json({ error: 'Accesso negato' });
+    }
+
+    // Add mock metrics if empty
+    if (!vehicle.kmMetrics || vehicle.kmMetrics.length === 0) {
+      vehicle.kmMetrics = [
+        { data: '2025-01-20', km: 450 },
+        { data: '2025-01-21', km: 320 },
+        { data: '2025-01-22', km: 580 },
+        { data: '2025-01-23', km: 410 },
+        { data: '2025-01-24', km: 520 },
+        { data: '2025-01-25', km: 390 },
+        { data: '2025-01-26', km: 610 }
+      ];
+    }
+
+    if (!vehicle.benzinaMetrics || vehicle.benzinaMetrics.length === 0) {
+      vehicle.benzinaMetrics = [
+        { data: '2025-01-20', litri: 50, costo: 75 },
+        { data: '2025-01-21', litri: 40, costo: 60 },
+        { data: '2025-01-22', litri: 60, costo: 90 },
+        { data: '2025-01-23', litri: 45, costo: 67.50 },
+        { data: '2025-01-24', litri: 55, costo: 82.50 },
+        { data: '2025-01-25', litri: 38, costo: 57 },
+        { data: '2025-01-26', litri: 65, costo: 97.50 }
+      ];
+    }
+
+    res.json(vehicle);
+  } catch (err) {
+    console.error('❌ Errore dettaglio veicolo:', err);
+    res.status(500).json({ error: 'Errore interno del server' });
+  }
+});
+
+// 🚗 GET /api/vehicles/by-plate/:plate - Dettaglio veicolo via targa
+router.get('/by-plate/:plate', authenticateToken, async (req, res) => {
+  try {
+    const { plate } = req.params;
+
+    const vehicle = await prisma.vehicle.findUnique({
+      where: { plate },
+      include: {
+        assigned_user: true,
+        documents: { orderBy: { createdAt: 'desc' } },
+        refuels: true,
+        maintenances: true,
+        fines: true,
+        routes: true
+      }
+    });
+
+    if (!vehicle) {
+      return res.status(404).json({ error: "Veicolo non trovato" });
+    }
+
+    res.json(vehicle);
+  } catch (err) {
+    console.error("❌ Errore nel recupero del veicolo:", err.message);
+    res.status(500).json({ error: "Errore interno del server" });
+  }
+});
+
+// 📄 GET /api/vehicles/:id/docs - Lista documenti
+router.get('/:id/docs', authenticateToken, async (req, res) => {
+  try {
+    const vehicleId = parseInt(req.params.id);
     const docs = await prisma.vehicleDocument.findMany({
       where: { vehicleId },
       orderBy: { createdAt: 'desc' }
@@ -19,12 +144,12 @@ router.get('/:id/docs', authenticateToken, async (req, res) => {
   }
 });
 
-// ✅ Aggiungi documento a veicolo
-router.post('/:id/docs', authenticateToken, async (req, res) => {
-  const vehicleId = parseInt(req.params.id);
-  const { type, description, fileUrl } = req.body;
-
+// 📄 POST /api/vehicles/:id/docs - Aggiungi documento
+router.post('/:id/docs', authenticateToken, requireAdmin, async (req, res) => {
   try {
+    const vehicleId = parseInt(req.params.id);
+    const { type, description, fileUrl } = req.body;
+
     const newDoc = await prisma.vehicleDocument.create({
       data: {
         vehicleId,
@@ -39,10 +164,10 @@ router.post('/:id/docs', authenticateToken, async (req, res) => {
   }
 });
 
-// ✅ Elimina documento
-router.delete('/docs/:docId', authenticateToken, async (req, res) => {
-  const docId = parseInt(req.params.docId);
+// 📄 DELETE /api/vehicles/docs/:docId - Elimina documento
+router.delete('/docs/:docId', authenticateToken, requireAdmin, async (req, res) => {
   try {
+    const docId = parseInt(req.params.docId);
     await prisma.vehicleDocument.delete({ where: { id: docId } });
     res.json({ message: 'Documento eliminato' });
   } catch (err) {
@@ -50,61 +175,25 @@ router.delete('/docs/:docId', authenticateToken, async (req, res) => {
   }
 });
 
-module.exports = router;
+// 📊 PATCH /api/vehicles/:id/metrics - Aggiorna metriche
+router.patch('/:id/metrics', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const vehicleId = parseInt(req.params.id);
+    const { kmMetrics, benzinaMetrics } = req.body;
 
-// ✅ Dettaglio veicolo completo
-router.get('/:id', authenticateToken, async (req, res) => {
-    const id = parseInt(req.params.id);
-  
-    try {
-      const vehicle = await prisma.vehicle.findUnique({
-        where: { id },
-        include: {
-          assigned_user: {
-            select: { id: true, name: true, surname: true, email: true }
-          },
-          documents: true,
-          refuels: true,
-          maintenances: true,
-          fines: true
-        }
-      });
-  
-      if (!vehicle) {
-        return res.status(404).json({ error: 'Veicolo non trovato' });
+    const updated = await prisma.vehicle.update({
+      where: { id: vehicleId },
+      data: {
+        kmMetrics: kmMetrics || undefined,
+        benzinaMetrics: benzinaMetrics || undefined
       }
-  
-      res.json(vehicle);
-    } catch (err) {
-      console.error('Errore nel recupero del veicolo:', err);
-      res.status(500).json({ error: 'Errore interno del server' });
-    }
-  });
-  // ✅ Dettaglio veicolo via targa
-  router.get('/by-plate/:plate', authenticateToken, async (req, res) => {
-    const { plate } = req.params;
-  
-    try {
-      const vehicle = await prisma.vehicle.findUnique({
-        where: { plate },
-        include: {
-          assigned_user: true,
-          documents: true,
-          refuels: true,
-          maintenances: true,
-          fines: true,
-          routes: true
-        }
-      });
-  
-      if (!vehicle) {
-        return res.status(404).json({ error: "Veicolo non trovato" });
-      }
-  
-      res.json(vehicle);
-    } catch (err) {
-      console.error("❌ Errore nel recupero del veicolo:", err.message);
-      res.status(500).json({ error: "Errore interno del server" });
-    }
-  });
+    });
+
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: 'Errore aggiornamento metriche' });
+  }
+});
+
+module.exports = router;
   

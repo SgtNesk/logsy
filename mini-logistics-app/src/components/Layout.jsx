@@ -2,9 +2,11 @@ import Navbar from "./Navbar";
 
 export default function Layout({ children }) {
   return (
-    <div className="relative min-h-screen bg-gray-50">
+    <div className="relative min-h-screen bg-white">
       <Navbar />
-      <div className="p-6">{children}</div>
+      <main className="p-4 md:p-6">
+        {children}
+      </main>
     </div>
   );
 }

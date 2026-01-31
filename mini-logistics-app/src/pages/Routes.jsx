@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import Layout from "../components/Layout";
 import { fetchRoutes, deleteRoute, assignRouteToDriver } from "../utils/route";
 import RouteDetailsModal from "../components/RouteDetailsModal";
@@ -87,12 +88,19 @@ export default function Routes() {
                   >
                     Assegna
                   </button>
-                  <button
-                    className="bg-gray-600 text-white px-3 py-1 rounded text-xs"
-                    title="Dettagli rotta"
-                    onClick={() => setViewingRoute(route)}
+                  <Link
+                    to={`/routes/${route.id}`}
+                    className="bg-green-600 text-white px-3 py-1 rounded text-xs text-center hover:bg-green-700"
+                    title="Visualizza dettagli rotta"
                   >
                     Dettagli
+                  </Link>
+                  <button
+                    className="bg-gray-600 text-white px-3 py-1 rounded text-xs"
+                    title="Anteprima rotta"
+                    onClick={() => setViewingRoute(route)}
+                  >
+                    Preview
                   </button>
                   <button
                     className="bg-red-600 text-white px-3 py-1 rounded text-xs"

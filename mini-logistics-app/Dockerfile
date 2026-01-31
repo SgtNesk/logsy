@@ -3,12 +3,12 @@ FROM node:18 AS build
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm install
+RUN npm install --legacy-peer-deps
 
-# Copia anche il file .env
 COPY . .
 
-# ⛳ Il valore verrà letto in build-time da Vite
+# Build with API URL pointing to localhost:3000
+ENV VITE_API_URL=http://localhost:3000
 RUN npm run build
 
 # Serve con nginx

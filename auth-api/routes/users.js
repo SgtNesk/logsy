@@ -1,18 +1,36 @@
 const express = require("express");
 const router = express.Router();
 const bcrypt = require("bcrypt");
-const { authenticateToken } = require("../middleware/auth");
+const { authenticateToken, requireAdmin } = require("../middleware/auth");
 
 const { PrismaClient } = require("@prisma/client");
 const prisma = new PrismaClient();
 
-function requireAdmin(req, res, next) {
-  if (req.user?.role !== 'admin') {
-    return res.status(403).json({ message: "Accesso riservato agli admin" });
-  }
-  next();
-}
 
+// 🚚 GET /api/users/drivers - Lista solo i driver
+router.get("/drivers", authenticateToken, async (req, res) => {
+  try {
+    const drivers = await prisma.user.findMany({
+      where: { 
+        is_deleted: false,
+        role: {
+          name: "Driver"
+        }
+      },
+      select: {
+        id: true,
+        name: true,
+        surname: true,
+        email: true,
+        vehicles: true
+      }
+    });
+    res.json(drivers);
+  } catch (err) {
+    console.error("❌ Errore recupero driver:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // GET tutti gli utenti
 router.get("/", authenticateToken, requireAdmin, async (req, res) => {

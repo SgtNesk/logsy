@@ -49,6 +49,22 @@ async function main() {
           password: hashedPassword,
           roleId: 2,
         },
+        {
+          id: 4,
+          name: 'Marco',
+          surname: 'Rossi',
+          email: 'driver2@logistics.com',
+          password: hashedPassword,
+          roleId: 2,
+        },
+        {
+          id: 5,
+          name: 'Francesca',
+          surname: 'Verdi',
+          email: 'driver3@logistics.com',
+          password: hashedPassword,
+          roleId: 2,
+        },
       ],
     });
     console.log('Users seeded');
@@ -97,7 +113,6 @@ async function main() {
     await prisma.route.createMany({
       data: [
         {
-          id: 1,
           origin: 'Milano',
           destination: 'Roma',
           departure_time: new Date(),
@@ -107,7 +122,6 @@ async function main() {
           driverId: 3,
         },
         {
-          id: 2,
           origin: 'Torino',
           destination: 'Genova',
           departure_time: new Date(),
@@ -117,7 +131,6 @@ async function main() {
           driverId: 3,
         },
         {
-          id: 3,
           origin: 'Venezia',
           destination: 'Firenze',
           departure_time: new Date(),
