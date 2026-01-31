@@ -9,8 +9,10 @@ export default function Layout({ children }) {
       sidebarOpen ? "md:pl-64" : "md:pl-20"
     }`}>
       <Navbar />
-      <main className="pt-4 pb-24 md:pb-8 px-4 md:px-8">
-        {children}
+      <main className="pt-4 pb-24 md:pb-8 px-4 md:px-8 flex justify-center">
+        <div className="w-full max-w-7xl">
+          {children}
+        </div>
       </main>
     </div>
   );
