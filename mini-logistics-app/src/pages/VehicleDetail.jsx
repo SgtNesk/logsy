@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
 import QRCode from "qrcode.react";
@@ -22,6 +22,15 @@ const mockFuelData = [
   { day: "Ven", litri: 57 },
 ];
 
+// Combined data per grafico con due linee
+const mockCombinedData = [
+  { day: "Lun", km: 145, benzina: 48 },
+  { day: "Mar", km: 128, benzina: 42 },
+  { day: "Mer", km: 156, benzina: 52 },
+  { day: "Gio", km: 189, benzina: 63 },
+  { day: "Ven", km: 172, benzina: 57 },
+];
+
 export default function VehicleDetail() {
   const { plate } = useParams();
   const navigate = useNavigate();
@@ -29,6 +38,9 @@ export default function VehicleDetail() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("info");
   const [documents, setDocuments] = useState([]);
+  const [uploadFile, setUploadFile] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef();
 
   useEffect(() => {
     const fetchVehicle = async () => {
@@ -40,10 +52,12 @@ export default function VehicleDetail() {
         if (!response.ok) throw new Error("Errore caricamento veicolo");
         const data = await response.json();
         setVehicle(data);
-        setDocuments([
-          { id: 1, type: "Certificato Circolazione", filename: "circ_ab123cd.pdf", uploadDate: "2025-01-15" },
-          { id: 2, type: "Assicurazione", filename: "assic_ab123cd.pdf", uploadDate: "2025-01-10" },
-          { id: 3, type: "Revisione", filename: "revisione_ab123cd.pdf", uploadDate: "2024-12-01" },
+        
+        // Usa i documenti dal server o fallback a mock data
+        setDocuments(data.documents || [
+          { id: 1, type: "Certificato Circolazione", filename: "circ_ab123cd.pdf", uploadDate: "2025-01-15", url: "#" },
+          { id: 2, type: "Assicurazione", filename: "assic_ab123cd.pdf", uploadDate: "2025-01-10", url: "#" },
+          { id: 3, type: "Revisione", filename: "revisione_ab123cd.pdf", uploadDate: "2024-12-01", url: "#" },
         ]);
       } catch (err) {
         console.error("Errore:", err);
@@ -54,6 +68,37 @@ export default function VehicleDetail() {
 
     fetchVehicle();
   }, [plate]);
+
+  // Upload documento
+  const handleUploadDocument = async () => {
+    if (!uploadFile) return;
+
+    try {
+      setUploading(true);
+      const token = localStorage.getItem("token");
+      const formData = new FormData();
+      formData.append("file", uploadFile);
+      formData.append("vehicleId", vehicle.id);
+
+      const response = await fetch(`${API_URL}/api/vehicle-docs`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+
+      if (!response.ok) throw new Error("Errore caricamento documento");
+
+      const newDoc = await response.json();
+      setDocuments([...documents, newDoc]);
+      setUploadFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    } catch (err) {
+      console.error("Errore upload:", err);
+      alert("Errore durante il caricamento del documento");
+    } finally {
+      setUploading(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -150,50 +195,90 @@ export default function VehicleDetail() {
 
             {activeTab === "documents" && (
               <div className="space-y-6">
-                <button className="btn-primary">📤 Carica documento</button>
+                {/* Upload Section */}
+                <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
+                  <h3 className="font-medium text-slate-900 mb-3">📤 Carica Documento</h3>
+                  <div className="flex gap-2">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                      className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    />
+                    <button
+                      onClick={handleUploadDocument}
+                      disabled={!uploadFile || uploading}
+                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-sm font-medium disabled:opacity-50"
+                    >
+                      {uploading ? "⏳ Caricamento..." : "📤 Upload"}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Documents List */}
                 <div className="space-y-3">
-                  {documents.map((doc) => (
-                    <div key={doc.id} className="p-4 border border-slate-200 rounded-lg flex items-center justify-between hover:bg-slate-50">
-                      <div>
-                        <p className="font-medium text-slate-900">{doc.type}</p>
-                        <p className="text-sm text-slate-600">{doc.filename}</p>
-                        <p className="text-xs text-slate-500 mt-1">Caricato il {doc.uploadDate}</p>
+                  {documents.length === 0 ? (
+                    <p className="text-slate-600 text-center py-6">Nessun documento caricato</p>
+                  ) : (
+                    documents.map((doc) => (
+                      <div key={doc.id} className="p-4 border border-slate-200 rounded-lg flex items-center justify-between hover:bg-slate-50">
+                        <div>
+                          <p className="font-medium text-slate-900">{doc.type || doc.name}</p>
+                          <p className="text-sm text-slate-600">{doc.filename}</p>
+                          <p className="text-xs text-slate-500 mt-1">Caricato il {doc.uploadDate}</p>
+                        </div>
+                        <div className="flex gap-2">
+                          <a
+                            href={doc.url || "#"}
+                            download={doc.filename}
+                            className="px-3 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 transition"
+                          >
+                            📥 Scarica
+                          </a>
+                          <button className="px-3 py-2 text-sm text-red-600 border border-red-300 rounded-lg hover:bg-red-50">🗑️</button>
+                        </div>
                       </div>
-                      <div className="flex gap-2">
-                        <button className="px-3 py-2 text-sm border border-slate-300 rounded-lg hover:bg-slate-50">📥 Scarica</button>
-                        <button className="px-3 py-2 text-sm text-red-600 border border-red-300 rounded-lg hover:bg-red-50">🗑️</button>
-                      </div>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </div>
             )}
 
             {activeTab === "metrics" && (
-              <div className="space-y-6">
+              <div className="space-y-8">
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900 mb-4">Km percorsi</h3>
+                  <h3 className="text-lg font-bold text-slate-900 mb-4">📊 Km e Consumo (Settimana)</h3>
                   <ResponsiveContainer width="100%" height={300}>
-                    <LineChart data={mockKmData}>
+                    <LineChart data={mockCombinedData}>
                       <CartesianGrid strokeDasharray="3 3" />
                       <XAxis dataKey="day" />
-                      <YAxis />
+                      <YAxis yAxisId="left" label={{ value: "Km", angle: -90, position: "insideLeft" }} />
+                      <YAxis yAxisId="right" orientation="right" label={{ value: "Benzina (L)", angle: 90, position: "insideRight" }} />
                       <Tooltip />
-                      <Line type="monotone" dataKey="km" stroke="#4f6c3f" strokeWidth={2} />
+                      <Legend />
+                      <Line yAxisId="left" type="monotone" dataKey="km" stroke="#2563eb" strokeWidth={2} name="Km percorsi" />
+                      <Line yAxisId="right" type="monotone" dataKey="benzina" stroke="#f97316" strokeWidth={2} name="Benzina (L)" />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900 mb-4">Consumo carburante</h3>
-                  <ResponsiveContainer width="100%" height={300}>
-                    <BarChart data={mockFuelData}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="day" />
-                      <YAxis />
-                      <Tooltip />
-                      <Bar dataKey="litri" fill="#ea580c" />
-                    </BarChart>
-                  </ResponsiveContainer>
+
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
+                    <p className="text-sm text-blue-600 font-medium">Km totali</p>
+                    <p className="text-2xl font-bold text-blue-900 mt-2">{vehicle?.total_km?.toLocaleString() || 0}</p>
+                  </div>
+                  <div className="bg-orange-50 p-4 rounded-lg border border-orange-200">
+                    <p className="text-sm text-orange-600 font-medium">Media km/giorno</p>
+                    <p className="text-2xl font-bold text-orange-900 mt-2">158</p>
+                  </div>
+                  <div className="bg-green-50 p-4 rounded-lg border border-green-200">
+                    <p className="text-sm text-green-600 font-medium">Efficienza</p>
+                    <p className="text-2xl font-bold text-green-900 mt-2">3.1 km/L</p>
+                  </div>
+                  <div className="bg-purple-50 p-4 rounded-lg border border-purple-200">
+                    <p className="text-sm text-purple-600 font-medium">Stato</p>
+                    <p className="text-2xl font-bold text-purple-900 mt-2">🟢 Attivo</p>
+                  </div>
                 </div>
               </div>
             )}
