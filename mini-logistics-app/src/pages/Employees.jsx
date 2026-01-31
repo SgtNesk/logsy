@@ -105,9 +105,9 @@ export default function Employees() {
               aria-label="Filtra per ruolo"
             >
               <option value="">Tutti i ruoli</option>
-              <option value="admin">Admin</option>
-              <option value="driver">Driver</option>
-              <option value="warehouse">Magazziniere</option>
+              <option value="Admin">Admin</option>
+              <option value="Driver">Driver</option>
+              <option value="Dispatcher">Dispatcher</option>
             </select>
 
             {/* Status filter */}

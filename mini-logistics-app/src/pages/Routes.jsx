@@ -3,9 +3,11 @@ import { Link } from "react-router-dom";
 import Layout from "../components/Layout";
 import { fetchRoutes, deleteRoute, assignRouteToDriver } from "../utils/route";
 import RouteDetailsModal from "../components/RouteDetailsModal";
+import { API_URL } from "../utils/api";
 
 export default function Routes() {
   const [routes, setRoutes] = useState([]);
+  const [drivers, setDrivers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedRouteId, setSelectedRouteId] = useState(null);
@@ -22,6 +24,20 @@ export default function Routes() {
       setError("Errore nel recupero delle rotte.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadDrivers = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_URL}/api/users/drivers`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error("Errore caricamento driver");
+      const data = await response.json();
+      setDrivers(data);
+    } catch (err) {
+      console.error("Errore fetch driver:", err);
     }
   };
 
@@ -50,6 +66,7 @@ export default function Routes() {
 
   useEffect(() => {
     loadRoutes();
+    loadDrivers();
   }, []);
 
   return (
@@ -126,9 +143,11 @@ export default function Routes() {
               className="border p-2 rounded w-full mb-3"
             >
               <option value="">-- Seleziona driver --</option>
-              <option value="1">Mario Rossi</option>
-              <option value="2">Lucia Verdi</option>
-              <option value="3">Altro Driver</option>
+              {drivers.map((driver) => (
+                <option key={driver.id} value={driver.id}>
+                  {driver.name} {driver.surname} {driver.vehicles?.length > 0 ? '✓' : '⚠️ no veicolo'}
+                </option>
+              ))}
             </select>
             <div className="flex justify-end gap-2">
               <button

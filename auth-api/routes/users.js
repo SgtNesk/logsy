@@ -35,14 +35,45 @@ router.get("/drivers", authenticateToken, async (req, res) => {
 // GET tutti gli utenti
 router.get("/", authenticateToken, requireAdmin, async (req, res) => {
   try {
+    const { search, role, status } = req.query;
+    
+    const where = { is_deleted: false };
+    
+    // Filtro per ricerca nome/cognome/email
+    if (search) {
+      where.OR = [
+        { name: { contains: search, mode: 'insensitive' } },
+        { surname: { contains: search, mode: 'insensitive' } },
+        { email: { contains: search, mode: 'insensitive' } }
+      ];
+    }
+    
+    // Filtro per ruolo
+    if (role) {
+      where.role = { name: { equals: role, mode: 'insensitive' } };
+    }
+    
+    // Filtro per status
+    if (status) {
+      where.status = status;
+    }
+    
     const users = await prisma.user.findMany({
-      where: { is_deleted: false },
+      where,
       select: {
         id: true,
         name: true,
         surname: true,
         email: true,
-        roleId: true // <-- CORRETTO
+        phone: true,
+        status: true,
+        roleId: true,
+        role: {
+          select: {
+            id: true,
+            name: true
+          }
+        }
       }
     });
     res.json(users);
