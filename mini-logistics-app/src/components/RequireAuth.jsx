@@ -1,7 +1,7 @@
-import { Navigate } from "react-router-dom";
+import { Navigate, Outlet } from "react-router-dom";
 
 // Componente per proteggere rotte per ruoli specifici
-export default function RequireAuth({ children, allowedRoles }) {
+export default function RequireAuth({ allowedRoles }) {
   const token = localStorage.getItem("token");
   const userRole = localStorage.getItem("userRole");
 
@@ -15,5 +15,5 @@ export default function RequireAuth({ children, allowedRoles }) {
     return <Navigate to="/" replace />;
   }
 
-  return children;
+  return <Outlet />;
 }
