@@ -7,32 +7,98 @@ const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const { authenticateToken } = require('../middleware/auth');
 
-const upload = multer({ dest: 'uploads/employees/' });
+// 📁 Setup storage Multer
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, 'uploads/employees/');
+  },
+  filename: (req, file, cb) => {
+    const uniqueName = `${Date.now()}-${file.originalname}`;
+    cb(null, uniqueName);
+  },
+});
 
-// POST /api/employee-docs - Upload documento
+const upload = multer({ storage });
+
+// 📄 GET documenti di un dipendente
+router.get('/:userId', authenticateToken, async (req, res) => {
+  try {
+    const userId = parseInt(req.params.userId);
+    const docs = await prisma.employeeDocument.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' }
+    });
+    res.json(docs);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 📄 GET /api/employee-docs/download/:filename - Scarica documento
+router.get('/download/:filename', authenticateToken, async (req, res) => {
+  try {
+    const { filename } = req.params;
+    const filepath = path.join(__dirname, '../uploads/employees', filename);
+
+    // Sicurezza: evita directory traversal
+    if (!filepath.startsWith(path.join(__dirname, '../uploads/employees'))) {
+      return res.status(403).json({ error: 'Accesso negato' });
+    }
+
+    // Controlla se file esiste
+    if (!fs.existsSync(filepath)) {
+      return res.status(404).json({ error: 'File non trovato' });
+    }
+
+    res.download(filepath, filename);
+  } catch (err) {
+    console.error('❌ Errore download:', err);
+    res.status(500).json({ error: 'Errore download' });
+  }
+});
+
+// 📄 POST /api/employee-docs - Upload documento
 router.post('/', authenticateToken, upload.single('file'), async (req, res) => {
   try {
-    const { userId } = req.body; // o employeeId, adatta al tuo schema
+    const { userId, type, description } = req.body;
+    const fileUrl = `/api/employee-docs/download/${req.file.filename}`;
+
     const document = await prisma.employeeDocument.create({
       data: {
         name: req.file.originalname,
-        url: `/uploads/employees/${req.file.filename}`,
+        type: type || req.file.originalname,
+        description: description || '',
+        fileUrl,
         userId: parseInt(userId),
       },
     });
-    res.json(document);
+    res.status(201).json(document);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });
 
-// GET /api/employee-docs/:filename - Download documento
-router.get('/:filename', authenticateToken, (req, res) => {
-  const filePath = path.join(__dirname, '../../uploads/employees/', req.params.filename);
-  if (fs.existsSync(filePath)) {
-    res.download(filePath);
-  } else {
-    res.status(404).json({ error: 'File not found' });
+// 🗑 DELETE documento
+router.delete('/:id', authenticateToken, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const doc = await prisma.employeeDocument.findUnique({ where: { id } });
+    
+    if (!doc) {
+      return res.status(404).json({ error: 'Documento non trovato' });
+    }
+
+    // Elimina file fisico se esiste
+    const filename = doc.fileUrl.split('/').pop();
+    const filepath = path.join(__dirname, '../uploads/employees', filename);
+    if (fs.existsSync(filepath)) {
+      fs.unlinkSync(filepath);
+    }
+
+    await prisma.employeeDocument.delete({ where: { id } });
+    res.json({ message: 'Documento eliminato' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 

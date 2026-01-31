@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
 import {
@@ -36,8 +36,9 @@ export default function EmployeeDetail() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("profile");
   const [documents, setDocuments] = useState([]);
+  const [uploading, setUploading] = useState(false);
   const [assignedVehicles, setAssignedVehicles] = useState([]);
-  const [dragActive, setDragActive] = useState(false);
+  const fileInputRef = useRef();
 
   useEffect(() => {
     const fetchEmployee = async () => {
@@ -49,15 +50,18 @@ export default function EmployeeDetail() {
         if (!response.ok) throw new Error("Errore caricamento dipendente");
         const data = await response.json();
         setEmployee(data);
-        setDocuments([
-          { id: 1, type: "Patente", filename: "patente_marco.pdf", uploadDate: "2025-01-15", size: "1.2 MB" },
-          { id: 2, type: "Certificato", filename: "cqc_marco.pdf", uploadDate: "2025-01-10", size: "2.1 MB" },
-          { id: 3, type: "Polizza", filename: "assicurazione.pdf", uploadDate: "2024-12-20", size: "0.8 MB" },
-        ]);
-        setAssignedVehicles([
-          { id: 1, plate: "AB123CD", model: "Mercedes Sprinter", status: "attivo", mileage: "45,231 km" },
-          { id: 2, plate: "EF456GH", model: "Fiat Ducato", status: "attivo", mileage: "28,450 km" },
-        ]);
+        
+        // Carica documenti dal server
+        try {
+          const docsRes = await fetch(`${API_URL}/api/employee-docs/${id}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (docsRes.ok) {
+            setDocuments(await docsRes.json());
+          }
+        } catch (err) {
+          console.log("Documentazione non disponibile");
+        }
       } catch (err) {
         console.error("Errore:", err);
       } finally {
@@ -68,46 +72,70 @@ export default function EmployeeDetail() {
     fetchEmployee();
   }, [id]);
 
-  const handleDrag = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.type === "dragenter" || e.type === "dragover") {
-      setDragActive(true);
-    } else if (e.type === "dragleave") {
-      setDragActive(false);
-    }
-  };
+  const handleUploadDocument = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-  const handleDrop = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDragActive(false);
-    
-    const files = e.dataTransfer.files;
-    if (files && files.length > 0) {
-      Array.from(files).forEach((file) => {
-        if (file.type === "application/pdf" || file.type.startsWith("image/")) {
-          const newDoc = {
-            id: documents.length + 1,
-            type: "Caricato",
-            filename: file.name,
-            uploadDate: new Date().toISOString().split("T")[0],
-            size: (file.size / 1024 / 1024).toFixed(1) + " MB",
-          };
-          setDocuments([...documents, newDoc]);
-        } else {
-          alert("Carica solo PDF o immagini");
-        }
+    try {
+      setUploading(true);
+      const token = localStorage.getItem("token");
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("userId", id);
+      formData.append("type", file.name.split(".").pop().toUpperCase());
+
+      const response = await fetch(`${API_URL}/api/employee-docs`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
       });
+
+      if (!response.ok) throw new Error("Errore caricamento documento");
+
+      const newDoc = await response.json();
+      setDocuments([...documents, newDoc]);
+      alert("✅ Documento caricato con successo");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    } catch (err) {
+      console.error("Errore upload:", err);
+      alert("❌ " + err.message);
+    } finally {
+      setUploading(false);
     }
   };
 
-  const handleDownloadDoc = (filename) => {
-    alert(`📥 Download di ${filename} avviato`);
+  const handleDownloadDoc = (doc) => {
+    const token = localStorage.getItem("token");
+    fetch(`${API_URL}/api/employee-docs/${doc.name}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then(res => res.blob())
+      .then(blob => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = doc.name || "documento";
+        a.click();
+        URL.revokeObjectURL(url);
+      })
+      .catch(err => alert("❌ Errore download: " + err.message));
   };
 
-  const handleDeleteDoc = (id) => {
-    setDocuments(documents.filter((doc) => doc.id !== id));
+  const handleDeleteDoc = async (docId) => {
+    if (!confirm("Vuoi eliminare questo documento?")) return;
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_URL}/api/employee-docs/${docId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error("Errore eliminazione");
+      setDocuments(documents.filter((doc) => doc.id !== docId));
+      alert("✅ Documento eliminato");
+    } catch (err) {
+      console.error("Errore:", err);
+      alert("❌ Errore durante l'eliminazione");
+    }
   };
 
   if (loading) {
@@ -202,57 +230,62 @@ export default function EmployeeDetail() {
 
             {activeTab === "documents" && (
               <div className="space-y-6">
-                {/* Drag-drop zone */}
-                <div
-                  onDragEnter={handleDrag}
-                  onDragLeave={handleDrag}
-                  onDragOver={handleDrag}
-                  onDrop={handleDrop}
-                  className={`border-2 border-dashed rounded-lg p-8 text-center transition ${
-                    dragActive ? "border-blue-500 bg-blue-50" : "border-slate-300 bg-slate-50"
-                  }`}
-                >
-                  <p className="text-3xl mb-2">📤</p>
-                  <p className="font-semibold text-slate-900">Trascina documenti qui</p>
-                  <p className="text-sm text-slate-600 mt-1">oppure clicca per sfogliare</p>
-                  <input type="file" multiple className="hidden" accept=".pdf,image/*" />
+                {/* Upload Section */}
+                <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
+                  <h3 className="font-medium text-slate-900 mb-3">📤 Carica Documento</h3>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    onChange={handleUploadDocument}
+                    accept=".pdf,.doc,.docx,.jpg,.png"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    aria-label="Seleziona file da caricare"
+                    disabled={uploading}
+                  />
+                  {uploading && <p className="text-xs text-slate-600 mt-2">⏳ Caricamento in corso...</p>}
                 </div>
 
                 {/* Documenti list */}
                 <div>
                   <h3 className="text-lg font-bold text-slate-900 mb-4">Documenti caricati ({documents.length})</h3>
-                  <div className="space-y-3">
-                    {documents.map((doc) => (
-                      <div key={doc.id} className="p-4 border border-slate-200 rounded-lg flex items-center justify-between hover:bg-slate-50 transition">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-3">
-                            <span className="text-2xl">📄</span>
-                            <div>
-                              <p className="font-medium text-slate-900">{doc.type}</p>
-                              <p className="text-sm text-slate-600">{doc.filename}</p>
+                  {documents.length === 0 ? (
+                    <p className="text-slate-600 text-center py-6">Nessun documento caricato</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {documents.map((doc) => (
+                        <div key={doc.id} className="p-4 border border-slate-200 rounded-lg flex items-center justify-between hover:bg-slate-50 transition">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-3">
+                              <span className="text-2xl">📄</span>
+                              <div>
+                                <p className="font-medium text-slate-900">{doc.type || doc.name}</p>
+                                <p className="text-sm text-slate-600">{doc.description || doc.name}</p>
+                              </div>
                             </div>
+                            <p className="text-xs text-slate-500 mt-2">
+                              Caricato il {new Date(doc.uploadDate || doc.createdAt).toLocaleDateString()}
+                            </p>
                           </div>
-                          <p className="text-xs text-slate-500 mt-2">
-                            Caricato il {doc.uploadDate} • {doc.size}
-                          </p>
+                          <div className="flex gap-2 ml-4">
+                            <button
+                              onClick={() => handleDownloadDoc(doc)}
+                              className="px-3 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-medium"
+                              title="Scarica documento"
+                            >
+                              📥
+                            </button>
+                            <button
+                              onClick={() => handleDeleteDoc(doc.id)}
+                              className="px-3 py-2 text-sm text-red-600 border border-red-300 rounded-lg hover:bg-red-50 transition font-medium"
+                              title="Elimina documento"
+                            >
+                              🗑️
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex gap-2 ml-4">
-                          <button
-                            onClick={() => handleDownloadDoc(doc.filename)}
-                            className="px-3 py-2 text-sm border border-slate-300 rounded-lg hover:bg-slate-50 transition font-medium"
-                          >
-                            📥
-                          </button>
-                          <button
-                            onClick={() => handleDeleteDoc(doc.id)}
-                            className="px-3 py-2 text-sm text-red-600 border border-red-300 rounded-lg hover:bg-red-50 transition font-medium"
-                          >
-                            🗑️
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}

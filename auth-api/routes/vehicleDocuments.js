@@ -4,7 +4,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const { PrismaClient } = require('@prisma/client');
-const { authenticateToken, requireAdmin } = require('../middleware/auth');
+const { authenticateToken } = require('../middleware/auth');
 
 const prisma = new PrismaClient();
 
@@ -59,7 +59,7 @@ router.get('/download/:filename', authenticateToken, async (req, res) => {
 });
 
 // 📄 POST upload documento (multipart/form-data)
-router.post('/:vehicleId', authenticateToken, requireAdmin, upload.single('file'), async (req, res) => {
+router.post('/:vehicleId', authenticateToken, upload.single('file'), async (req, res) => {
   try {
     const vehicleId = parseInt(req.params.vehicleId);
     const { type, description } = req.body;
@@ -80,9 +80,22 @@ router.post('/:vehicleId', authenticateToken, requireAdmin, upload.single('file'
 });
 
 // 🗑 DELETE documento
-router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.delete('/:id', authenticateToken, async (req, res) => {
   try {
     const id = parseInt(req.params.id);
+    const doc = await prisma.vehicleDocument.findUnique({ where: { id } });
+    
+    if (!doc) {
+      return res.status(404).json({ error: 'Documento non trovato' });
+    }
+
+    // Elimina file fisico se esiste
+    const filename = doc.fileUrl.split('/').pop();
+    const filepath = path.join(__dirname, '../uploads', filename);
+    if (fs.existsSync(filepath)) {
+      fs.unlinkSync(filepath);
+    }
+
     await prisma.vehicleDocument.delete({ where: { id } });
     res.json({ message: 'Documento eliminato' });
   } catch (err) {

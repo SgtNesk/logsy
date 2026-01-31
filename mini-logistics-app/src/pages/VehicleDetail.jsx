@@ -70,21 +70,19 @@ export default function VehicleDetail() {
   }, [plate]);
 
   // Upload documento
-  const handleUploadDocument = async () => {
-    if (!uploadFile) {
-      alert("Seleziona un file prima di caricare");
-      return;
-    }
+  const handleUploadDocument = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
     try {
       setUploading(true);
       const token = localStorage.getItem("token");
       const formData = new FormData();
-      formData.append("file", uploadFile);
-      formData.append("vehicleId", vehicle.id);
-      formData.append("type", uploadFile.name.split(".").pop().toUpperCase());
+      formData.append("file", file);
+      formData.append("type", file.name.split(".").pop().toUpperCase());
+      formData.append("description", `Documento ${new Date().toLocaleDateString()}`);
 
-      const response = await fetch(`${API_URL}/api/vehicle-docs`, {
+      const response = await fetch(`${API_URL}/api/vehicle-docs/${vehicle.id}`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
         body: formData,
@@ -93,19 +91,12 @@ export default function VehicleDetail() {
       if (!response.ok) throw new Error("Errore caricamento documento");
 
       const newDoc = await response.json();
-      // Genera URL blob per download diretto
-      const docWithUrl = {
-        ...newDoc,
-        url: URL.createObjectURL(uploadFile),
-        uploadDate: new Date().toISOString().split("T")[0],
-      };
-      setDocuments([...documents, docWithUrl]);
-      setUploadFile(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      setDocuments([...documents, newDoc]);
       alert("✅ Documento caricato con successo");
+      if (fileInputRef.current) fileInputRef.current.value = "";
     } catch (err) {
       console.error("Errore upload:", err);
-      alert("❌ Errore durante il caricamento del documento");
+      alert("❌ " + err.message);
     } finally {
       setUploading(false);
     }
@@ -113,17 +104,26 @@ export default function VehicleDetail() {
 
   // Download documento
   const handleDownloadDoc = (doc) => {
-    if (doc.url && doc.url.startsWith("blob:")) {
+    if (doc.fileUrl && doc.fileUrl.startsWith("/api")) {
+      const token = localStorage.getItem("token");
+      // Crea link di download con token nel header
       const link = document.createElement("a");
-      link.href = doc.url;
-      link.download = doc.filename || "documento.pdf";
-      link.click();
-    } else if (doc.url && doc.url !== "#") {
-      // Se c'è un URL reale dal server
-      const link = document.createElement("a");
-      link.href = doc.url;
-      link.download = doc.filename || "documento.pdf";
-      link.click();
+      link.href = `${API_URL}${doc.fileUrl}`;
+      link.download = doc.type || "documento";
+      // Per i file dal server, il download avviene tramite API
+      fetch(`${API_URL}${doc.fileUrl}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+        .then(res => res.blob())
+        .then(blob => {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = doc.type || "documento";
+          a.click();
+          URL.revokeObjectURL(url);
+        })
+        .catch(err => alert("❌ Errore download: " + err.message));
     } else {
       alert("⚠️ Link di download non disponibile");
     }
@@ -249,20 +249,14 @@ export default function VehicleDetail() {
                     <input
                       ref={fileInputRef}
                       type="file"
-                      onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                      onChange={handleUploadDocument}
                       accept=".pdf,.doc,.docx,.jpg,.png"
                       className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                       aria-label="Seleziona file da caricare"
+                      disabled={uploading}
                     />
-                    <button
-                      onClick={handleUploadDocument}
-                      disabled={!uploadFile || uploading}
-                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-sm font-medium disabled:opacity-50 whitespace-nowrap"
-                    >
-                      {uploading ? "⏳..." : "📤 Upload"}
-                    </button>
                   </div>
-                  {uploadFile && <p className="text-xs text-slate-600 mt-2">✓ {uploadFile.name} ({(uploadFile.size / 1024).toFixed(1)} KB)</p>}
+                  {uploading && <p className="text-xs text-slate-600 mt-2">⏳ Caricamento in corso...</p>}
                 </div>
 
                 {/* Documents List */}
@@ -282,7 +276,7 @@ export default function VehicleDetail() {
                                 <p className="text-sm text-slate-600">{doc.filename}</p>
                               </div>
                             </div>
-                            <p className="text-xs text-slate-500">Caricato il {doc.uploadDate}</p>
+                            <p className="text-xs text-slate-500">Caricato il {new Date(doc.createdAt).toLocaleDateString()}</p>
                           </div>
                           <div className="flex gap-2 ml-4">
                             <button
