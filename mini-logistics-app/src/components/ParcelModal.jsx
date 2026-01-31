@@ -1,11 +1,10 @@
-import { useState, useEffect, useRef } from "react";
-import QRCode from "qrcode.react";
+import { useState, useEffect } from "react";
+import ReactDOM from "react-dom";
 
 export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
   const isEdit = mode === "edit";
   const [form, setForm] = useState(parcel || {});
-  const [showQR, setShowQR] = useState(false);
-  const qrRef = useRef();
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (parcel) setForm(parcel);
@@ -18,213 +17,108 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
 
   const handleSave = async () => {
     try {
-      const requiredFields = [
-        "description",
-        "weight",
-        "recipientName",
-        "recipientPhone",
-        "recipientAddress",
-        "recipientCity",
-      ];
-
-      for (const field of requiredFields) {
-        if (!form[field]) {
-          alert(`Il campo "${field}" è obbligatorio.`);
-          return;
-        }
+      // Validate essential fields
+      if (!form.description || !form.description.trim()) {
+        alert("La descrizione è obbligatoria");
+        return;
+      }
+      if (!form.recipientAddress || !form.recipientAddress.trim()) {
+        alert("L'indirizzo è obbligatorio");
+        return;
       }
 
+      setLoading(true);
       await onSubmit(form);
       onClose();
     } catch (err) {
-      console.error("❌ Errore salvataggio:", err);
+      console.error("❌ Errore:", err);
+      alert("Errore durante il salvataggio");
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handlePrintQR = () => {
-    if (!qrRef.current) return;
-    const canvas = qrRef.current.querySelector("canvas");
-    const image = canvas.toDataURL("image/png");
-    const link = document.createElement("a");
-    link.href = image;
-    link.download = `etichetta_qr_${form.id || "nuovo"}.png`;
-    link.click();
-  };
-
-  // QR data
-  const qrData = JSON.stringify({
-    parcelId: form.id || "NEW",
-    indirizzo: `${form.recipientAddress}, ${form.recipientCity}`,
-    check: "double-scan"
-  });
-
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded p-6 w-96 max-h-[90vh] overflow-y-auto shadow-lg">
+  // Modal content
+  const modalContent = (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-lg shadow-lg w-96 p-4 max-h-[90vh] overflow-y-auto">
+        {/* Title */}
         <h3 className="text-lg font-bold mb-4">
           {isEdit ? "✏️ Modifica Pacco" : "➕ Nuovo Pacco"}
         </h3>
 
-        {/* Essential Fields */}
-        <div className="space-y-2 text-sm">
-          {/* Auto-generated code info */}
-          {!isEdit && (
-            <div className="bg-blue-50 text-blue-800 text-xs p-2 rounded">
-              📦 Codice auto-generato al salvataggio
-            </div>
-          )}
-
+        {/* Form fields - Essential only */}
+        <div className="space-y-3">
           {/* Description */}
           <div>
-            <label className="font-semibold text-xs block mb-1">Descrizione*</label>
+            <label className="block text-sm font-semibold mb-1">
+              Descrizione *
+            </label>
             <input
-              className="border p-2 w-full rounded text-sm"
-              placeholder="Cosa contiene?"
+              type="text"
               name="description"
+              placeholder="Es: Elettronica, Abbigliamento, Libri..."
               value={form.description || ""}
               onChange={handleChange}
+              className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
-          {/* Weight & Dimensions */}
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="font-semibold text-xs block mb-1">Peso (kg)*</label>
-              <input
-                className="border p-2 w-full rounded text-sm"
-                placeholder="0.5"
-                name="weight"
-                type="number"
-                value={form.weight || ""}
-                onChange={handleChange}
-              />
-            </div>
-            <div>
-              <label className="font-semibold text-xs block mb-1">Dimensioni</label>
-              <input
-                className="border p-2 w-full rounded text-sm"
-                placeholder="30x20x10"
-                name="dimensions"
-                value={form.dimensions || ""}
-                onChange={handleChange}
-              />
-            </div>
+          {/* Address */}
+          <div>
+            <label className="block text-sm font-semibold mb-1">
+              Indirizzo di consegna *
+            </label>
+            <input
+              type="text"
+              name="recipientAddress"
+              placeholder="Via Roma 123, 20100 Milano"
+              value={form.recipientAddress || ""}
+              onChange={handleChange}
+              className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
           </div>
 
-          {/* Recipient - Essential */}
-          <div className="bg-gray-50 p-2 rounded border border-gray-200 mt-3">
-            <h4 className="font-semibold text-xs mb-2">👤 Destinatario*</h4>
-            <div className="space-y-1">
-              <input
-                className="border p-1 w-full rounded text-sm"
-                placeholder="Nome"
-                name="recipientName"
-                value={form.recipientName || ""}
-                onChange={handleChange}
-              />
-              <input
-                className="border p-1 w-full rounded text-sm"
-                placeholder="Telefono"
-                name="recipientPhone"
-                value={form.recipientPhone || ""}
-                onChange={handleChange}
-              />
-              <input
-                className="border p-1 w-full rounded text-sm"
-                placeholder="Indirizzo"
-                name="recipientAddress"
-                value={form.recipientAddress || ""}
-                onChange={handleChange}
-              />
-              <div className="grid grid-cols-3 gap-1">
-                <input
-                  className="border p-1 w-full rounded text-sm"
-                  placeholder="Città"
-                  name="recipientCity"
-                  value={form.recipientCity || ""}
-                  onChange={handleChange}
-                />
-                <input
-                  className="border p-1 w-full rounded text-sm"
-                  placeholder="PR"
-                  name="recipientProvince"
-                  value={form.recipientProvince || ""}
-                  onChange={handleChange}
-                />
-                <input
-                  className="border p-1 w-full rounded text-sm"
-                  placeholder="CAP"
-                  name="recipientZip"
-                  value={form.recipientZip || ""}
-                  onChange={handleChange}
-                />
-              </div>
-            </div>
+          {/* Status */}
+          <div>
+            <label className="block text-sm font-semibold mb-1">
+              Stato
+            </label>
+            <select
+              name="status"
+              value={form.status || "PENDING"}
+              onChange={handleChange}
+              className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="PENDING">⏳ In sospeso</option>
+              <option value="ASSIGNED">📌 Assegnato</option>
+              <option value="IN_TRANSIT">🚚 In transito</option>
+              <option value="DELIVERED">✅ Consegnato</option>
+            </select>
           </div>
-
-          {/* Status (if edit) */}
-          {isEdit && (
-            <div>
-              <label className="font-semibold text-xs block mb-1">Status</label>
-              <select
-                className="border p-2 w-full rounded text-sm"
-                name="status"
-                value={form.status || "PENDING"}
-                onChange={handleChange}
-              >
-                <option value="PENDING">⏳ In sospeso</option>
-                <option value="ASSIGNED">📌 Assegnato</option>
-                <option value="PICKED_UP">📦 Ritirato</option>
-                <option value="IN_TRANSIT">🚚 In transito</option>
-                <option value="DELIVERED">✅ Consegnato</option>
-                <option value="FAILED">❌ Fallito</option>
-              </select>
-            </div>
-          )}
-
-          {/* QR Preview */}
-          {showQR && form.id && (
-            <div className="bg-gray-50 p-3 rounded border-2 border-dashed border-gray-300 text-center mt-3">
-              <p className="text-xs font-semibold mb-2">📲 Etichetta QR</p>
-              <div ref={qrRef} className="flex justify-center">
-                <QRCode value={qrData} size={150} level="H" includeMargin={true} />
-              </div>
-              <button
-                type="button"
-                onClick={handlePrintQR}
-                className="text-xs bg-gray-700 text-white px-2 py-1 rounded mt-2 hover:bg-gray-800 transition"
-              >
-                📥 Scarica Etichetta
-              </button>
-            </div>
-          )}
         </div>
 
-        {/* Actions */}
-        <div className="flex justify-end gap-2 mt-4">
+        {/* Action buttons */}
+        <div className="flex gap-2 mt-6">
           <button
             onClick={onClose}
-            className="px-3 py-2 text-sm bg-gray-200 rounded hover:bg-gray-300 transition"
+            disabled={loading}
+            className="flex-1 px-4 py-2 bg-red-600 text-white text-sm font-medium rounded hover:bg-red-700 transition disabled:opacity-50"
           >
-            Annulla
+            Chiudi
           </button>
           <button
             onClick={handleSave}
-            className="px-3 py-2 text-sm bg-green-600 text-white rounded hover:bg-green-700 transition"
+            disabled={loading}
+            className="flex-1 px-4 py-2 bg-green-600 text-white text-sm font-medium rounded hover:bg-green-700 transition disabled:opacity-50"
           >
-            {isEdit ? "💾 Salva" : "➕ Crea"}
+            {loading ? "⏳..." : isEdit ? "💾 Salva" : "➕ Crea"}
           </button>
-          {isEdit && (
-            <button
-              type="button"
-              onClick={() => setShowQR(!showQR)}
-              className="px-3 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 transition"
-            >
-              {showQR ? "🔼 Nascondi QR" : "📲 Genera QR"}
-            </button>
-          )}
         </div>
       </div>
     </div>
   );
+
+  // Render with React Portal
+  return ReactDOM.createPortal(modalContent, document.body);
 }
