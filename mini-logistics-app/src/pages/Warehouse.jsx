@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+import QRCode from "qrcode.react";
 import Layout from "../components/Layout";
 import ParcelModal from "../components/ParcelModal";
 import ParcelDetailsModal from "../components/ParcelDetailsModal";
@@ -25,6 +26,8 @@ export default function Warehouse() {
   const [loading, setLoading] = useState(false);
   const [editingStatusId, setEditingStatusId] = useState(null);
   const [newStatus, setNewStatus] = useState("");
+  const [showQRParcel, setShowQRParcel] = useState(null);
+  const qrRef = useRef();
 
   const token = localStorage.getItem("token");
   const userRole = localStorage.getItem("userRole") || "admin";
@@ -318,6 +321,13 @@ export default function Warehouse() {
               <td className="p-2 text-right">
                 <div className="flex gap-2 justify-end">
                   <button
+                    onClick={() => setShowQRParcel(p)}
+                    className="text-green-600 hover:text-green-800 text-sm underline"
+                    title="Genera Etichetta QR"
+                  >
+                    📲
+                  </button>
+                  <button
                     onClick={() => setViewingParcel(p)}
                     className="text-blue-600 hover:text-blue-800 text-sm underline"
                     title="Visualizza i dettagli del pacco"
@@ -506,6 +516,69 @@ export default function Warehouse() {
               >
                 {loading ? "⏳ Assegnazione..." : "📤 Assegna"}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* QR Code Modal */}
+      {showQRParcel && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-lg p-6 max-w-sm w-full">
+            <h3 className="text-lg font-bold mb-4">📲 Etichetta QR</h3>
+            
+            <div className="flex flex-col items-center gap-4">
+              {/* QR Code */}
+              <div ref={qrRef} className="flex justify-center bg-gray-50 p-4 rounded">
+                <QRCode
+                  value={JSON.stringify({
+                    parcelId: showQRParcel.id,
+                    indirizzo: showQRParcel.recipientAddress,
+                    sequenza: "1"
+                  })}
+                  size={128}
+                  level="H"
+                  includeMargin={true}
+                />
+              </div>
+
+              {/* Parcel Info */}
+              <div className="w-full bg-gray-50 p-3 rounded text-sm">
+                <p><strong>Codice:</strong> {showQRParcel.code}</p>
+                <p><strong>Destinatario:</strong> {showQRParcel.recipientName}</p>
+                <p><strong>Indirizzo:</strong> {showQRParcel.recipientAddress}</p>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex gap-2 w-full">
+                <button
+                  onClick={() => {
+                    if (qrRef.current) {
+                      const canvas = qrRef.current.querySelector("canvas");
+                      const image = canvas.toDataURL("image/png");
+                      const link = document.createElement("a");
+                      link.href = image;
+                      link.download = `etichetta_qr_${showQRParcel.code}.png`;
+                      link.click();
+                    }
+                  }}
+                  className="flex-1 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition text-sm font-medium"
+                >
+                  💾 Scarica
+                </button>
+                <button
+                  onClick={() => window.print()}
+                  className="flex-1 bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 transition text-sm font-medium"
+                >
+                  🖨️ Stampa
+                </button>
+                <button
+                  onClick={() => setShowQRParcel(null)}
+                  className="flex-1 bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700 transition text-sm font-medium"
+                >
+                  Chiudi
+                </button>
+              </div>
             </div>
           </div>
         </div>
