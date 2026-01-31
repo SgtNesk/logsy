@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useSidebar } from "../context/SidebarContext";
 
 import { API_URL } from "../utils/api";
 
 export default function Navbar() {
   const [user, setUser] = useState(null);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const { sidebarOpen, setSidebarOpen } = useSidebar();
   const userRole = localStorage.getItem("userRole");
   const navigate = useNavigate();
 

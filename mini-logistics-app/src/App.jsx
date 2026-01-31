@@ -1,5 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import RequireAuth from './components/RequireAuth';
+import { SidebarProvider } from './context/SidebarContext';
 
 // Pages
 import Login from './pages/Login';
@@ -19,42 +20,44 @@ import UsersAdmin from './pages/UsersAdmin';
 function App() {
   return (
     <Router>
-      <Routes>
-        {/* Public routes */}
-        <Route path="/login" element={<Login />} />
+      <SidebarProvider>
+        <Routes>
+          {/* Public routes */}
+          <Route path="/login" element={<Login />} />
 
-        {/* Protected routes */}
-        <Route element={<RequireAuth />}>
-          {/* Dashboard */}
-          <Route path="/" element={<Home />} />
-          <Route path="/dashboard" element={<Dashboard />} />
+          {/* Protected routes */}
+          <Route element={<RequireAuth />}>
+            {/* Dashboard */}
+            <Route path="/" element={<Home />} />
+            <Route path="/dashboard" element={<Dashboard />} />
 
-          {/* Fleet Management */}
-          <Route path="/vehicles" element={<Vehicles />} />
-          <Route path="/vehicles/:plate" element={<VehicleDetail />} />
+            {/* Fleet Management */}
+            <Route path="/vehicles" element={<Vehicles />} />
+            <Route path="/vehicles/:plate" element={<VehicleDetail />} />
 
-          {/* Personnel Management */}
-          <Route path="/employees" element={<Employees />} />
-          <Route path="/employees/:id" element={<EmployeeDetail />} />
+            {/* Personnel Management */}
+            <Route path="/employees" element={<Employees />} />
+            <Route path="/employees/:id" element={<EmployeeDetail />} />
 
-          {/* Warehouse/Parcels */}
-          <Route path="/warehouse" element={<Warehouse />} />
+            {/* Warehouse/Parcels */}
+            <Route path="/warehouse" element={<Warehouse />} />
 
-          {/* Routes/Deliveries */}
-          <Route path="/routes" element={<RoutesPage />} />
-          <Route path="/routes/:id" element={<RouteDetail />} />
-          <Route path="/my-deliveries" element={<MyDeliveries />} />
+            {/* Routes/Deliveries */}
+            <Route path="/routes" element={<RoutesPage />} />
+            <Route path="/routes/:id" element={<RouteDetail />} />
+            <Route path="/my-deliveries" element={<MyDeliveries />} />
 
-          {/* Reports */}
-          <Route path="/report" element={<Report />} />
+            {/* Reports */}
+            <Route path="/report" element={<Report />} />
 
-          {/* Administration */}
-          <Route path="/users" element={<UsersAdmin />} />
-        </Route>
+            {/* Administration */}
+            <Route path="/users" element={<UsersAdmin />} />
+          </Route>
 
-        {/* Fallback */}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          {/* Fallback */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </SidebarProvider>
     </Router>
   );
 }
