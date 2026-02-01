@@ -49,66 +49,51 @@ export default function Navbar() {
     return true;
   });
 
-  // ===== DESKTOP: Sidebar collapsabile sinistra =====
+  // ===== TOP NAVBAR: Orizzontale sempre visibile =====
   return (
     <>
-      {/* Sidebar Desktop */}
-      <aside
-        className={`hidden md:flex fixed left-0 top-0 h-screen bg-slate-900 text-white shadow-lg z-40 flex-col transition-all duration-300 ${
-          sidebarOpen ? "w-64" : "w-20"
-        }`}
-      >
-        {/* Logo */}
-        <Link
-          to="/"
-          className="flex items-center gap-3 px-4 py-6 hover:bg-slate-800 transition border-b border-slate-700"
-        >
-          <span className="text-3xl">🚚</span>
-          {sidebarOpen && <span className="text-lg font-bold">Logsy</span>}
-        </Link>
+      {/* Top Navbar Desktop & Mobile */}
+      <nav className="fixed top-0 left-0 right-0 bg-slate-900 text-white shadow-lg z-50 border-b border-slate-700">
+        <div className="flex items-center justify-between px-4 py-3">
+          {/* Logo */}
+          <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition">
+            <span className="text-2xl">🚚</span>
+            <span className="text-lg font-bold hidden sm:block">Logsy</span>
+          </Link>
 
-        {/* Toggle button */}
-        <button
-          onClick={() => setSidebarOpen(!sidebarOpen)}
-          className="flex items-center justify-center mx-2 my-2 p-2 hover:bg-slate-800 rounded transition text-xl"
-          title={sidebarOpen ? "Comprimi" : "Espandi"}
-        >
-          {sidebarOpen ? "«" : "»"}
-        </button>
-
-        {/* Nav links */}
-        <nav className="flex-1 px-2 py-4 space-y-2">
-          {visibleItems.map((item) => (
-            <Link
-              key={item.href}
-              to={item.href}
-              className="flex items-center gap-3 px-4 py-3 hover:bg-slate-800 rounded transition font-medium text-sm"
-              title={item.label}
-            >
-              <span className="text-2xl flex-shrink-0">{item.icon}</span>
-              {sidebarOpen && <span>{item.label}</span>}
-            </Link>
-          ))}
-        </nav>
-
-        {/* User & Logout */}
-        {user && (
-          <div className="border-t border-slate-700 p-4 space-y-2">
-            {sidebarOpen && (
-              <div className="text-xs text-slate-300 truncate">
-                {user.name}
-              </div>
-            )}
-            <button
-              onClick={handleLogout}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 rounded transition text-sm font-medium"
-            >
-              <span>🚪</span>
-              {sidebarOpen && <span>Esci</span>}
-            </button>
+          {/* Desktop Navigation */}
+          <div className="hidden md:flex items-center gap-1">
+            {visibleItems.map((item) => (
+              <Link
+                key={item.href}
+                to={item.href}
+                className="flex items-center gap-2 px-3 py-2 hover:bg-slate-800 rounded transition text-sm font-medium"
+                title={item.label}
+              >
+                <span className="text-xl">{item.icon}</span>
+                <span>{item.label}</span>
+              </Link>
+            ))}
           </div>
-        )}
-      </aside>
+
+          {/* User & Logout */}
+          {user && (
+            <div className="flex items-center gap-3">
+              <span className="hidden lg:block text-sm text-slate-300 truncate max-w-[150px]">
+                {user.name || user.email}
+              </span>
+              <button
+                onClick={handleLogout}
+                className="flex items-center gap-2 px-3 py-2 bg-red-600 hover:bg-red-700 rounded transition text-sm font-medium"
+                title="Esci"
+              >
+                <span>🚪</span>
+                <span className="hidden sm:inline">Esci</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </nav>
 
       {/* ===== MOBILE: Bottom Tab Navigation ===== */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-slate-900 text-white shadow-2xl z-50 border-t border-slate-700">

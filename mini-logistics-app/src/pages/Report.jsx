@@ -74,7 +74,7 @@ export default function Report() {
 
   return (
     <Layout>
-      <div className="max-w-7xl mx-auto">
+      <div className="w-full px-0 sm:px-4 lg:px-8">
         <div className="mb-8">
           <h1 className="text-4xl font-bold text-slate-900">📊 Report Operativi</h1>
           <p className="text-slate-600 mt-2">

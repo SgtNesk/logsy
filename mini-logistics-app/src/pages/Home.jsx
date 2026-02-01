@@ -4,15 +4,14 @@ import Layout from "../components/Layout";
 import { API_URL } from "../utils/api";
 
 const allSections = [
-  { name: "📊 Dashboard", image: "/assets/image-1.png", link: "/dashboard" },
-  { name: "Dati", image: "/assets/image-1.png" },
-  { name: "Consegne", image: "/assets/image-2.png" },
-  { name: "Mezzi", image: "/assets/image-2.png", link: "/vehicles" },
-  { name: "Personale", image: "/assets/image-3.png", role: 'admin' },
-  { name: "Ufficio", image: "/assets/image-4.png", role: 'admin' },
-  { name: "Pacchi", image: "/assets/image-5.png" },
-  { name: "Magazzino", image: "/assets/image-1.png", link: "/warehouse" },
-  { name: "Archivio", image: "/assets/image-6.png" },
+  { name: "📊 Dashboard", image: "/assets/dashboard.svg", link: "/dashboard" },
+  { name: "📈 Report", image: "/assets/report.svg", link: "/report" },
+  { name: "🚚 Mezzi", image: "/assets/vehicles.svg", link: "/vehicles" },
+  { name: "👥 Personale", image: "/assets/employees.svg", link: "/employees" },
+  { name: "🏢 Routes", image: "/assets/routes.svg", link: "/routes" },
+  { name: "📦 Magazzino", image: "/assets/warehouse.svg", link: "/warehouse" },
+  { name: "🚀 Le Mie Consegne", image: "/assets/deliveries.svg", link: "/my-deliveries" },
+  { name: "👨‍💼 Admin Utenti", image: "/assets/users-admin.svg", link: "/users-admin" },
 ];
 
 export default function Home() {
@@ -30,26 +29,28 @@ export default function Home() {
       .catch(() => localStorage.removeItem("token"));
   }, []);
 
-  const visibleSections = allSections.filter(
-    (s) => !s.role || (user && user.role?.name === s.role)
-  );
-
   return (
     <Layout>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold">Dashboard</h1>
+        <h1 className="text-3xl font-bold text-slate-900">🏠 Home</h1>
         {user && (
-          <p className="text-sm text-gray-600">
-          Autenticato come <strong>{user.email}</strong> (ID: {user.id}, ruolo: {user.role?.name || user.roleId})
+          <p className="text-sm text-slate-600 mt-2">
+            Benvenuto <strong>{user.name || user.email}</strong> • Ruolo: <span className="badge badge-info">{user.role?.name || "User"}</span>
           </p>
         )}
       </div>
 
-      <div className="grid grid-cols-4 gap-4">
-        {visibleSections.map((s, i) => (
-          <Link to={s.link || "#"} key={i} className="text-center">
-            <img src={s.image} alt={s.name} className="rounded-xl w-full h-60 object-cover" />
-            <div className="mt-2 font-semibold">{s.name}</div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        {allSections.map((s, i) => (
+          <Link 
+            to={s.link || "#"} 
+            key={i} 
+            className="card border border-slate-200 hover:shadow-lg transition group overflow-hidden"
+          >
+            <img src={s.image} alt={s.name} className="w-full h-48 object-cover" />
+            <div className="p-4 text-center">
+              <div className="font-bold text-slate-900 group-hover:text-slate-700 transition">{s.name}</div>
+            </div>
           </Link>
         ))}
       </div>

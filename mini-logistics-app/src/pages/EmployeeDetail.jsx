@@ -161,7 +161,7 @@ export default function EmployeeDetail() {
 
   return (
     <Layout>
-      <div className="max-w-6xl mx-auto">
+      <div className="w-full px-0 sm:px-4 lg:px-8">
         <div className="card p-6 border border-slate-200 mb-8">
           <button onClick={() => navigate(-1)} className="text-slate-600 hover:text-slate-900 mb-4 font-medium">
             ← Indietro
