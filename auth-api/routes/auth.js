@@ -6,8 +6,11 @@ const jwt = require('jsonwebtoken');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
+const { validateLogin, validateRegister } = require('../middleware/validation');
+const { logger, auditLog } = require('../middleware/logger');
+
 // LOGIN
-router.post('/login', async (req, res) => {
+router.post('/login', validateLogin, async (req, res) => {
   const { email, password } = req.body;
   try {
     const user = await prisma.user.findFirst({
@@ -17,13 +20,13 @@ router.post('/login', async (req, res) => {
     
 
     if (!user) {
-      console.warn(`Login fallito: utente ${email} non trovato.`);
+      logger.warn(`Login failed: user not found`, { email });
       return res.status(401).json({ message: 'User not found' });
     }
 
     const match = await bcrypt.compare(password, user.password);
     if (!match) {
-      console.warn(`Login fallito: password errata per ${email}`);
+      logger.warn(`Login failed: invalid password`, { email });
       return res.status(401).json({ message: 'Invalid password' });
     }
 
@@ -39,17 +42,16 @@ router.post('/login', async (req, res) => {
       { expiresIn: '1h' }
     );
     
-
-    console.log(`Login riuscito per ${email} (ID ${user.id})`);
+    auditLog('USER_LOGIN', user.id, { email, roleId: user.roleId });
     res.json({ token });
   } catch (err) {
-    console.error("Errore durante login:", err);
+    logger.error("Login error:", { error: err.message, stack: err.stack });
     res.status(500).json({ error: 'Errore interno al server' });
   }
 });
 
 // REGISTRAZIONE
-router.post('/register', async (req, res) => {
+router.post('/register', validateRegister, async (req, res) => {
   const { name, surname, email, password, roleId } = req.body; 
   try {
     const existing = await prisma.user.findUnique({ where: { email } });
@@ -68,10 +70,10 @@ router.post('/register', async (req, res) => {
       }
     });
 
-    console.log(`Registrato nuovo utente ${email} con ID ${newUser.id}`);
+    auditLog('USER_REGISTER', newUser.id, { email, roleId });
     res.status(201).json({ user_id: newUser.id });
   } catch (err) {
-    console.error("Errore durante registrazione:", err);
+    logger.error("Registration error:", { error: err.message, stack: err.stack });
     res.status(500).json({ error: 'Errore interno al server' });
   }
 });

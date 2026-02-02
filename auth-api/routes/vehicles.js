@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
+const { validateId, validatePlate, validateSearch, validateVehicle } = require('../middleware/validation');
+const { logger, auditLog } = require('../middleware/logger');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
@@ -43,7 +45,7 @@ router.get('/', authenticateToken, async (req, res) => {
 });
 
 // 🚗 GET /api/vehicles/:id - Dettaglio veicolo completo
-router.get('/:id', authenticateToken, async (req, res) => {
+router.get('/:id', authenticateToken, validateId, async (req, res) => {
   try {
     const vehicleId = parseInt(req.params.id);
 
@@ -67,6 +69,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
 
     // Check access: only admin or assigned user can view
     if (req.user.role.toLowerCase() !== 'admin' && req.user.id !== vehicle.assignedUserId) {
+      logger.warn('Unauthorized vehicle access attempt', { userId: req.user.id, vehicleId });
       return res.status(403).json({ error: 'Accesso negato' });
     }
 
@@ -97,13 +100,13 @@ router.get('/:id', authenticateToken, async (req, res) => {
 
     res.json(vehicle);
   } catch (err) {
-    console.error('❌ Errore dettaglio veicolo:', err);
+    logger.error("Vehicle detail error:", { error: err.message, stack: err.stack });
     res.status(500).json({ error: 'Errore interno del server' });
   }
 });
 
 // 🚗 GET /api/vehicles/by-plate/:plate - Dettaglio veicolo via targa
-router.get('/by-plate/:plate', authenticateToken, async (req, res) => {
+router.get('/by-plate/:plate', authenticateToken, validatePlate, async (req, res) => {
   try {
     const { plate } = req.params;
 
@@ -125,13 +128,13 @@ router.get('/by-plate/:plate', authenticateToken, async (req, res) => {
 
     res.json(vehicle);
   } catch (err) {
-    console.error("❌ Errore nel recupero del veicolo:", err.message);
+    logger.error("Vehicle plate lookup error:", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore interno del server" });
   }
 });
 
 // 📄 GET /api/vehicles/:id/docs - Lista documenti
-router.get('/:id/docs', authenticateToken, async (req, res) => {
+router.get('/:id/docs', authenticateToken, validateId, async (req, res) => {
   try {
     const vehicleId = parseInt(req.params.id);
     const docs = await prisma.vehicleDocument.findMany({
@@ -140,6 +143,7 @@ router.get('/:id/docs', authenticateToken, async (req, res) => {
     });
     res.json(docs);
   } catch (err) {
+    logger.error("Vehicle documents list error:", { error: err.message });
     res.status(500).json({ error: 'Errore durante il recupero documenti' });
   }
 });
@@ -176,7 +180,7 @@ router.delete('/docs/:docId', authenticateToken, requireAdmin, async (req, res) 
 });
 
 // 📊 PATCH /api/vehicles/:id/metrics - Aggiorna metriche
-router.patch('/:id/metrics', authenticateToken, requireAdmin, async (req, res) => {
+router.patch('/:id/metrics', authenticateToken, requireAdmin, validateId, async (req, res) => {
   try {
     const vehicleId = parseInt(req.params.id);
     const { kmMetrics, benzinaMetrics } = req.body;
@@ -189,8 +193,10 @@ router.patch('/:id/metrics', authenticateToken, requireAdmin, async (req, res) =
       }
     });
 
+    auditLog('VEHICLE_METRICS_UPDATE', req.user.id, { vehicleId });
     res.json(updated);
   } catch (err) {
+    logger.error("Vehicle metrics update error:", { error: err.message });
     res.status(500).json({ error: 'Errore aggiornamento metriche' });
   }
 });
