@@ -133,6 +133,40 @@ router.get('/by-plate/:plate', authenticateToken, validatePlate, async (req, res
   }
 });
 
+// 🚗 POST /api/vehicles - Crea nuovo veicolo
+router.post('/', authenticateToken, requireAdmin, validateVehicle, async (req, res) => {
+  try {
+    const { plate, model, year, status = 'available', total_km = 0 } = req.body;
+
+    // Check if vehicle already exists
+    const existing = await prisma.vehicle.findUnique({ where: { plate } });
+    if (existing) {
+      return res.status(400).json({ error: 'Veicolo già esistente' });
+    }
+
+    const newVehicle = await prisma.vehicle.create({
+      data: {
+        plate: plate.toUpperCase(),
+        model,
+        year: parseInt(year),
+        status,
+        total_km: parseInt(total_km)
+      },
+      include: {
+        assigned_user: {
+          select: { id: true, name: true, surname: true }
+        }
+      }
+    });
+
+    auditLog('VEHICLE_CREATED', req.user.id, { plate, model, year });
+    res.status(201).json(newVehicle);
+  } catch (err) {
+    logger.error("Vehicle creation error:", { error: err.message, stack: err.stack });
+    res.status(500).json({ error: 'Errore nella creazione del veicolo' });
+  }
+});
+
 // 📄 GET /api/vehicles/:id/docs - Lista documenti
 router.get('/:id/docs', authenticateToken, validateId, async (req, res) => {
   try {
@@ -176,6 +210,56 @@ router.delete('/docs/:docId', authenticateToken, requireAdmin, async (req, res) 
     res.json({ message: 'Documento eliminato' });
   } catch (err) {
     res.status(500).json({ error: 'Errore durante eliminazione documento' });
+  }
+});
+
+// 📊 PATCH /api/vehicles/:id - Aggiorna veicolo
+router.patch('/:id', authenticateToken, requireAdmin, validateId, async (req, res) => {
+  try {
+    const vehicleId = parseInt(req.params.id);
+    const { plate, model, year, status, total_km } = req.body;
+
+    // Se cambia targa, verifica unicità
+    if (plate) {
+      const existing = await prisma.vehicle.findUnique({ where: { plate: plate.toUpperCase() } });
+      if (existing && existing.id !== vehicleId) {
+        return res.status(400).json({ error: 'Targa già in uso' });
+      }
+    }
+
+    const updated = await prisma.vehicle.update({
+      where: { id: vehicleId },
+      data: {
+        ...(plate && { plate: plate.toUpperCase() }),
+        ...(model && { model }),
+        ...(year && { year: parseInt(year) }),
+        ...(status && { status }),
+        ...(total_km !== undefined && { total_km: parseInt(total_km) })
+      },
+      include: {
+        assigned_user: { select: { id: true, name: true, surname: true } }
+      }
+    });
+
+    auditLog('VEHICLE_UPDATED', req.user.id, { vehicleId });
+    res.json(updated);
+  } catch (err) {
+    logger.error("Vehicle update error:", { error: err.message });
+    res.status(500).json({ error: 'Errore aggiornamento veicolo' });
+  }
+});
+
+// 🗑️ DELETE /api/vehicles/:id - Elimina veicolo
+router.delete('/:id', authenticateToken, requireAdmin, validateId, async (req, res) => {
+  try {
+    const vehicleId = parseInt(req.params.id);
+
+    await prisma.vehicle.delete({ where: { id: vehicleId } });
+    auditLog('VEHICLE_DELETED', req.user.id, { vehicleId });
+    res.json({ message: 'Veicolo eliminato' });
+  } catch (err) {
+    logger.error("Vehicle deletion error:", { error: err.message });
+    res.status(500).json({ error: 'Errore eliminazione veicolo' });
   }
 });
 

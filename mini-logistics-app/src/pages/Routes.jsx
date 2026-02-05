@@ -18,6 +18,7 @@ export default function Routes() {
     try {
       setLoading(true);
       const data = await fetchRoutes();
+      console.log("Routes data:", data);
       setRoutes(data);
     } catch (err) {
       console.error("Errore fetch rotte:", err);
@@ -85,6 +86,8 @@ export default function Routes() {
               <th>Origine</th>
               <th>Destinazione</th>
               <th>Stato</th>
+              <th>Driver</th>
+              <th>Veicolo</th>
               <th>Pacchi</th>
               <th>Azioni</th>
             </tr>
@@ -95,7 +98,31 @@ export default function Routes() {
                 <td className="p-2">{route.id}</td>
                 <td>{route.origin}</td>
                 <td>{route.destination}</td>
-                <td>{route.status || "-"}</td>
+                <td>
+                  <span className={`px-2 py-1 rounded text-xs ${
+                    route.status === 'completed' ? 'bg-green-100 text-green-800' :
+                    route.status === 'in_transit' ? 'bg-blue-100 text-blue-800' :
+                    'bg-yellow-100 text-yellow-800'
+                  }`}>
+                    {route.status || "pending"}
+                  </span>
+                </td>
+                <td>
+                  {route.vehicle?.user ? (
+                    <span className="text-sm">
+                      {route.vehicle.user.name} {route.vehicle.user.surname}
+                    </span>
+                  ) : (
+                    <span className="text-gray-400 text-sm">Non assegnato</span>
+                  )}
+                </td>
+                <td>
+                  {route.vehicle ? (
+                    <span className="text-sm font-mono">{route.vehicle.plate}</span>
+                  ) : (
+                    <span className="text-gray-400 text-sm">-</span>
+                  )}
+                </td>
                 <td>{route.waybills?.reduce((acc, w) => acc + w.parcels.length, 0) || 0}</td>
                 <td className="flex gap-2 p-2">
                   <button

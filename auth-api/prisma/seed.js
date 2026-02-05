@@ -31,8 +31,8 @@ async function main() {
   // --- Users ---
   const usersCount = await prisma.user.count();
   if (usersCount === 0) {
-    const hashedAdmin = await bcrypt.hash('strongpassword123', 10);
-    const hashedEmployee = await bcrypt.hash('employee123', 10);
+    const hashedAdmin = await bcrypt.hash('Admin123456', 10);
+    const hashedEmployee = await bcrypt.hash('Driver123456', 10);
 
     const employees = [
       { name: 'Marco', surname: 'Rossi', email: 'marco@logsy.it', roleId: driver.id },

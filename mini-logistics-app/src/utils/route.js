@@ -1,10 +1,9 @@
-import { API_URL } from "./api";
-const token = localStorage.getItem("token");
+import { API_URL, getAuthHeaders } from "./api";
 
 // 📥 Ottieni tutte le rotte
 export async function fetchRoutes() {
   const res = await fetch(`${API_URL}/api/routes`, {
-    headers: { Authorization: `Bearer ${token}` }
+    headers: getAuthHeaders()
   });
 
   if (!res.ok) {
@@ -19,7 +18,7 @@ export async function fetchRoutes() {
 export async function deleteRoute(id) {
   const res = await fetch(`${API_URL}/api/routes/${id}`, {
     method: "DELETE",
-    headers: { Authorization: `Bearer ${token}` }
+    headers: getAuthHeaders()
   });
 
   if (!res.ok) {
@@ -35,8 +34,8 @@ export async function assignRouteToDriver(routeId, driverId) {
   const res = await fetch(`${API_URL}/api/routes/${routeId}/assign`, {
     method: "PUT", // ✅ Corretto da POST a PUT
     headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`
+      ...getAuthHeaders(),
+      "Content-Type": "application/json"
     },
     body: JSON.stringify({ driverId }) // ✅ Corretto da userId a driverId
   });
@@ -54,7 +53,7 @@ export async function completeRoute(routeId) {
   const res = await fetch(`${API_URL}/api/routes/${routeId}/complete`, {
     method: "PUT",
     headers: {
-      Authorization: `Bearer ${token}`
+      ...getAuthHeaders()
     }
   });
 

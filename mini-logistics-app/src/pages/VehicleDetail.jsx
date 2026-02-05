@@ -46,19 +46,26 @@ export default function VehicleDetail() {
     const fetchVehicle = async () => {
       try {
         const token = localStorage.getItem("token");
-        const response = await fetch(`${API_URL}/api/vehicles/${plate}`, {
+        const response = await fetch(`${API_URL}/api/vehicles/by-plate/${plate}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!response.ok) throw new Error("Errore caricamento veicolo");
         const data = await response.json();
+        console.log("Vehicle data:", data);
         setVehicle(data);
         
-        // Usa i documenti dal server o fallback a mock data
-        setDocuments(data.documents || [
-          { id: 1, type: "Certificato Circolazione", filename: "circ_ab123cd.pdf", uploadDate: "2025-01-15", url: "#" },
-          { id: 2, type: "Assicurazione", filename: "assic_ab123cd.pdf", uploadDate: "2025-01-10", url: "#" },
-          { id: 3, type: "Revisione", filename: "revisione_ab123cd.pdf", uploadDate: "2024-12-01", url: "#" },
-        ]);
+        // Fetch documenti veicolo
+        try {
+          const docsResponse = await fetch(`${API_URL}/api/vehicle-docs/${data.id}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (docsResponse.ok) {
+            const docsData = await docsResponse.json();
+            setDocuments(docsData);
+          }
+        } catch (docErr) {
+          console.log("Nessun documento disponibile per questo veicolo");
+        }
       } catch (err) {
         console.error("Errore:", err);
       } finally {

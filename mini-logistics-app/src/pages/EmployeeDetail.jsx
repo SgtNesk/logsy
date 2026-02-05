@@ -44,12 +44,14 @@ export default function EmployeeDetail() {
     const fetchEmployee = async () => {
       try {
         const token = localStorage.getItem("token");
-        const response = await fetch(`${API_URL}/api/users/${id}`, {
+        const response = await fetch(`${API_URL}/api/employees/${id}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!response.ok) throw new Error("Errore caricamento dipendente");
         const data = await response.json();
+        console.log("Employee data:", data);
         setEmployee(data);
+        setAssignedVehicles(data.vehicles || []);
         
         // Carica documenti dal server
         try {
@@ -57,7 +59,8 @@ export default function EmployeeDetail() {
             headers: { Authorization: `Bearer ${token}` },
           });
           if (docsRes.ok) {
-            setDocuments(await docsRes.json());
+            const docsData = await docsRes.json();
+            setDocuments(docsData);
           }
         } catch (err) {
           console.log("Documentazione non disponibile");

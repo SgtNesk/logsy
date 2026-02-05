@@ -67,7 +67,7 @@ const validateVehicle = [
     .isInt({ min: 0 }).withMessage('Km devono essere un numero positivo'),
   body('status')
     .optional()
-    .isIn(['attivo', 'manutenzione', 'inattivo']).withMessage('Stato non valido'),
+    .isIn(['available', 'in_use', 'maintenance', 'attivo', 'manutenzione', 'inattivo']).withMessage('Stato non valido'),
   handleValidationErrors
 ];
 
