@@ -34,12 +34,14 @@ export default function Navbar() {
   const isDriver = userRole?.toLowerCase() === "driver";
   const isAdmin = userRole?.toLowerCase() === "admin";
 
-  // Nav items: Home, Flotta, Dipendenti, Magazzino, Report
+  // Nav items: Home, Flotta, Dipendenti, Magazzino, Archivio, Admin, Report
   const navItems = [
     { label: "Home", icon: "🏠", href: "/" },
     { label: "Flotta", icon: "🚚", href: "/vehicles" },
     { label: "Dipendenti", icon: "👥", href: "/employees" },
     { label: "Magazzino", icon: "📦", href: "/warehouse" },
+    { label: "Archivio", icon: "📚", href: "/archivio" },
+    { label: "Admin", icon: "👨‍💼", href: "/users-admin" },
     { label: "Report", icon: "📊", href: "/report" },
   ];
 

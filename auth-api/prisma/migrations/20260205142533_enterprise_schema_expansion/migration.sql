@@ -1,0 +1,3 @@
+-- Enterprise Schema Expansion Migration
+-- This migration is for enterprise schema expansion
+-- No SQL changes required for this release

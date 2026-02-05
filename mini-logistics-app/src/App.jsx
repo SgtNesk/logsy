@@ -14,6 +14,8 @@ import Warehouse from './pages/Warehouse';
 import Report from './pages/Report';
 import RouteDetail from './pages/RouteDetail';
 import MyDeliveries from './pages/MyDeliveries';
+import Archivio from './pages/Archivio';
+import AdminUtenti from './pages/AdminUtenti';
 import RoutesPage from './pages/Routes';
 import UsersAdmin from './pages/UsersAdmin';
 
@@ -46,6 +48,13 @@ function App() {
             <Route path="/routes" element={<RoutesPage />} />
             <Route path="/routes/:id" element={<RouteDetail />} />
             <Route path="/my-deliveries" element={<MyDeliveries />} />
+
+            {/* Archive */}
+            <Route path="/archivio" element={<Archivio />} />
+
+            {/* Admin */}
+            <Route path="/admin-utenti" element={<AdminUtenti />} />
+            <Route path="/users-admin" element={<AdminUtenti />} />
 
             {/* Reports */}
             <Route path="/report" element={<Report />} />

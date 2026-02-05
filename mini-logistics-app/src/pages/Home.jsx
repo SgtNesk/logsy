@@ -10,7 +10,7 @@ const allSections = [
   { name: "👥 Personale", image: "/assets/employees.svg", link: "/employees" },
   { name: "🏢 Routes", image: "/assets/routes.svg", link: "/routes" },
   { name: "📦 Magazzino", image: "/assets/warehouse.svg", link: "/warehouse" },
-  { name: "🚀 Le Mie Consegne", image: "/assets/deliveries.svg", link: "/my-deliveries" },
+  { name: "📚 Archivio", image: "/assets/archive.svg", link: "/archivio" },
   { name: "👨‍💼 Admin Utenti", image: "/assets/users-admin.svg", link: "/users-admin" },
 ];
 

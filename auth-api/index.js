@@ -16,6 +16,7 @@ const employeeRoutes = require('./routes/employees');
 const employeeDocRoutes = require('./routes/employeeDocuments');
 const parcelsRoute = require('./routes/parcels');
 const routeRoutes = require('./routes/routes');
+const dashboardRoutes = require('./routes/dashboard');
 
 const app = express();
 const prisma = new PrismaClient();
@@ -105,6 +106,7 @@ app.use('/api/employees', employeeRoutes);
 app.use('/api/employee-docs', employeeDocRoutes);
 app.use('/api/parcels', parcelsRoute);
 app.use('/api/routes', routeRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 
 // 🗂️ Static files (upload documenti)
 app.use('/uploads', express.static('uploads'));
