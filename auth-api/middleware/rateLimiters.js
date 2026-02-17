@@ -1,11 +1,14 @@
 const rateLimit = require('express-rate-limit');
 
+// Check if in development mode
+const isDevelopment = process.env.NODE_ENV !== 'production';
+
 // Rate limiters for different endpoints
 const endpointLimiters = {
-  // Strict limit for login attempts
+  // Strict limit for login attempts (relaxed in development)
   login: rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 5, // 5 attempts
+    max: isDevelopment ? 50 : 5, // 50 in dev, 5 in production
     standardHeaders: true,
     legacyHeaders: false,
     message: 'Too many login attempts, please try again later',
@@ -14,10 +17,10 @@ const endpointLimiters = {
     keyGenerator: (req) => req.ip || req.connection.remoteAddress
   }),
 
-  // Strict limit for registration
+  // Strict limit for registration (relaxed in development)
   register: rateLimit({
     windowMs: 60 * 60 * 1000, // 1 hour
-    max: 3, // 3 registrations per hour
+    max: isDevelopment ? 20 : 3, // 20 in dev, 3 in production
     standardHeaders: true,
     legacyHeaders: false,
     message: 'Too many registration attempts, please try again later',
