@@ -1,16 +1,16 @@
 // Centralised API configuration
-// Priority: runtime config > build-time env > default
+// Stringa vuota = URL relativi → nginx fa il proxy verso auth_api:3000
 export const getAPIUrl = () => {
   // Runtime config from nginx-served config.js
   if (typeof window !== 'undefined' && window.__ENV?.VITE_API_URL) {
     return window.__ENV.VITE_API_URL;
   }
-  // Build-time env (for dev mode)
+  // Build-time env (per sviluppo locale senza Docker)
   if (import.meta.env.VITE_API_URL) {
     return import.meta.env.VITE_API_URL;
   }
-  // Default fallback
-  return 'http://localhost:3000';
+  // Default: stringa vuota = URL relativi, nginx proxya verso auth_api
+  return '';
 };
 
 export const API_URL = getAPIUrl();

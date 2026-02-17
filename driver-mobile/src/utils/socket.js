@@ -6,7 +6,8 @@ let socket = null;
 export const initSocket = () => {
   if (socket?.connected) return socket;
 
-  socket = io(API_URL, {
+  // Se API_URL è vuoto usa window.location.origin (stesso host, stessa porta)
+  socket = io(API_URL || window.location.origin, {
     reconnection: true,
     reconnectionDelay: 1000,
     reconnectionDelayMax: 5000,

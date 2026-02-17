@@ -1,4 +1,5 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+// Stringa vuota = URL relativi → nginx fa il proxy verso auth_api:3000
+const API_URL = import.meta.env.VITE_API_URL ?? '';
 
 export { API_URL };
 
