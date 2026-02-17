@@ -50,7 +50,16 @@ router.post('/login', rateLimiters.login, validateLogin, async (req, res) => {
     );
     
     auditLog('USER_LOGIN', user.id, { email, roleId: user.roleId });
-    res.json({ token });
+    res.json({
+      token,
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        surname: user.surname,
+        role: { name: user.role.name }
+      }
+    });
   } catch (err) {
     logger.error("Login error:", { error: err.message, stack: err.stack });
     res.status(500).json({ error: 'Errore interno al server' });
