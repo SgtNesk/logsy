@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { fetchAPI, getAuthHeaders } from '../utils/api';
+import { fetchAPI, getAuthHeaders, API_URL } from '../utils/api';
 import { emitParcelUpdate } from '../utils/socket';
 
 const STATUS_FLOW = ['PENDING','ASSIGNED','PICKED_UP','IN_TRANSIT','DELIVERED'];
@@ -140,7 +140,7 @@ export default function DeliveryStatus() {
 
       const token = localStorage.getItem('token');
       const r = await fetch(
-        `${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/api/parcels/${id}/mark-delivered`,
+        `${API_URL}/api/parcels/${id}/mark-delivered`,
         { method:'PUT', headers:{ Authorization:`Bearer ${token}` }, body: form }
       );
 

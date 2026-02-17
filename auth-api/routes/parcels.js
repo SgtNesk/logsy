@@ -77,6 +77,32 @@ router.get("/", authenticateToken, async (req, res) => {
   }
 });
 
+// ─── GET my-deliveries — solo per driver autenticato ────────────────────
+router.get("/my-deliveries", authenticateToken, async (req, res) => {
+  try {
+    const driverId = req.user.id;
+    const parcels = await prisma.parcel.findMany({
+      where: {
+        waybill: {
+          route: { driverId }
+        },
+      },
+      orderBy: [
+        { status: 'asc' },
+        { routeOrder: 'asc' },
+        { createdAt: 'asc' },
+      ],
+      include: {
+        waybill: { include: { route: { select: { id: true, origin: true, destination: true } } } },
+      },
+    });
+    res.json({ parcels, total: parcels.length });
+  } catch (err) {
+    logger.error("Errore my-deliveries", { error: err.message });
+    res.status(500).json({ error: "Errore nel recupero consegne" });
+  }
+});
+
 // ─── GET single with audit log ────────────────────────────────────────────
 router.get("/:id", authenticateToken, validateId, async (req, res) => {
   try {

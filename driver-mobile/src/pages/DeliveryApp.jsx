@@ -28,7 +28,7 @@ export default function DeliveryApp() {
 
   const fetchMyParcels = async () => {
     try {
-      const response = await fetchAPI('/api/my-deliveries');
+      const response = await fetchAPI('/api/parcels/my-deliveries');
       const data = await response.json();
       setParcels(data.parcels || []);
     } catch (err) {
