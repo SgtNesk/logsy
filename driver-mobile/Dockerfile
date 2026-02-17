@@ -11,8 +11,8 @@ RUN npm install
 # Copy source code
 COPY . .
 
-# Build for production
-ENV VITE_API_URL=http://api:3000
+# VITE_API_URL vuoto = URL relativi, nginx fa il proxy verso api:3000
+ENV VITE_API_URL=
 RUN npm run build
 
 # Production stage

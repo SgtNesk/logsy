@@ -11,9 +11,8 @@ RUN npm install --legacy-peer-deps
 # Copy source code
 COPY . .
 
-# Build with API URL
-ARG VITE_API_URL=http://localhost:3000
-ENV VITE_API_URL=$VITE_API_URL
+# VITE_API_URL vuoto = URL relativi, nginx fa il proxy verso api:3000
+ENV VITE_API_URL=
 RUN npm run build
 
 # Production: serve with nginx
