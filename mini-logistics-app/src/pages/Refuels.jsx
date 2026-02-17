@@ -8,6 +8,7 @@ export default function Refuels() {
   const [loading, setLoading] = useState(true);
   const [vehicleFilter, setVehicleFilter] = useState("");
   const [showModal, setShowModal] = useState(false);
+  const [editingRefuel, setEditingRefuel] = useState(null);
   const [formData, setFormData] = useState({
     vehicleId: "",
     date: new Date().toISOString().split('T')[0],
@@ -62,8 +63,11 @@ export default function Refuels() {
     try {
       let csrfToken = getCSRFToken();
       if (!csrfToken) csrfToken = await fetchCSRFToken();
-      const response = await fetch(`${API_URL}/api/refuels`, {
-        method: "POST",
+      const endpoint = editingRefuel ? `${API_URL}/api/refuels/${editingRefuel.id}` : `${API_URL}/api/refuels`;
+      const method = editingRefuel ? "PATCH" : "POST";
+
+      const response = await fetch(endpoint, {
+        method,
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
@@ -72,9 +76,10 @@ export default function Refuels() {
         body: JSON.stringify(formData),
       });
 
-      if (!response.ok) throw new Error("Errore creazione rifornimento");
+      if (!response.ok) throw new Error(editingRefuel ? "Errore modifica rifornimento" : "Errore creazione rifornimento");
 
       setShowModal(false);
+      setEditingRefuel(null);
       setFormData({
         vehicleId: "",
         date: new Date().toISOString().split('T')[0],
@@ -84,8 +89,19 @@ export default function Refuels() {
       fetchRefuels();
     } catch (err) {
       console.error("Errore:", err);
-      alert("Errore nella creazione del rifornimento");
+      alert(editingRefuel ? "Errore nella modifica del rifornimento" : "Errore nella creazione del rifornimento");
     }
+  };
+
+  const openEditModal = (refuel) => {
+    setEditingRefuel(refuel);
+    setFormData({
+      vehicleId: refuel.vehicleId,
+      date: new Date(refuel.date).toISOString().split('T')[0],
+      liters: refuel.liters,
+      cost: refuel.cost
+    });
+    setShowModal(true);
   };
 
   const handleDelete = async (id) => {
@@ -197,7 +213,13 @@ export default function Refuels() {
                       <td>{refuel.liters.toFixed(1)} L</td>
                       <td className="font-semibold">€{refuel.cost.toFixed(2)}</td>
                       <td>€{(refuel.cost / refuel.liters).toFixed(2)}</td>
-                      <td>
+                      <td className="flex gap-2">
+                        <button
+                          onClick={() => openEditModal(refuel)}
+                          className="btn btn-sm btn-primary"
+                        >
+                          ✏️
+                        </button>
                         <button
                           onClick={() => handleDelete(refuel.id)}
                           className="btn btn-sm btn-error"
@@ -217,7 +239,7 @@ export default function Refuels() {
         {showModal && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
             <div className="bg-white rounded-lg p-6 w-full max-w-md">
-              <h2 className="text-2xl font-bold mb-4">Nuovo Rifornimento</h2>
+              <h2 className="text-2xl font-bold mb-4">{editingRefuel ? "Modifica Rifornimento" : "Nuovo Rifornimento"}</h2>
               <form onSubmit={handleSubmit}>
                 <div className="space-y-4">
                   <div>
@@ -227,6 +249,7 @@ export default function Refuels() {
                       onChange={(e) => setFormData({...formData, vehicleId: e.target.value})}
                       className="input w-full"
                       required
+                      disabled={!!editingRefuel}
                     >
                       <option value="">Seleziona veicolo</option>
                       {vehicles.map((v) => (
@@ -275,11 +298,20 @@ export default function Refuels() {
 
                 <div className="flex gap-2 mt-6">
                   <button type="submit" className="btn btn-primary flex-1">
-                    Crea
+                    {editingRefuel ? "Salva" : "Crea"}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowModal(false)}
+                    onClick={() => {
+                      setShowModal(false);
+                      setEditingRefuel(null);
+                      setFormData({
+                        vehicleId: "",
+                        date: new Date().toISOString().split('T')[0],
+                        liters: "",
+                        cost: ""
+                      });
+                    }}
                     className="btn btn-ghost flex-1"
                   >
                     Annulla

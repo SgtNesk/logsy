@@ -32,12 +32,12 @@ export async function deleteRoute(id) {
 // 🚚 Assegna rotta a driver
 export async function assignRouteToDriver(routeId, driverId) {
   const res = await fetch(`${API_URL}/api/routes/${routeId}/assign`, {
-    method: "PUT", // ✅ Corretto da POST a PUT
+    method: "PATCH",
     headers: {
       ...getAuthHeaders(),
       "Content-Type": "application/json"
     },
-    body: JSON.stringify({ driverId }) // ✅ Corretto da userId a driverId
+    body: JSON.stringify({ driverId })
   });
 
   if (!res.ok) {
@@ -48,13 +48,34 @@ export async function assignRouteToDriver(routeId, driverId) {
   return await res.json();
 }
 
+// ✏️ Modifica una rotta
+export async function updateRoute(routeId, data) {
+  const res = await fetch(`${API_URL}/api/routes/${routeId}`, {
+    method: "PATCH",
+    headers: {
+      ...getAuthHeaders(),
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(data)
+  });
+
+  if (!res.ok) {
+    const error = await res.json();
+    throw new Error(error?.error || "Errore modifica rotta");
+  }
+
+  return await res.json();
+}
+
 // ✅ Completa una rotta
 export async function completeRoute(routeId) {
-  const res = await fetch(`${API_URL}/api/routes/${routeId}/complete`, {
-    method: "PUT",
+  const res = await fetch(`${API_URL}/api/routes/${routeId}`, {
+    method: "PATCH",
     headers: {
-      ...getAuthHeaders()
-    }
+      ...getAuthHeaders(),
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ status: "completed" })
   });
 
   if (!res.ok) {

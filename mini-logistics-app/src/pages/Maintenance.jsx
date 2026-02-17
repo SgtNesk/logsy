@@ -8,6 +8,7 @@ export default function Maintenance() {
   const [loading, setLoading] = useState(true);
   const [vehicleFilter, setVehicleFilter] = useState("");
   const [showModal, setShowModal] = useState(false);
+  const [editingMaintenance, setEditingMaintenance] = useState(null);
   const [formData, setFormData] = useState({
     vehicleId: "",
     date: new Date().toISOString().split('T')[0],
@@ -63,8 +64,10 @@ export default function Maintenance() {
     try {
       let csrfToken = getCSRFToken();
       if (!csrfToken) csrfToken = await fetchCSRFToken();
-      const response = await fetch(`${API_URL}/api/maintenance`, {
-        method: "POST",
+      const endpoint = editingMaintenance ? `${API_URL}/api/maintenance/${editingMaintenance.id}` : `${API_URL}/api/maintenance`;
+      const method = editingMaintenance ? "PATCH" : "POST";
+      const response = await fetch(endpoint, {
+        method,
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
@@ -73,9 +76,10 @@ export default function Maintenance() {
         body: JSON.stringify(formData),
       });
 
-      if (!response.ok) throw new Error("Errore creazione manutenzione");
+      if (!response.ok) throw new Error(editingMaintenance ? "Errore modifica manutenzione" : "Errore creazione manutenzione");
 
       setShowModal(false);
+      setEditingMaintenance(null);
       setFormData({
         vehicleId: "",
         date: new Date().toISOString().split('T')[0],
@@ -86,8 +90,20 @@ export default function Maintenance() {
       fetchMaintenances();
     } catch (err) {
       console.error("Errore:", err);
-      alert("Errore nella creazione della manutenzione");
+      alert(editingMaintenance ? "Errore nella modifica della manutenzione" : "Errore nella creazione della manutenzione");
     }
+  };
+
+  const openEditModal = (maintenance) => {
+    setEditingMaintenance(maintenance);
+    setFormData({
+      vehicleId: maintenance.vehicleId,
+      date: new Date(maintenance.date).toISOString().split('T')[0],
+      description: maintenance.description,
+      cost: maintenance.cost,
+      workshop: maintenance.workshop
+    });
+    setShowModal(true);
   };
 
   const handleDelete = async (id) => {
@@ -199,7 +215,13 @@ export default function Maintenance() {
                       <td className="max-w-xs truncate">{m.description}</td>
                       <td>{m.workshop}</td>
                       <td className="font-semibold">€{m.cost.toFixed(2)}</td>
-                      <td>
+                      <td className="flex gap-2">
+                        <button
+                          onClick={() => openEditModal(m)}
+                          className="btn btn-sm btn-primary"
+                        >
+                          ✏️
+                        </button>
                         <button
                           onClick={() => handleDelete(m.id)}
                           className="btn btn-sm btn-error"
@@ -219,7 +241,7 @@ export default function Maintenance() {
         {showModal && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
             <div className="bg-white rounded-lg p-6 w-full max-w-md">
-              <h2 className="text-2xl font-bold mb-4">Nuova Manutenzione</h2>
+              <h2 className="text-2xl font-bold mb-4">{editingMaintenance ? "Modifica Manutenzione" : "Nuova Manutenzione"}</h2>
               <form onSubmit={handleSubmit}>
                 <div className="space-y-4">
                   <div>
@@ -229,6 +251,7 @@ export default function Maintenance() {
                       onChange={(e) => setFormData({...formData, vehicleId: e.target.value})}
                       className="input w-full"
                       required
+                      disabled={!!editingMaintenance}
                     >
                       <option value="">Seleziona veicolo</option>
                       {vehicles.map((v) => (
@@ -287,11 +310,21 @@ export default function Maintenance() {
 
                 <div className="flex gap-2 mt-6">
                   <button type="submit" className="btn btn-primary flex-1">
-                    Crea
+                    {editingMaintenance ? "Salva" : "Crea"}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowModal(false)}
+                    onClick={() => {
+                      setShowModal(false);
+                      setEditingMaintenance(null);
+                      setFormData({
+                        vehicleId: "",
+                        date: new Date().toISOString().split('T')[0],
+                        description: "",
+                        cost: "",
+                        workshop: ""
+                      });
+                    }}
                     className="btn btn-ghost flex-1"
                   >
                     Annulla

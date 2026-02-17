@@ -171,7 +171,25 @@ router.patch("/:id/status", authenticateToken, csrfProtection, validateId, async
 router.delete("/:id", authenticateToken, csrfProtection, validateId, async (req, res) => {
   const id = parseInt(req.params.id);
   try {
-    await prisma.parcel.delete({ where: { id } });
+    const parcel = await prisma.parcel.findUnique({ where: { id } });
+    if (!parcel) {
+      return res.status(404).json({ error: "Pacco non trovato" });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      if (parcel.waybillId) {
+        await tx.parcel.update({
+          where: { id },
+          data: {
+            waybillId: null,
+            status: "PENDING"
+          }
+        });
+      }
+
+      await tx.parcel.delete({ where: { id } });
+    });
+
     res.json({ message: "Pacco eliminato" });
   } catch (err) {
     logger.error("Errore eliminazione pacco", { error: err.message, stack: err.stack });

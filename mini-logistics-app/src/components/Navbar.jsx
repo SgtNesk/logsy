@@ -6,11 +6,53 @@ import { API_URL } from "../utils/api";
 
 export default function Navbar() {
   const [user, setUser] = useState(null);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [showNotifications, setShowNotifications] = useState(false);
   const { sidebarOpen, setSidebarOpen } = useSidebar();
   const navigate = useNavigate();
 
+  const token = localStorage.getItem("token");
+
+  const fetchNotifications = async () => {
+    if (!token) return;
+    try {
+      const [listRes, countRes] = await Promise.all([
+        fetch(`${API_URL}/api/notifications`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch(`${API_URL}/api/notifications/count/unread`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+      ]);
+
+      if (listRes.ok) {
+        const data = await listRes.json();
+        setNotifications(Array.isArray(data) ? data.slice(0, 8) : []);
+      }
+      if (countRes.ok) {
+        const data = await countRes.json();
+        setUnreadCount(data.unreadCount || 0);
+      }
+    } catch (err) {
+      console.error("Errore notifiche:", err);
+    }
+  };
+
+  const markAllAsRead = async () => {
+    if (!token) return;
+    try {
+      await fetch(`${API_URL}/api/notifications/read/all`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      await fetchNotifications();
+    } catch (err) {
+      console.error("Errore mark all read:", err);
+    }
+  };
+
   useEffect(() => {
-    const token = localStorage.getItem("token");
     if (!token) return;
 
     fetch(`${API_URL}/api/me`, {
@@ -22,6 +64,10 @@ export default function Navbar() {
         localStorage.removeItem("token");
         setUser(null);
       });
+
+    fetchNotifications();
+    const id = setInterval(fetchNotifications, 30000);
+    return () => clearInterval(id);
   }, []);
 
   const handleLogout = () => {
@@ -61,6 +107,46 @@ export default function Navbar() {
           {/* User & Logout */}
           {user && (
             <div className="flex items-center gap-3">
+              <div className="relative">
+                <button
+                  onClick={() => setShowNotifications((prev) => !prev)}
+                  className="relative px-3 py-2 rounded bg-slate-700 hover:bg-slate-600 transition"
+                  title="Notifiche"
+                >
+                  🔔
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  )}
+                </button>
+
+                {showNotifications && (
+                  <div className="absolute right-0 mt-2 w-80 bg-white text-slate-900 rounded-lg shadow-xl border border-slate-200 z-50">
+                    <div className="flex items-center justify-between px-3 py-2 border-b border-slate-200">
+                      <p className="font-semibold text-sm">Notifiche</p>
+                      <button
+                        onClick={markAllAsRead}
+                        className="text-xs text-blue-600 hover:text-blue-800"
+                      >
+                        Segna tutte lette
+                      </button>
+                    </div>
+                    <div className="max-h-72 overflow-y-auto">
+                      {notifications.length === 0 ? (
+                        <p className="px-3 py-4 text-sm text-slate-500">Nessuna notifica</p>
+                      ) : (
+                        notifications.map((n) => (
+                          <div key={n.id} className={`px-3 py-2 border-b border-slate-100 ${n.read ? "bg-white" : "bg-blue-50"}`}>
+                            <p className="text-sm font-medium">{n.title}</p>
+                            <p className="text-xs text-slate-600">{n.message}</p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
               <span className="hidden lg:block text-sm text-slate-300 truncate max-w-[150px]">
                 {user.name || user.email}
               </span>

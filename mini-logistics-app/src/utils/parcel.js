@@ -1,16 +1,19 @@
 // src/utils/parcel.js
 
-import { API_URL } from "./api";
+import { API_URL, getCSRFToken, fetchCSRFToken } from "./api";
 
 // POST: Crea pacco
 export async function createParcel(data) {
   const token = localStorage.getItem("token"); // ✅ Spostato qui
   try {
+    let csrfToken = getCSRFToken();
+    if (!csrfToken) csrfToken = await fetchCSRFToken();
     const res = await fetch(`${API_URL}/api/parcels`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
+        "X-CSRF-Token": csrfToken,
       },
       body: JSON.stringify(data),
     });
@@ -31,11 +34,14 @@ export async function createParcel(data) {
 export async function updateParcel(id, updatedData) {
   const token = localStorage.getItem("token"); // ✅ Spostato qui
   try {
+    let csrfToken = getCSRFToken();
+    if (!csrfToken) csrfToken = await fetchCSRFToken();
     const res = await fetch(`${API_URL}/api/parcels/${id}`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
+        "X-CSRF-Token": csrfToken,
       },
       body: JSON.stringify(updatedData),
     });
@@ -56,10 +62,13 @@ export async function updateParcel(id, updatedData) {
 export async function deleteParcel(id) {
   const token = localStorage.getItem("token"); // ✅ Spostato qui
   try {
+    let csrfToken = getCSRFToken();
+    if (!csrfToken) csrfToken = await fetchCSRFToken();
     const res = await fetch(`${API_URL}/api/parcels/${id}`, {
       method: "DELETE",
       headers: {
         Authorization: `Bearer ${token}`,
+        "X-CSRF-Token": csrfToken,
       },
     });
 

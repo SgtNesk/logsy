@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import Layout from "../components/Layout";
 
-import { API_URL } from "../utils/api";
+import { API_URL, getCSRFToken, fetchCSRFToken } from "../utils/api";
 
 export default function UsersAdmin() {
   const [users, setUsers] = useState([]);
@@ -34,6 +34,14 @@ export default function UsersAdmin() {
   
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  
+  // Edit state
+  const [editingUser, setEditingUser] = useState(null);
+  const [editUserForm, setEditUserForm] = useState({ name: "", surname: "", email: "", roleId: 2 });
+  const [editingVehicle, setEditingVehicle] = useState(null);
+  const [editVehicleForm, setEditVehicleForm] = useState({ plate: "", model: "", year: 2024, status: "available", total_km: 0 });
+  const [editingEmployee, setEditingEmployee] = useState(null);
+  const [editEmployeeForm, setEditEmployeeForm] = useState({ name: "", surname: "", email: "", phone: "", roleId: 2 });
 
   const token = localStorage.getItem("token");
 
@@ -74,11 +82,14 @@ export default function UsersAdmin() {
     setSuccess("");
 
     try {
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
       const res = await fetch(`${API_URL}/api/users`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
+          "X-CSRF-Token": csrfToken,
         },
         body: JSON.stringify(userForm),
       });
@@ -106,11 +117,14 @@ export default function UsersAdmin() {
     setSuccess("");
 
     try {
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
       const res = await fetch(`${API_URL}/api/vehicles`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
+          "X-CSRF-Token": csrfToken,
         },
         body: JSON.stringify(vehicleForm),
       });
@@ -138,11 +152,14 @@ export default function UsersAdmin() {
     setSuccess("");
 
     try {
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
       const res = await fetch(`${API_URL}/api/users`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
+          "X-CSRF-Token": csrfToken,
         },
         body: JSON.stringify(employeeForm),
       });
@@ -168,10 +185,13 @@ export default function UsersAdmin() {
     if (!window.confirm("Confermi eliminazione utente?")) return;
 
     try {
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
       const res = await fetch(`${API_URL}/api/users/${id}`, {
         method: "DELETE",
         headers: {
           Authorization: `Bearer ${token}`,
+          "X-CSRF-Token": csrfToken,
         },
       });
 
@@ -192,10 +212,13 @@ export default function UsersAdmin() {
     if (!window.confirm("Confermi eliminazione veicolo?")) return;
 
     try {
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
       const res = await fetch(`${API_URL}/api/vehicles/${id}`, {
         method: "DELETE",
         headers: {
           Authorization: `Bearer ${token}`,
+          "X-CSRF-Token": csrfToken,
         },
       });
 
@@ -216,6 +239,73 @@ export default function UsersAdmin() {
     fetchUsers();
     fetchVehicles();
   }, []);
+
+  // === Edit handlers ===
+  const openEditUser = (user) => {
+    setEditingUser(user);
+    setEditUserForm({ name: user.name, surname: user.surname, email: user.email, roleId: user.roleId });
+  };
+  
+  const handleEditUser = async (e) => {
+    e.preventDefault();
+    try {
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
+      const res = await fetch(`${API_URL}/api/users/${editingUser.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-CSRF-Token": csrfToken },
+        body: JSON.stringify(editUserForm),
+      });
+      if (!res.ok) { const d = await res.json(); throw new Error(d.error || d.message); }
+      setSuccess("Utente aggiornato ✅");
+      setEditingUser(null);
+      fetchUsers();
+    } catch (err) { setError(err.message || "Errore aggiornamento utente"); }
+  };
+
+  const openEditVehicle = (v) => {
+    setEditingVehicle(v);
+    setEditVehicleForm({ plate: v.plate, model: v.model, year: v.year, status: v.status, total_km: v.total_km || 0 });
+  };
+
+  const handleEditVehicle = async (e) => {
+    e.preventDefault();
+    try {
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
+      const res = await fetch(`${API_URL}/api/vehicles/${editingVehicle.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-CSRF-Token": csrfToken },
+        body: JSON.stringify(editVehicleForm),
+      });
+      if (!res.ok) { const d = await res.json(); throw new Error(d.error || d.message); }
+      setSuccess("Veicolo aggiornato ✅");
+      setEditingVehicle(null);
+      fetchVehicles();
+    } catch (err) { setError(err.message || "Errore aggiornamento veicolo"); }
+  };
+
+  const openEditEmployee = (u) => {
+    setEditingEmployee(u);
+    setEditEmployeeForm({ name: u.name, surname: u.surname, email: u.email, phone: u.phone || "", roleId: u.roleId });
+  };
+
+  const handleEditEmployee = async (e) => {
+    e.preventDefault();
+    try {
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
+      const res = await fetch(`${API_URL}/api/users/${editingEmployee.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-CSRF-Token": csrfToken },
+        body: JSON.stringify(editEmployeeForm),
+      });
+      if (!res.ok) { const d = await res.json(); throw new Error(d.error || d.message); }
+      setSuccess("Dipendente aggiornato ✅");
+      setEditingEmployee(null);
+      fetchUsers();
+    } catch (err) { setError(err.message || "Errore aggiornamento dipendente"); }
+  };
 
   return (
     <Layout>
@@ -338,7 +428,13 @@ export default function UsersAdmin() {
                         {u.roleId === 1 ? "Admin" : u.roleId === 2 ? "Driver" : "Operator"}
                       </span>
                     </td>
-                    <td className="p-3 text-center">
+                    <td className="p-3 text-center space-x-2">
+                      <button
+                        onClick={() => openEditUser(u)}
+                        className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 text-sm"
+                      >
+                        ✏️ Modifica
+                      </button>
                       <button
                         onClick={() => deleteUser(u.id)}
                         className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 text-sm"
@@ -436,7 +532,13 @@ export default function UsersAdmin() {
                         {u.roleId === 2 ? "Driver" : "Operator"}
                       </span>
                     </td>
-                    <td className="p-3 text-center">
+                    <td className="p-3 text-center space-x-2">
+                      <button
+                        onClick={() => openEditEmployee(u)}
+                        className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 text-sm"
+                      >
+                        ✏️ Modifica
+                      </button>
                       <button
                         onClick={() => deleteUser(u.id)}
                         className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 text-sm"
@@ -527,7 +629,13 @@ export default function UsersAdmin() {
                          '🟡 Manutenzione'}
                       </span>
                     </td>
-                    <td className="p-3 text-center">
+                    <td className="p-3 text-center space-x-2">
+                      <button
+                        onClick={() => openEditVehicle(v)}
+                        className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 text-sm"
+                      >
+                        ✏️ Modifica
+                      </button>
                       <button
                         onClick={() => deleteVehicle(v.id)}
                         className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 text-sm"
@@ -539,6 +647,156 @@ export default function UsersAdmin() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {editingUser && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+            <h3 className="text-xl font-bold mb-4">✏️ Modifica Utente #{editingUser.id}</h3>
+            <form onSubmit={handleEditUser} className="space-y-4">
+              <input
+                placeholder="Nome"
+                value={editUserForm.name}
+                onChange={(e) => setEditUserForm({ ...editUserForm, name: e.target.value })}
+                className="border border-gray-300 p-3 rounded w-full"
+                required
+              />
+              <input
+                placeholder="Cognome"
+                value={editUserForm.surname}
+                onChange={(e) => setEditUserForm({ ...editUserForm, surname: e.target.value })}
+                className="border border-gray-300 p-3 rounded w-full"
+                required
+              />
+              <input
+                placeholder="Email"
+                type="email"
+                value={editUserForm.email}
+                onChange={(e) => setEditUserForm({ ...editUserForm, email: e.target.value })}
+                className="border border-gray-300 p-3 rounded w-full"
+                required
+              />
+              <select
+                value={editUserForm.roleId}
+                onChange={(e) => setEditUserForm({ ...editUserForm, roleId: parseInt(e.target.value) })}
+                className="border border-gray-300 p-3 rounded w-full"
+              >
+                <option value={1}>Admin</option>
+                <option value={2}>Driver</option>
+                <option value={3}>Operator</option>
+              </select>
+              <div className="flex gap-2">
+                <button type="submit" className="flex-1 bg-blue-600 text-white py-3 rounded hover:bg-blue-700">💾 Salva</button>
+                <button type="button" onClick={() => setEditingUser(null)} className="flex-1 bg-gray-300 py-3 rounded hover:bg-gray-400">Annulla</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editingEmployee && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+            <h3 className="text-xl font-bold mb-4">✏️ Modifica Dipendente #{editingEmployee.id}</h3>
+            <form onSubmit={handleEditEmployee} className="space-y-4">
+              <input
+                placeholder="Nome"
+                value={editEmployeeForm.name}
+                onChange={(e) => setEditEmployeeForm({ ...editEmployeeForm, name: e.target.value })}
+                className="border border-gray-300 p-3 rounded w-full"
+                required
+              />
+              <input
+                placeholder="Cognome"
+                value={editEmployeeForm.surname}
+                onChange={(e) => setEditEmployeeForm({ ...editEmployeeForm, surname: e.target.value })}
+                className="border border-gray-300 p-3 rounded w-full"
+                required
+              />
+              <input
+                placeholder="Email"
+                type="email"
+                value={editEmployeeForm.email}
+                onChange={(e) => setEditEmployeeForm({ ...editEmployeeForm, email: e.target.value })}
+                className="border border-gray-300 p-3 rounded w-full"
+                required
+              />
+              <input
+                placeholder="Telefono"
+                value={editEmployeeForm.phone}
+                onChange={(e) => setEditEmployeeForm({ ...editEmployeeForm, phone: e.target.value })}
+                className="border border-gray-300 p-3 rounded w-full"
+              />
+              <select
+                value={editEmployeeForm.roleId}
+                onChange={(e) => setEditEmployeeForm({ ...editEmployeeForm, roleId: parseInt(e.target.value) })}
+                className="border border-gray-300 p-3 rounded w-full"
+              >
+                <option value={2}>Driver</option>
+                <option value={3}>Operator</option>
+              </select>
+              <div className="flex gap-2">
+                <button type="submit" className="flex-1 bg-blue-600 text-white py-3 rounded hover:bg-blue-700">💾 Salva</button>
+                <button type="button" onClick={() => setEditingEmployee(null)} className="flex-1 bg-gray-300 py-3 rounded hover:bg-gray-400">Annulla</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editingVehicle && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+            <h3 className="text-xl font-bold mb-4">✏️ Modifica Veicolo #{editingVehicle.id}</h3>
+            <form onSubmit={handleEditVehicle} className="space-y-4">
+              <input
+                placeholder="Targa"
+                value={editVehicleForm.plate}
+                onChange={(e) => setEditVehicleForm({ ...editVehicleForm, plate: e.target.value.toUpperCase() })}
+                className="border border-gray-300 p-3 rounded w-full"
+                required
+              />
+              <input
+                placeholder="Modello"
+                value={editVehicleForm.model}
+                onChange={(e) => setEditVehicleForm({ ...editVehicleForm, model: e.target.value })}
+                className="border border-gray-300 p-3 rounded w-full"
+                required
+              />
+              <input
+                type="number"
+                placeholder="Anno"
+                value={editVehicleForm.year}
+                onChange={(e) => setEditVehicleForm({ ...editVehicleForm, year: parseInt(e.target.value) })}
+                className="border border-gray-300 p-3 rounded w-full"
+                min="1900"
+                max={new Date().getFullYear() + 1}
+                required
+              />
+              <input
+                type="number"
+                placeholder="Totale KM"
+                value={editVehicleForm.total_km}
+                onChange={(e) => setEditVehicleForm({ ...editVehicleForm, total_km: parseInt(e.target.value || 0) })}
+                className="border border-gray-300 p-3 rounded w-full"
+                min="0"
+              />
+              <select
+                value={editVehicleForm.status}
+                onChange={(e) => setEditVehicleForm({ ...editVehicleForm, status: e.target.value })}
+                className="border border-gray-300 p-3 rounded w-full"
+              >
+                <option value="available">Disponibile</option>
+                <option value="in_use">In uso</option>
+                <option value="maintenance">In manutenzione</option>
+              </select>
+              <div className="flex gap-2">
+                <button type="submit" className="flex-1 bg-blue-600 text-white py-3 rounded hover:bg-blue-700">💾 Salva</button>
+                <button type="button" onClick={() => setEditingVehicle(null)} className="flex-1 bg-gray-300 py-3 rounded hover:bg-gray-400">Annulla</button>
+              </div>
+            </form>
           </div>
         </div>
       )}

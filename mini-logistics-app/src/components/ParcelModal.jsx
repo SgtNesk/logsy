@@ -19,18 +19,28 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
 
   const handleSave = async () => {
     try {
-      // Validate essential fields
-      if (!form.description || !form.description.trim()) {
-        alert("La descrizione è obbligatoria");
-        return;
-      }
-      if (!form.recipientAddress || !form.recipientAddress.trim()) {
-        alert("L'indirizzo è obbligatorio");
-        return;
-      }
+      if (!form.description?.trim()) return alert("La descrizione è obbligatoria");
+      if (!form.senderName?.trim()) return alert("Il nome mittente è obbligatorio");
+      if (!form.senderPhone?.trim()) return alert("Il telefono mittente è obbligatorio");
+      if (!form.senderAddress?.trim()) return alert("L'indirizzo mittente è obbligatorio");
+      if (!form.senderCity?.trim()) return alert("La città mittente è obbligatoria");
+      if (!form.senderProvince?.trim()) return alert("La provincia mittente è obbligatoria");
+      if (!form.senderZip?.trim()) return alert("Il CAP mittente è obbligatorio");
+      if (!form.recipientName?.trim()) return alert("Il nome destinatario è obbligatorio");
+      if (!form.recipientPhone?.trim()) return alert("Il telefono destinatario è obbligatorio");
+      if (!form.recipientAddress?.trim()) return alert("L'indirizzo destinatario è obbligatorio");
+      if (!form.recipientCity?.trim()) return alert("La città destinatario è obbligatoria");
+      if (!form.recipientProvince?.trim()) return alert("La provincia destinatario è obbligatoria");
+      if (!form.recipientZip?.trim()) return alert("Il CAP destinatario è obbligatorio");
 
       setLoading(true);
-      await onSubmit(form);
+      const payload = {
+        ...form,
+        weight: parseFloat(form.weight || 0),
+        quantity: parseInt(form.quantity || 1),
+        routeOrder: form.routeOrder ? parseInt(form.routeOrder) : null,
+      };
+      await onSubmit(payload);
       onClose();
     } catch (err) {
       console.error("❌ Errore:", err);
@@ -60,9 +70,8 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
           {isEdit ? "✏️ Modifica Pacco" : "➕ Nuovo Pacco"}
         </h3>
 
-        {/* Form fields - Essential only */}
+        {/* Form fields */}
         <div className="space-y-3">
-          {/* Description */}
           <div>
             <label className="block text-sm font-semibold mb-1">
               Descrizione *
@@ -77,37 +86,112 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
             />
           </div>
 
-          {/* Address */}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-sm font-semibold mb-1">Peso (kg) *</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                name="weight"
+                value={form.weight || ""}
+                onChange={handleChange}
+                className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold mb-1">Quantità *</label>
+              <input
+                type="number"
+                min="1"
+                name="quantity"
+                value={form.quantity || 1}
+                onChange={handleChange}
+                className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
           <div>
-            <label className="block text-sm font-semibold mb-1">
-              Indirizzo di consegna *
-            </label>
+            <label className="block text-sm font-semibold mb-1">Dimensioni</label>
             <input
               type="text"
-              name="recipientAddress"
-              placeholder="Via Roma 123, 20100 Milano"
-              value={form.recipientAddress || ""}
+              name="dimensions"
+              placeholder="Es: 30x20x10 cm"
+              value={form.dimensions || ""}
               onChange={handleChange}
-              className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
             />
           </div>
 
-          {/* Status */}
           <div>
-            <label className="block text-sm font-semibold mb-1">
-              Stato
-            </label>
-            <select
-              name="status"
-              value={form.status || "PENDING"}
+            <label className="block text-sm font-semibold mb-1">Note tracking</label>
+            <textarea
+              name="trackingNotes"
+              value={form.trackingNotes || ""}
               onChange={handleChange}
-              className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="PENDING">⏳ In sospeso</option>
-              <option value="ASSIGNED">📌 Assegnato</option>
-              <option value="IN_TRANSIT">🚚 In transito</option>
-              <option value="DELIVERED">✅ Consegnato</option>
-            </select>
+              rows={2}
+              className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-sm font-semibold mb-1">Ordine rotta</label>
+              <input
+                type="number"
+                min="1"
+                name="routeOrder"
+                value={form.routeOrder || ""}
+                onChange={handleChange}
+                className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold mb-1">Stato</label>
+              <select
+                name="status"
+                value={form.status || "PENDING"}
+                onChange={handleChange}
+                className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
+              >
+                <option value="PENDING">⏳ In sospeso</option>
+                <option value="ASSIGNED">📌 Assegnato</option>
+                <option value="PICKED_UP">📦 Ritirato</option>
+                <option value="IN_TRANSIT">🚚 In transito</option>
+                <option value="DELIVERED">✅ Consegnato</option>
+                <option value="FAILED">❌ Fallito</option>
+                <option value="RETURNED">↩️ Reso</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="border-t pt-3">
+            <p className="text-sm font-bold mb-2">Mittente</p>
+            <div className="grid grid-cols-2 gap-2">
+              <input name="senderName" placeholder="Nome mittente *" value={form.senderName || ""} onChange={handleChange} className="border border-gray-300 rounded px-3 py-2 text-sm" />
+              <input name="senderPhone" placeholder="Telefono mittente *" value={form.senderPhone || ""} onChange={handleChange} className="border border-gray-300 rounded px-3 py-2 text-sm" />
+            </div>
+            <input name="senderAddress" placeholder="Indirizzo mittente *" value={form.senderAddress || ""} onChange={handleChange} className="mt-2 w-full border border-gray-300 rounded px-3 py-2 text-sm" />
+            <div className="grid grid-cols-3 gap-2 mt-2">
+              <input name="senderCity" placeholder="Città *" value={form.senderCity || ""} onChange={handleChange} className="border border-gray-300 rounded px-3 py-2 text-sm" />
+              <input name="senderProvince" placeholder="Prov. *" value={form.senderProvince || ""} onChange={handleChange} className="border border-gray-300 rounded px-3 py-2 text-sm" />
+              <input name="senderZip" placeholder="CAP *" value={form.senderZip || ""} onChange={handleChange} className="border border-gray-300 rounded px-3 py-2 text-sm" />
+            </div>
+          </div>
+
+          <div className="border-t pt-3">
+            <p className="text-sm font-bold mb-2">Destinatario</p>
+            <div className="grid grid-cols-2 gap-2">
+              <input name="recipientName" placeholder="Nome destinatario *" value={form.recipientName || ""} onChange={handleChange} className="border border-gray-300 rounded px-3 py-2 text-sm" />
+              <input name="recipientPhone" placeholder="Telefono destinatario *" value={form.recipientPhone || ""} onChange={handleChange} className="border border-gray-300 rounded px-3 py-2 text-sm" />
+            </div>
+            <input name="recipientAddress" placeholder="Indirizzo destinatario *" value={form.recipientAddress || ""} onChange={handleChange} className="mt-2 w-full border border-gray-300 rounded px-3 py-2 text-sm" />
+            <div className="grid grid-cols-3 gap-2 mt-2">
+              <input name="recipientCity" placeholder="Città *" value={form.recipientCity || ""} onChange={handleChange} className="border border-gray-300 rounded px-3 py-2 text-sm" />
+              <input name="recipientProvince" placeholder="Prov. *" value={form.recipientProvince || ""} onChange={handleChange} className="border border-gray-300 rounded px-3 py-2 text-sm" />
+              <input name="recipientZip" placeholder="CAP *" value={form.recipientZip || ""} onChange={handleChange} className="border border-gray-300 rounded px-3 py-2 text-sm" />
+            </div>
           </div>
         </div>
 

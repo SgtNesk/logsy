@@ -9,6 +9,7 @@ export default function Fines() {
   const [vehicleFilter, setVehicleFilter] = useState("");
   const [paidFilter, setPaidFilter] = useState("");
   const [showModal, setShowModal] = useState(false);
+  const [editingFine, setEditingFine] = useState(null);
   const [formData, setFormData] = useState({
     vehicleId: "",
     date: new Date().toISOString().split('T')[0],
@@ -67,8 +68,10 @@ export default function Fines() {
     try {
       let csrfToken = getCSRFToken();
       if (!csrfToken) csrfToken = await fetchCSRFToken();
-      const response = await fetch(`${API_URL}/api/fines`, {
-        method: "POST",
+      const endpoint = editingFine ? `${API_URL}/api/fines/${editingFine.id}` : `${API_URL}/api/fines`;
+      const method = editingFine ? "PATCH" : "POST";
+      const response = await fetch(endpoint, {
+        method,
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
@@ -77,9 +80,10 @@ export default function Fines() {
         body: JSON.stringify(formData),
       });
 
-      if (!response.ok) throw new Error("Errore creazione multa");
+      if (!response.ok) throw new Error(editingFine ? "Errore modifica multa" : "Errore creazione multa");
 
       setShowModal(false);
+      setEditingFine(null);
       setFormData({
         vehicleId: "",
         date: new Date().toISOString().split('T')[0],
@@ -90,8 +94,20 @@ export default function Fines() {
       fetchFines();
     } catch (err) {
       console.error("Errore:", err);
-      alert("Errore nella creazione della multa");
+      alert(editingFine ? "Errore nella modifica della multa" : "Errore nella creazione della multa");
     }
+  };
+
+  const openEditModal = (fine) => {
+    setEditingFine(fine);
+    setFormData({
+      vehicleId: fine.vehicleId,
+      date: new Date(fine.date).toISOString().split('T')[0],
+      reason: fine.reason,
+      amount: fine.amount,
+      paid: fine.paid
+    });
+    setShowModal(true);
   };
 
   const handleTogglePaid = async (id, currentPaid) => {
@@ -254,7 +270,13 @@ export default function Fines() {
                           {fine.paid ? "✓ Pagata" : "✗ Non pagata"}
                         </button>
                       </td>
-                      <td>
+                      <td className="flex gap-2">
+                        <button
+                          onClick={() => openEditModal(fine)}
+                          className="btn btn-sm btn-primary"
+                        >
+                          ✏️
+                        </button>
                         <button
                           onClick={() => handleDelete(fine.id)}
                           className="btn btn-sm btn-error"
@@ -274,7 +296,7 @@ export default function Fines() {
         {showModal && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
             <div className="bg-white rounded-lg p-6 w-full max-w-md">
-              <h2 className="text-2xl font-bold mb-4">Nuova Multa</h2>
+              <h2 className="text-2xl font-bold mb-4">{editingFine ? "Modifica Multa" : "Nuova Multa"}</h2>
               <form onSubmit={handleSubmit}>
                 <div className="space-y-4">
                   <div>
@@ -284,6 +306,7 @@ export default function Fines() {
                       onChange={(e) => setFormData({...formData, vehicleId: e.target.value})}
                       className="input w-full"
                       required
+                      disabled={!!editingFine}
                     >
                       <option value="">Seleziona veicolo</option>
                       {vehicles.map((v) => (
@@ -344,11 +367,21 @@ export default function Fines() {
 
                 <div className="flex gap-2 mt-6">
                   <button type="submit" className="btn btn-primary flex-1">
-                    Crea
+                    {editingFine ? "Salva" : "Crea"}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowModal(false)}
+                    onClick={() => {
+                      setShowModal(false);
+                      setEditingFine(null);
+                      setFormData({
+                        vehicleId: "",
+                        date: new Date().toISOString().split('T')[0],
+                        reason: "",
+                        amount: "",
+                        paid: false
+                      });
+                    }}
                     className="btn btn-ghost flex-1"
                   >
                     Annulla

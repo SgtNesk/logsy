@@ -154,6 +154,89 @@ router.get("/", authenticateToken, async (req, res) => {
   }
 });
 
+// ✏️ PATCH /api/routes/:id - Modifica rotta (origine, destinazione, orari)
+router.patch("/:id", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
+  try {
+    const routeId = parseInt(req.params.id);
+    const { origin, destination, departure_time, arrival_time, status } = req.body;
+
+    const existing = await prisma.route.findUnique({ where: { id: routeId } });
+    if (!existing) return res.status(404).json({ error: "Rotta non trovata" });
+
+    const validStatuses = ['planned', 'assigned', 'in_transit', 'completed', 'cancelled'];
+    if (status && !validStatuses.includes(status)) {
+      return res.status(400).json({ error: `Status non valido. Validi: ${validStatuses.join(', ')}` });
+    }
+
+    const updatedRoute = await prisma.route.update({
+      where: { id: routeId },
+      data: {
+        ...(origin && { origin }),
+        ...(destination && { destination }),
+        ...(departure_time && { departure_time: new Date(departure_time) }),
+        ...(arrival_time && { arrival_time: new Date(arrival_time) }),
+        ...(status && { status }),
+      },
+      include: {
+        driver: { select: { id: true, name: true, surname: true, email: true } },
+        vehicle: true,
+        waybills: { include: { parcels: true } }
+      }
+    });
+
+    // Se lo stato diventa completed, segna i pacchi come DELIVERED
+    if (status === 'completed') {
+      const waybills = await prisma.waybill.findMany({ where: { routeId }, select: { id: true } });
+      const waybillIds = waybills.map(w => w.id);
+      if (waybillIds.length > 0) {
+        await prisma.parcel.updateMany({
+          where: { waybillId: { in: waybillIds }, status: { not: 'DELIVERED' } },
+          data: { status: 'DELIVERED', deliveredAt: new Date() }
+        });
+      }
+    }
+
+    res.json(updatedRoute);
+  } catch (err) {
+    logger.error("Errore modifica rotta", { error: err.message, stack: err.stack });
+    res.status(500).json({ error: "Errore modifica rotta: " + err.message });
+  }
+});
+
+// 🗑️ DELETE /api/routes/:id - Elimina rotta (scollega pacchi)
+router.delete("/:id", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
+  try {
+    const routeId = parseInt(req.params.id);
+
+    const existing = await prisma.route.findUnique({
+      where: { id: routeId },
+      include: { waybills: { include: { parcels: true } } }
+    });
+    if (!existing) return res.status(404).json({ error: "Rotta non trovata" });
+
+    // Scollega i pacchi (rimuovi waybillId, resetta status a PENDING)
+    for (const waybill of existing.waybills) {
+      if (waybill.parcels.length > 0) {
+        await prisma.parcel.updateMany({
+          where: { waybillId: waybill.id },
+          data: { waybillId: null, status: 'PENDING' }
+        });
+      }
+    }
+
+    // Elimina waybills associati
+    await prisma.waybill.deleteMany({ where: { routeId } });
+
+    // Elimina la rotta
+    await prisma.route.delete({ where: { id: routeId } });
+
+    res.json({ message: "Rotta eliminata con successo" });
+  } catch (err) {
+    logger.error("Errore eliminazione rotta", { error: err.message, stack: err.stack });
+    res.status(500).json({ error: "Errore eliminazione rotta: " + err.message });
+  }
+});
+
 // 🔎 GET /api/routes/:id - Dettaglio di una singola rotta
 router.get("/:id", authenticateToken, async (req, res) => {
   try {

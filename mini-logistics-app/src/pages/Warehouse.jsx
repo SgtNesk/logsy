@@ -6,7 +6,7 @@ import ParcelDetailsModal from "../components/ParcelDetailsModal";
 import CSVImportModal from "../components/CSVImportModal";
 import { deleteParcel, createParcel, updateParcel } from "../utils/parcel";
 
-import { API_URL } from "../utils/api";
+import { API_URL, getCSRFToken, fetchCSRFToken } from "../utils/api";
 
 export default function Warehouse() {
   const [parcels, setParcels] = useState([]);
@@ -92,11 +92,14 @@ export default function Warehouse() {
   const handleChangeStatus = async (parcelId, status) => {
     setLoading(true);
     try {
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
       const response = await fetch(`${API_URL}/api/parcels/${parcelId}/status`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
+          "X-CSRF-Token": csrfToken,
         },
         body: JSON.stringify({ status }),
       });
@@ -138,11 +141,14 @@ export default function Warehouse() {
 
     setLoading(true);
     try {
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
       const response = await fetch(`${API_URL}/api/routes/create`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
+          "X-CSRF-Token": csrfToken,
         },
         body: JSON.stringify({
           parcelIds: selectedParcels,
@@ -179,11 +185,14 @@ export default function Warehouse() {
 
     setLoading(true);
     try {
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
       const response = await fetch(`${API_URL}/api/routes/${selectedRouteId}/assign`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
+          "X-CSRF-Token": csrfToken,
         },
         body: JSON.stringify({
           driverId: parseInt(selectedDriver),

@@ -255,7 +255,25 @@ router.delete('/:id', authenticateToken, requireAdmin, csrfProtection, validateI
   try {
     const vehicleId = parseInt(req.params.id);
 
-    await prisma.vehicle.delete({ where: { id: vehicleId } });
+    const vehicle = await prisma.vehicle.findUnique({ where: { id: vehicleId } });
+    if (!vehicle) {
+      return res.status(404).json({ error: 'Veicolo non trovato' });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.route.updateMany({
+        where: { vehicleId },
+        data: { vehicleId: null }
+      });
+
+      await tx.vehicleDocument.deleteMany({ where: { vehicleId } });
+      await tx.refuel.deleteMany({ where: { vehicleId } });
+      await tx.maintenance.deleteMany({ where: { vehicleId } });
+      await tx.fine.deleteMany({ where: { vehicleId } });
+
+      await tx.vehicle.delete({ where: { id: vehicleId } });
+    });
+
     auditLog('VEHICLE_DELETED', req.user.id, { vehicleId });
     res.json({ message: 'Veicolo eliminato' });
   } catch (err) {

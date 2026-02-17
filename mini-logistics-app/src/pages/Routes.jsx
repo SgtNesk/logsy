@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Layout from "../components/Layout";
-import { fetchRoutes, deleteRoute, assignRouteToDriver } from "../utils/route";
+import { fetchRoutes, deleteRoute, assignRouteToDriver, updateRoute } from "../utils/route";
 import RouteDetailsModal from "../components/RouteDetailsModal";
 import { API_URL } from "../utils/api";
 
@@ -13,6 +13,8 @@ export default function Routes() {
   const [selectedRouteId, setSelectedRouteId] = useState(null);
   const [driverId, setDriverId] = useState("");
   const [viewingRoute, setViewingRoute] = useState(null);
+  const [editingRoute, setEditingRoute] = useState(null);
+  const [editForm, setEditForm] = useState({ origin: "", destination: "", status: "planned" });
 
   const loadRoutes = async () => {
     try {
@@ -62,6 +64,26 @@ export default function Routes() {
       await loadRoutes();
     } catch (err) {
       alert("Errore assegnazione driver");
+    }
+  };
+
+  const openEdit = (route) => {
+    setEditingRoute(route);
+    setEditForm({
+      origin: route.origin || "",
+      destination: route.destination || "",
+      status: route.status || "planned"
+    });
+  };
+
+  const handleUpdateRoute = async () => {
+    if (!editingRoute) return;
+    try {
+      await updateRoute(editingRoute.id, editForm);
+      setEditingRoute(null);
+      await loadRoutes();
+    } catch (err) {
+      alert("Errore modifica rotta");
     }
   };
 
@@ -147,6 +169,13 @@ export default function Routes() {
                     Preview
                   </button>
                   <button
+                    className="bg-indigo-600 text-white px-3 py-1 rounded text-xs"
+                    title="Modifica rotta"
+                    onClick={() => openEdit(route)}
+                  >
+                    Modifica
+                  </button>
+                  <button
                     className="bg-red-600 text-white px-3 py-1 rounded text-xs"
                     title="Elimina rotta"
                     onClick={() => handleDelete(route.id)}
@@ -193,6 +222,43 @@ export default function Routes() {
               >
                 Annulla
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editingRoute && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white p-6 rounded shadow-md w-[420px]">
+            <h3 className="text-lg font-bold mb-4">✏️ Modifica Rotta #{editingRoute.id}</h3>
+            <div className="space-y-3">
+              <input
+                value={editForm.origin}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, origin: e.target.value }))}
+                className="border p-2 rounded w-full"
+                placeholder="Origine"
+              />
+              <input
+                value={editForm.destination}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, destination: e.target.value }))}
+                className="border p-2 rounded w-full"
+                placeholder="Destinazione"
+              />
+              <select
+                value={editForm.status}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, status: e.target.value }))}
+                className="border p-2 rounded w-full"
+              >
+                <option value="planned">planned</option>
+                <option value="assigned">assigned</option>
+                <option value="in_transit">in_transit</option>
+                <option value="completed">completed</option>
+                <option value="cancelled">cancelled</option>
+              </select>
+            </div>
+            <div className="flex justify-end gap-2 mt-4">
+              <button className="bg-blue-600 text-white px-4 py-2 rounded" onClick={handleUpdateRoute}>Salva</button>
+              <button className="bg-gray-300 px-4 py-2 rounded" onClick={() => setEditingRoute(null)}>Annulla</button>
             </div>
           </div>
         </div>
