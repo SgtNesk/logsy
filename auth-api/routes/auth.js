@@ -17,7 +17,7 @@ router.get('/csrf-token', addCSRFToken, (req, res) => {
 });
 
 // LOGIN
-router.post('/login', rateLimiters.login, csrfProtection, validateLogin, async (req, res) => {
+router.post('/login', rateLimiters.login, validateLogin, async (req, res) => {
   const { email, password } = req.body;
   try {
     const user = await prisma.user.findFirst({
@@ -58,7 +58,7 @@ router.post('/login', rateLimiters.login, csrfProtection, validateLogin, async (
 });
 
 // REGISTRAZIONE
-router.post('/register', rateLimiters.register, csrfProtection, validateRegister, async (req, res) => {
+router.post('/register', rateLimiters.register, validateRegister, async (req, res) => {
   const { name, surname, email, password, roleId } = req.body; 
   try {
     const existing = await prisma.user.findUnique({ where: { email } });
