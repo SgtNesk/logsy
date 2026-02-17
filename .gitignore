@@ -22,3 +22,5 @@ build/
 
 # Altro
 coverage/
+auth-api/package.json.tmp
+test_realtime.sh
