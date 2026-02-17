@@ -70,9 +70,10 @@ app.use(apiLimiter);
 // CORS
 const allowedOrigins = [
   process.env.FRONTEND_URL || 'http://localhost:8080',
-  'http://localhost:5173',
-  'http://localhost:5174',
-  'http://localhost:8080'
+  'http://localhost:8080',  // admin frontend
+  'http://localhost:3001',  // driver-mobile
+  'http://localhost:5173',  // vite dev admin
+  'http://localhost:5174',  // vite dev driver
 ];
 
 app.use(cors({
