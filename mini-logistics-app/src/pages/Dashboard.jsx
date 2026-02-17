@@ -23,16 +23,7 @@ export default function Dashboard() {
   const [isLive, setIsLive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-
-  // Mock data per grafici di fallback
-  const dailyDeliveries = [
-    { day: "Lun", consegne: 12, fallite: 1 },
-    { day: "Mar", consegne: 19, fallite: 1 },
-    { day: "Mer", consegne: 15, fallite: 0 },
-    { day: "Gio", consegne: 25, fallite: 2 },
-    { day: "Ven", consegne: 22, fallite: 1 },
-    { day: "Sab", consegne: 8, fallite: 0 },
-  ];
+  const [dailyDeliveries, setDailyDeliveries] = useState([]);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -94,6 +85,15 @@ export default function Dashboard() {
         if (docsRes.ok) {
           const docsData = await docsRes.json();
           setRecentDocuments(Array.isArray(docsData) ? docsData : []);
+        }
+
+        // Fetch Weekly Deliveries
+        const weeklyRes = await fetch(`${API_URL}/api/dashboard/weekly-deliveries`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (weeklyRes.ok) {
+          const weeklyData = await weeklyRes.json();
+          setDailyDeliveries(Array.isArray(weeklyData) ? weeklyData : []);
         }
 
         setError(null);

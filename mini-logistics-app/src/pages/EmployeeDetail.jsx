@@ -2,32 +2,10 @@ import { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
 import {
-  BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell
+  BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
 } from "recharts";
 
 import { API_URL, fetchCSRFToken, getCSRFToken } from "../utils/api";
-
-const mockWeeklyDeliveries = [
-  { week: "Lun", consegne: 28, completate: 26 },
-  { week: "Mar", consegne: 35, completate: 34 },
-  { week: "Mer", consegne: 31, completate: 29 },
-  { week: "Gio", consegne: 42, completate: 40 },
-  { week: "Ven", consegne: 38, completate: 37 },
-  { week: "Sab", consegne: 15, completate: 15 },
-];
-
-const mockStatusDeliveries = [
-  { name: "Completate", value: 156, color: "#10b981" },
-  { name: "In transito", value: 8, color: "#f59e0b" },
-  { name: "Ritardate", value: 3, color: "#ef4444" },
-];
-
-const mockRouteHistory = [
-  { id: 1, date: "28 Gen 2025", route: "RT-001", stops: 5, destination: "Milano - Varese", status: "completata", distance: "42 km" },
-  { id: 2, date: "27 Gen 2025", route: "RT-045", stops: 8, destination: "Milano - Como", status: "completata", distance: "55 km" },
-  { id: 3, date: "26 Gen 2025", route: "RT-032", stops: 6, destination: "Milano - Brescia", status: "completata", distance: "68 km" },
-  { id: 4, date: "25 Gen 2025", route: "RT-089", stops: 7, destination: "Milano - Pavia", status: "completata", distance: "38 km" },
-];
 
 export default function EmployeeDetail() {
   const { id } = useParams();
@@ -38,6 +16,7 @@ export default function EmployeeDetail() {
   const [documents, setDocuments] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [assignedVehicles, setAssignedVehicles] = useState([]);
+  const [routeHistory, setRouteHistory] = useState([]);
   const fileInputRef = useRef();
 
   const ensureCsrfToken = async () => {
@@ -70,6 +49,20 @@ export default function EmployeeDetail() {
           }
         } catch (err) {
           console.log("Documentazione non disponibile");
+        }
+
+        // Carica storico rotte del dipendente
+        try {
+          const routesRes = await fetch(`${API_URL}/api/routes`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (routesRes.ok) {
+            const allRoutes = await routesRes.json();
+            const driverRoutes = allRoutes.filter(r => r.driverId === parseInt(id));
+            setRouteHistory(driverRoutes);
+          }
+        } catch (err) {
+          console.log("Storico rotte non disponibile");
         }
       } catch (err) {
         console.error("Errore:", err);
@@ -369,82 +362,93 @@ export default function EmployeeDetail() {
 
             {activeTab === "history" && (
               <div className="space-y-8">
-                {/* Grafici consegne */}
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900 mb-4">📊 Consegne settimanali</h3>
-                  <ResponsiveContainer width="100%" height={300}>
-                    <BarChart data={mockWeeklyDeliveries}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="week" />
-                      <YAxis />
-                      <Tooltip />
-                      <Legend />
-                      <Bar dataKey="consegne" fill="#4f6c3f" name="Totale" />
-                      <Bar dataKey="completate" fill="#10b981" name="Completate" />
-                    </BarChart>
-                  </ResponsiveContainer>
+                {/* KPI reali */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="bg-green-50 p-4 rounded-lg border border-green-200">
+                    <p className="text-sm text-green-600 font-medium">Rotte completate</p>
+                    <p className="text-2xl font-bold text-green-900 mt-2">
+                      {routeHistory.filter(r => r.status === 'completed').length}
+                    </p>
+                  </div>
+                  <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
+                    <p className="text-sm text-blue-600 font-medium">Rotte totali</p>
+                    <p className="text-2xl font-bold text-blue-900 mt-2">{routeHistory.length}</p>
+                  </div>
+                  <div className="bg-orange-50 p-4 rounded-lg border border-orange-200">
+                    <p className="text-sm text-orange-600 font-medium">Pacchi trasportati</p>
+                    <p className="text-2xl font-bold text-orange-900 mt-2">
+                      {routeHistory.reduce((sum, r) => sum + (r.waybills?.reduce((s, w) => s + (w.parcels?.length || 0), 0) || 0), 0)}
+                    </p>
+                  </div>
                 </div>
 
-                {/* Pie chart stati */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Grafico rotte per stato */}
+                {routeHistory.length > 0 && (
                   <div>
-                    <h3 className="text-lg font-bold text-slate-900 mb-4">📈 Stato consegne</h3>
-                    <ResponsiveContainer width="100%" height={250}>
-                      <PieChart>
-                        <Pie data={mockStatusDeliveries} cx="50%" cy="50%" labelLine={false} label={({ name, value }) => `${name}: ${value}`} outerRadius={80} fill="#8884d8" dataKey="value">
-                          {mockStatusDeliveries.map((entry) => (
-                            <Cell key={`cell-${entry.name}`} fill={entry.color} />
-                          ))}
-                        </Pie>
-                        <Tooltip />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-slate-900 mb-4">📉 Trend consegne</h3>
-                    <ResponsiveContainer width="100%" height={250}>
-                      <LineChart data={mockWeeklyDeliveries}>
+                    <h3 className="text-lg font-bold text-slate-900 mb-4">📊 Rotte recenti</h3>
+                    <ResponsiveContainer width="100%" height={300}>
+                      <BarChart data={routeHistory.slice(-10).map(r => ({
+                        name: `${r.origin}→${r.destination}`,
+                        pacchi: r.waybills?.reduce((s, w) => s + (w.parcels?.length || 0), 0) || 0,
+                      }))}>
                         <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="week" />
+                        <XAxis dataKey="name" fontSize={11} />
                         <YAxis />
                         <Tooltip />
-                        <Line type="monotone" dataKey="consegne" stroke="#4f6c3f" strokeWidth={2} />
-                      </LineChart>
+                        <Bar dataKey="pacchi" fill="#4f6c3f" name="Pacchi" radius={[4, 4, 0, 0]} />
+                      </BarChart>
                     </ResponsiveContainer>
                   </div>
-                </div>
+                )}
 
-                {/* Timeline rotte */}
+                {/* Timeline rotte reali */}
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900 mb-4">🗺️ Storico rotte recenti</h3>
-                  <div className="space-y-3">
-                    {mockRouteHistory.map((rotta, idx) => (
-                      <div key={rotta.id} className="p-4 border border-slate-200 rounded-lg">
-                        <div className="flex items-start gap-4">
-                          <div className="w-10 h-10 bg-green-500 rounded-full flex items-center justify-center text-white font-bold flex-shrink-0">
-                            {idx + 1}
-                          </div>
-                          <div className="flex-1">
-                            <div className="flex justify-between items-start mb-2">
-                              <div>
-                                <p className="font-bold text-slate-900">{rotta.route} - {rotta.date}</p>
-                                <p className="text-slate-600 text-sm">{rotta.destination}</p>
+                  <h3 className="text-lg font-bold text-slate-900 mb-4">🗺️ Storico rotte ({routeHistory.length})</h3>
+                  {routeHistory.length > 0 ? (
+                    <div className="space-y-3">
+                      {routeHistory.map((rotta, idx) => {
+                        const parcelsCount = rotta.waybills?.reduce((s, w) => s + (w.parcels?.length || 0), 0) || 0;
+                        const isCompleted = rotta.status === 'completed';
+                        return (
+                          <div key={rotta.id} className="p-4 border border-slate-200 rounded-lg hover:bg-slate-50 transition cursor-pointer"
+                            onClick={() => navigate(`/routes/${rotta.id}`)}
+                          >
+                            <div className="flex items-start gap-4">
+                              <div className={`w-10 h-10 ${isCompleted ? 'bg-green-500' : 'bg-blue-500'} rounded-full flex items-center justify-center text-white font-bold flex-shrink-0`}>
+                                {idx + 1}
                               </div>
-                              <span className="badge badge-success">✓ {rotta.status}</span>
+                              <div className="flex-1">
+                                <div className="flex justify-between items-start mb-2">
+                                  <div>
+                                    <p className="font-bold text-slate-900">
+                                      RT-{String(rotta.id).padStart(3, '0')} — {new Date(rotta.departure_time).toLocaleDateString('it-IT')}
+                                    </p>
+                                    <p className="text-slate-600 text-sm">{rotta.origin} → {rotta.destination}</p>
+                                  </div>
+                                  <span className={`badge ${isCompleted ? 'badge-success' : 'badge-info'}`}>
+                                    {isCompleted ? '✓ Completata' : rotta.status}
+                                  </span>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3 text-xs">
+                                  <div className="text-slate-600">
+                                    📦 Pacchi: <span className="font-semibold">{parcelsCount}</span>
+                                  </div>
+                                  <div className="text-slate-600">
+                                    🚗 {rotta.vehicle?.plate || 'N/A'}
+                                  </div>
+                                </div>
+                              </div>
                             </div>
-                            <div className="grid grid-cols-2 gap-3 text-xs">
-                              <div className="text-slate-600">
-                                <span>🛑 Fermate:</span> <span className="font-semibold">{rotta.stops}</span>
-                              </div>
-                              <div className="text-slate-600">
-                                <span>📍 Distanza:</span> <span className="font-semibold">{rotta.distance}</span>
-                              </div>
-                            </div>
                           </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="text-center py-12 text-slate-400">
+                      <p className="text-3xl mb-2">🗺️</p>
+                      <p>Nessuna rotta assegnata</p>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

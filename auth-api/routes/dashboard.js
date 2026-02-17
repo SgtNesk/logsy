@@ -226,4 +226,43 @@ router.get('/recent-documents', authenticateToken, async (req, res) => {
   }
 });
 
+/**
+ * GET /api/dashboard/weekly-deliveries
+ * Consegne aggregate per giorno nella settimana corrente
+ */
+router.get('/weekly-deliveries', authenticateToken, async (req, res) => {
+  try {
+    const days = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
+    const result = [];
+    const now = new Date();
+
+    for (let i = 6; i >= 0; i--) {
+      const dayStart = new Date(now);
+      dayStart.setDate(now.getDate() - i);
+      dayStart.setHours(0, 0, 0, 0);
+      const dayEnd = new Date(dayStart);
+      dayEnd.setDate(dayStart.getDate() + 1);
+
+      const consegne = await prisma.parcel.count({
+        where: {
+          deliveredAt: { gte: dayStart, lt: dayEnd },
+        },
+      });
+      const fallite = await prisma.parcel.count({
+        where: {
+          status: 'FAILED',
+          createdAt: { gte: dayStart, lt: dayEnd },
+        },
+      });
+
+      result.push({ day: days[dayStart.getDay()], consegne, fallite });
+    }
+
+    res.json(result);
+  } catch (error) {
+    logger.error('Weekly Deliveries Error', { error: error.message });
+    res.status(500).json({ error: 'Failed to fetch weekly deliveries' });
+  }
+});
+
 module.exports = router;

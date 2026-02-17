@@ -26,6 +26,7 @@ const maintenanceRoutes = require('./routes/maintenance');
 const finesRoutes = require('./routes/fines');
 const archiveRoutes = require('./routes/archive');
 const notificationsRoutes = require('./routes/notifications');
+const reportsRoutes = require('./routes/reports');
 
 const app = express();
 const httpServer = createServer(app);
@@ -107,6 +108,7 @@ app.use('/api/maintenance', rateLimiters.api, cacheMiddleware(300), maintenanceR
 app.use('/api/fines', rateLimiters.api, cacheMiddleware(300), finesRoutes);
 app.use('/api/archive', rateLimiters.api, cacheMiddleware(600), archiveRoutes);
 app.use('/api/notifications', rateLimiters.api, notificationsRoutes);
+app.use('/api/reports', rateLimiters.api, cacheMiddleware(300), reportsRoutes);
 
 // Static files
 app.use('/uploads', express.static('uploads'));

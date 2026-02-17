@@ -2,34 +2,9 @@ import { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
 import QRCode from "qrcode.react";
-import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 
 import { API_URL, fetchCSRFToken, getCSRFToken } from "../utils/api";
-
-const mockKmData = [
-  { day: "Lun", km: 145 },
-  { day: "Mar", km: 128 },
-  { day: "Mer", km: 156 },
-  { day: "Gio", km: 189 },
-  { day: "Ven", km: 172 },
-];
-
-const mockFuelData = [
-  { day: "Lun", litri: 48 },
-  { day: "Mar", litri: 42 },
-  { day: "Mer", litri: 52 },
-  { day: "Gio", litri: 63 },
-  { day: "Ven", litri: 57 },
-];
-
-// Combined data per grafico con due linee
-const mockCombinedData = [
-  { day: "Lun", km: 145, benzina: 48 },
-  { day: "Mar", km: 128, benzina: 42 },
-  { day: "Mer", km: 156, benzina: 52 },
-  { day: "Gio", km: 189, benzina: 63 },
-  { day: "Ven", km: 172, benzina: 57 },
-];
 
 export default function VehicleDetail() {
   const { plate } = useParams();
@@ -40,6 +15,8 @@ export default function VehicleDetail() {
   const [documents, setDocuments] = useState([]);
   const [uploadFile, setUploadFile] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [refuels, setRefuels] = useState([]);
+  const [maintenanceList, setMaintenanceList] = useState([]);
   const fileInputRef = useRef();
 
   const ensureCsrfToken = async () => {
@@ -71,6 +48,18 @@ export default function VehicleDetail() {
           }
         } catch (docErr) {
           console.log("Nessun documento disponibile per questo veicolo");
+        }
+
+        // Fetch rifornimenti e manutenzioni
+        try {
+          const [refRes, maintRes] = await Promise.all([
+            fetch(`${API_URL}/api/refuels?vehicleId=${data.id}`, { headers: { Authorization: `Bearer ${token}` } }),
+            fetch(`${API_URL}/api/maintenance?vehicleId=${data.id}`, { headers: { Authorization: `Bearer ${token}` } }),
+          ]);
+          if (refRes.ok) setRefuels(await refRes.json());
+          if (maintRes.ok) setMaintenanceList(await maintRes.json());
+        } catch (e) {
+          console.log("Errore caricamento refuels/maintenance");
         }
       } catch (err) {
         console.error("Errore:", err);
@@ -351,22 +340,30 @@ export default function VehicleDetail() {
 
             {activeTab === "metrics" && (
               <div className="space-y-8">
-                {/* Grafico Km e Benzina */}
+                {/* Grafico rifornimenti reali */}
                 <div className="w-full">
-                  <h3 className="text-lg font-bold text-slate-900 mb-4">📊 Km e Consumo (Settimana)</h3>
+                  <h3 className="text-lg font-bold text-slate-900 mb-4">📊 Rifornimenti recenti</h3>
                   <div className="w-full h-80">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={mockCombinedData}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="day" />
-                        <YAxis yAxisId="left" label={{ value: "Km", angle: -90, position: "insideLeft" }} />
-                        <YAxis yAxisId="right" orientation="right" label={{ value: "Benzina (L)", angle: 90, position: "insideRight" }} />
-                        <Tooltip />
-                        <Legend />
-                        <Line yAxisId="left" type="monotone" dataKey="km" stroke="#2563eb" strokeWidth={2} name="Km percorsi" />
-                        <Line yAxisId="right" type="monotone" dataKey="benzina" stroke="#f97316" strokeWidth={2} name="Benzina (L)" />
-                      </LineChart>
-                    </ResponsiveContainer>
+                    {refuels.length > 0 ? (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={refuels.slice(-10).map(r => ({
+                          day: new Date(r.date).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }),
+                          litri: r.liters,
+                          costo: r.cost,
+                        }))}>
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="day" />
+                          <YAxis yAxisId="left" label={{ value: "Litri", angle: -90, position: "insideLeft" }} />
+                          <YAxis yAxisId="right" orientation="right" label={{ value: "€", angle: 90, position: "insideRight" }} />
+                          <Tooltip />
+                          <Legend />
+                          <Line yAxisId="left" type="monotone" dataKey="litri" stroke="#f97316" strokeWidth={2} name="Litri" />
+                          <Line yAxisId="right" type="monotone" dataKey="costo" stroke="#2563eb" strokeWidth={2} name="Costo (€)" />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    ) : (
+                      <div className="flex items-center justify-center h-full text-slate-400">Nessun rifornimento registrato</div>
+                    )}
                   </div>
                 </div>
 
@@ -377,16 +374,16 @@ export default function VehicleDetail() {
                     <p className="text-2xl font-bold text-blue-900 mt-2">{vehicle?.total_km?.toLocaleString() || 0}</p>
                   </div>
                   <div className="bg-orange-50 p-4 rounded-lg border border-orange-200">
-                    <p className="text-sm text-orange-600 font-medium">Media km/giorno</p>
-                    <p className="text-2xl font-bold text-orange-900 mt-2">158</p>
+                    <p className="text-sm text-orange-600 font-medium">Rifornimenti</p>
+                    <p className="text-2xl font-bold text-orange-900 mt-2">{refuels.length}</p>
                   </div>
                   <div className="bg-green-50 p-4 rounded-lg border border-green-200">
-                    <p className="text-sm text-green-600 font-medium">Efficienza</p>
-                    <p className="text-2xl font-bold text-green-900 mt-2">3.1 km/L</p>
+                    <p className="text-sm text-green-600 font-medium">Litri totali</p>
+                    <p className="text-2xl font-bold text-green-900 mt-2">{Math.round(refuels.reduce((s, r) => s + r.liters, 0))} L</p>
                   </div>
                   <div className="bg-purple-50 p-4 rounded-lg border border-purple-200">
-                    <p className="text-sm text-purple-600 font-medium">Stato</p>
-                    <p className="text-2xl font-bold text-purple-900 mt-2">🟢 Attivo</p>
+                    <p className="text-sm text-purple-600 font-medium">Costo totale</p>
+                    <p className="text-2xl font-bold text-purple-900 mt-2">€{Math.round(refuels.reduce((s, r) => s + r.cost, 0))}</p>
                   </div>
                 </div>
               </div>
@@ -394,27 +391,34 @@ export default function VehicleDetail() {
 
             {activeTab === "maintenance" && (
               <div className="space-y-6">
-                <button className="btn-primary">➕ Aggiungi intervento</button>
-                <div className="space-y-3">
-                  {[
-                    { date: "2025-01-15", type: "Cambio olio", cost: "€45", status: "Completato" },
-                    { date: "2024-12-01", type: "Revisione", cost: "€120", status: "Completato" },
-                    { date: "2024-10-20", type: "Cambio gomme", cost: "€280", status: "Completato" },
-                  ].map((item, idx) => (
-                    <div key={idx} className="p-4 border border-slate-200 rounded-lg">
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <p className="font-medium text-slate-900">{item.type}</p>
-                          <p className="text-sm text-slate-600">{item.date}</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="font-semibold text-slate-900">{item.cost}</p>
-                          <span className="badge badge-success text-xs mt-1">✓ {item.status}</span>
+                <div className="flex justify-between items-center">
+                  <h3 className="text-lg font-bold text-slate-900">🔧 Storico manutenzioni</h3>
+                  <span className="text-sm text-slate-500">{maintenanceList.length} interventi</span>
+                </div>
+                {maintenanceList.length > 0 ? (
+                  <div className="space-y-3">
+                    {maintenanceList.map((item) => (
+                      <div key={item.id} className="p-4 border border-slate-200 rounded-lg">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <p className="font-medium text-slate-900">{item.description}</p>
+                            <p className="text-sm text-slate-600">{new Date(item.date).toLocaleDateString('it-IT')}</p>
+                            <p className="text-xs text-slate-500 mt-1">🏭 {item.workshop}</p>
+                          </div>
+                          <div className="text-right">
+                            <p className="font-semibold text-slate-900">€{item.cost}</p>
+                            <span className="badge badge-success text-xs mt-1">✓ Completato</span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-12 text-slate-400">
+                    <p className="text-3xl mb-2">🔧</p>
+                    <p>Nessuna manutenzione registrata</p>
+                  </div>
+                )}
               </div>
             )}
           </div>
