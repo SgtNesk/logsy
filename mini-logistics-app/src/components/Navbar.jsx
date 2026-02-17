@@ -1,9 +1,160 @@
-import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useSidebar } from "../context/SidebarContext";
-
 import { API_URL } from "../utils/api";
 
+// ─── Struttura sidebar con sottomenu ──────────────────────────────────────────
+const SIDEBAR_GROUPS = [
+  {
+    label: "Generale",
+    items: [
+      { label: "Home", icon: "🏠", href: "/" },
+      { label: "Dashboard", icon: "📊", href: "/dashboard" },
+    ],
+  },
+  {
+    label: "Flotta",
+    icon: "🚚",
+    items: [
+      { label: "Veicoli", icon: "🚌", href: "/vehicles" },
+      { label: "Rifornimenti", icon: "⛽", href: "/refuels" },
+      { label: "Manutenzioni", icon: "🔧", href: "/maintenance" },
+      { label: "Multe", icon: "💸", href: "/fines" },
+    ],
+  },
+  {
+    label: "Personale",
+    icon: "👥",
+    items: [
+      { label: "Dipendenti", icon: "👤", href: "/employees" },
+      { label: "Utenti Admin", icon: "🛡️", href: "/admin-utenti" },
+    ],
+  },
+  {
+    label: "Operazioni",
+    icon: "📦",
+    items: [
+      { label: "Magazzino", icon: "🏭", href: "/warehouse" },
+      { label: "Rotte", icon: "🗺️", href: "/routes" },
+      { label: "Archivio", icon: "📚", href: "/archivio" },
+    ],
+  },
+  {
+    label: "Analytics",
+    icon: "📈",
+    items: [
+      { label: "Report", icon: "📊", href: "/report" },
+      { label: "Audit Log", icon: "📋", href: "/audit" },
+      { label: "Scadenzario", icon: "📅", href: "/scadenzario" },
+    ],
+  },
+];
+
+// Macro link visibili nella top-navbar
+const MACRO_NAV = [
+  { label: "Home", href: "/" },
+  { label: "Veicoli", href: "/vehicles" },
+  { label: "Magazzino", href: "/warehouse" },
+  { label: "Dipendenti", href: "/employees" },
+  { label: "Archivio", href: "/archivio" },
+];
+
+// ─── Componente gruppo sidebar ────────────────────────────────────────────────
+function SidebarGroup({ group, currentPath, onClose, defaultOpen }) {
+  const [open, setOpen] = useState(defaultOpen || false);
+
+  // Auto-apri se un item del gruppo è attivo
+  useEffect(() => {
+    const anyActive = group.items.some(
+      (i) => currentPath === i.href || (i.href !== "/" && currentPath.startsWith(i.href))
+    );
+    if (anyActive) setOpen(true);
+  }, [currentPath]);
+
+  // Gruppo senza label collassabile (es. "Generale") → mostra sempre
+  if (!group.icon) {
+    return (
+      <div className="mb-2">
+        <p className="px-3 mb-1 text-[10px] uppercase tracking-widest text-slate-500 font-semibold">
+          {group.label}
+        </p>
+        <ul className="space-y-0.5">
+          {group.items.map((item) => {
+            const active =
+              currentPath === item.href ||
+              (item.href !== "/" && currentPath.startsWith(item.href));
+            return (
+              <li key={item.href}>
+                <Link
+                  to={item.href}
+                  onClick={onClose}
+                  className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition ${
+                    active
+                      ? "bg-blue-600 text-white font-semibold"
+                      : "text-slate-300 hover:bg-slate-700 hover:text-white"
+                  }`}
+                >
+                  <span className="w-5 text-center">{item.icon}</span>
+                  {item.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
+  }
+
+  // Gruppo collassabile con sottomenu
+  const anyActive = group.items.some(
+    (i) => currentPath === i.href || (i.href !== "/" && currentPath.startsWith(i.href))
+  );
+
+  return (
+    <div className="mb-1">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-semibold transition ${
+          anyActive ? "text-blue-300" : "text-slate-300 hover:text-white"
+        } hover:bg-slate-700`}
+      >
+        <span className="flex items-center gap-3">
+          <span className="w-5 text-center">{group.icon}</span>
+          {group.label}
+        </span>
+        <span className={`text-xs transition-transform duration-200 ${open ? "rotate-90" : ""}`}>▶</span>
+      </button>
+
+      {open && (
+        <ul className="mt-0.5 ml-4 pl-4 border-l border-slate-700 space-y-0.5">
+          {group.items.map((item) => {
+            const active =
+              currentPath === item.href ||
+              (item.href !== "/" && currentPath.startsWith(item.href));
+            return (
+              <li key={item.href}>
+                <Link
+                  to={item.href}
+                  onClick={onClose}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition ${
+                    active
+                      ? "bg-blue-600 text-white font-semibold"
+                      : "text-slate-400 hover:bg-slate-700 hover:text-white"
+                  }`}
+                >
+                  <span className="w-4 text-center text-base">{item.icon}</span>
+                  {item.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// ─── Componente principale Navbar ─────────────────────────────────────────────
 export default function Navbar() {
   const [user, setUser] = useState(null);
   const [notifications, setNotifications] = useState([]);
@@ -11,6 +162,8 @@ export default function Navbar() {
   const [showNotifications, setShowNotifications] = useState(false);
   const { sidebarOpen, setSidebarOpen } = useSidebar();
   const navigate = useNavigate();
+  const location = useLocation();
+  const notifRef = useRef(null);
 
   const token = localStorage.getItem("token");
 
@@ -18,14 +171,9 @@ export default function Navbar() {
     if (!token) return;
     try {
       const [listRes, countRes] = await Promise.all([
-        fetch(`${API_URL}/api/notifications`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch(`${API_URL}/api/notifications/count/unread`, {
-          headers: { Authorization: `Bearer ${token}` },
-        })
+        fetch(`${API_URL}/api/notifications`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_URL}/api/notifications/count/unread`, { headers: { Authorization: `Bearer ${token}` } }),
       ]);
-
       if (listRes.ok) {
         const data = await listRes.json();
         setNotifications(Array.isArray(data) ? data.slice(0, 8) : []);
@@ -34,50 +182,46 @@ export default function Navbar() {
         const data = await countRes.json();
         setUnreadCount(data.unreadCount || 0);
       }
-    } catch (err) {
-      console.error("Errore notifiche:", err);
-    }
+    } catch (_) {}
   };
 
   const markAllAsRead = async () => {
     if (!token) return;
-    try {
-      await fetch(`${API_URL}/api/notifications/read/all`, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      await fetchNotifications();
-    } catch (err) {
-      console.error("Errore mark all read:", err);
-    }
+    await fetch(`${API_URL}/api/notifications/read/all`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}` },
+    }).catch(() => {});
+    await fetchNotifications();
   };
 
   useEffect(() => {
     if (!token) return;
-
-    fetch(`${API_URL}/api/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((res) => res.json())
+    fetch(`${API_URL}/api/me`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => r.json())
       .then(setUser)
-      .catch(() => {
-        localStorage.removeItem("token");
-        setUser(null);
-      });
+      .catch(() => { localStorage.removeItem("token"); setUser(null); });
 
     fetchNotifications();
     const id = setInterval(fetchNotifications, 30000);
 
-    // L3: listen for real-time notification socket events
     const onNewNotif = (e) => {
-      setUnreadCount(c => c + 1);
-      setNotifications(prev => [e.detail, ...prev].slice(0, 8));
+      setUnreadCount((c) => c + 1);
+      setNotifications((prev) => [e.detail, ...prev].slice(0, 8));
     };
-    window.addEventListener('newNotification', onNewNotif);
+    window.addEventListener("newNotification", onNewNotif);
+
+    // Chiudi dropdown notifiche clicking fuori
+    const onOutside = (e) => {
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setShowNotifications(false);
+      }
+    };
+    document.addEventListener("mousedown", onOutside);
 
     return () => {
       clearInterval(id);
-      window.removeEventListener('newNotification', onNewNotif);
+      window.removeEventListener("newNotification", onNewNotif);
+      document.removeEventListener("mousedown", onOutside);
     };
   }, []);
 
@@ -87,72 +231,82 @@ export default function Navbar() {
     navigate("/login");
   };
 
-  // Navigazione essenziale - evita overflow
-  const navItems = [
-    { label: "Home", icon: "🏠", href: "/" },
-    { label: "Dashboard", icon: "📊", href: "/dashboard" },
-    { label: "Veicoli", icon: "🚚", href: "/vehicles" },
-    { label: "Dipendenti", icon: "👥", href: "/employees" },
-    { label: "Rotte", icon: "🗺️", href: "/routes" },
-    { label: "Magazzino", icon: "📦", href: "/warehouse" },
-    { label: "Archivio", icon: "📚", href: "/archivio" },
-    { label: "Report", icon: "📈", href: "/report" },
-    { label: "Audit Log", icon: "📋", href: "/audit" },
-    { label: "Scadenzario", icon: "📅", href: "/scadenzario" },
-  ];
-
-  const visibleItems = navItems;
+  const currentPath = location.pathname;
 
   return (
     <>
-      {/* Top Navbar */}
+      {/* ── Top Navbar ─────────────────────────────────────────────────────── */}
       <nav className="fixed top-0 left-0 right-0 bg-slate-900 text-white shadow-lg z-50 border-b border-slate-700">
-        <div className="flex items-center justify-between px-4 py-3">
-          {/* Logo & Menu Toggle */}
-          <button 
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="flex items-center gap-2 hover:opacity-80 transition focus:outline-none"
-          >
-            <span className="text-2xl">🚚</span>
-            <span className="text-lg font-bold hidden sm:block">Logsy</span>
-          </button>
+        <div className="flex items-center justify-between px-4 h-14">
 
-          {/* User & Logout */}
+          {/* Sinistra: hamburger + logo + macro links */}
+          <div className="flex items-center gap-6">
+            <button
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              className="flex items-center gap-2 hover:opacity-80 transition focus:outline-none"
+              aria-label="Menu"
+            >
+              <span className="text-xl">☰</span>
+              <span className="text-lg font-bold hidden sm:block">🚚 Logsy</span>
+            </button>
+
+            {/* Macro links – solo desktop */}
+            <div className="hidden md:flex items-center gap-1">
+              {MACRO_NAV.map((item) => {
+                const active =
+                  currentPath === item.href ||
+                  (item.href !== "/" && currentPath.startsWith(item.href));
+                return (
+                  <Link
+                    key={item.href}
+                    to={item.href}
+                    className={`px-3 py-1.5 rounded-md text-sm font-medium transition ${
+                      active
+                        ? "bg-blue-600 text-white"
+                        : "text-slate-300 hover:bg-slate-700 hover:text-white"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Destra: notifiche + utente + logout */}
           {user && (
-            <div className="flex items-center gap-3">
-              <div className="relative">
+            <div className="flex items-center gap-2">
+              {/* Campanella notifiche */}
+              <div className="relative" ref={notifRef}>
                 <button
-                  onClick={() => setShowNotifications((prev) => !prev)}
-                  className="relative px-3 py-2 rounded bg-slate-700 hover:bg-slate-600 transition"
+                  onClick={() => setShowNotifications((p) => !p)}
+                  className="relative p-2 rounded-lg bg-slate-700 hover:bg-slate-600 transition"
                   title="Notifiche"
                 >
                   🔔
                   {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">
+                    <span className="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] px-1.5 py-0.5 rounded-full leading-none">
                       {unreadCount > 99 ? "99+" : unreadCount}
                     </span>
                   )}
                 </button>
 
                 {showNotifications && (
-                  <div className="absolute right-0 mt-2 w-80 bg-white text-slate-900 rounded-lg shadow-xl border border-slate-200 z-50">
-                    <div className="flex items-center justify-between px-3 py-2 border-b border-slate-200">
+                  <div className="absolute right-0 mt-2 w-80 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
+                    <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 bg-slate-50">
                       <p className="font-semibold text-sm">Notifiche</p>
-                      <button
-                        onClick={markAllAsRead}
-                        className="text-xs text-blue-600 hover:text-blue-800"
-                      >
+                      <button onClick={markAllAsRead} className="text-xs text-blue-600 hover:text-blue-800">
                         Segna tutte lette
                       </button>
                     </div>
-                    <div className="max-h-72 overflow-y-auto">
+                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
                       {notifications.length === 0 ? (
-                        <p className="px-3 py-4 text-sm text-slate-500">Nessuna notifica</p>
+                        <p className="px-4 py-6 text-sm text-slate-500 text-center">Nessuna notifica</p>
                       ) : (
                         notifications.map((n) => (
-                          <div key={n.id} className={`px-3 py-2 border-b border-slate-100 ${n.read ? "bg-white" : "bg-blue-50"}`}>
+                          <div key={n.id} className={`px-4 py-2.5 ${n.read ? "" : "bg-blue-50"}`}>
                             <p className="text-sm font-medium">{n.title}</p>
-                            <p className="text-xs text-slate-600">{n.message}</p>
+                            <p className="text-xs text-slate-500 mt-0.5">{n.message}</p>
                           </div>
                         ))
                       )}
@@ -160,12 +314,16 @@ export default function Navbar() {
                   </div>
                 )}
               </div>
-              <span className="hidden lg:block text-sm text-slate-300 truncate max-w-[150px]">
+
+              {/* Nome utente */}
+              <span className="hidden lg:block text-sm text-slate-300 truncate max-w-[140px]">
                 {user.name || user.email}
               </span>
+
+              {/* Logout */}
               <button
                 onClick={handleLogout}
-                className="flex items-center gap-2 px-3 py-2 bg-red-600 hover:bg-red-700 rounded transition text-sm font-medium"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 rounded-lg transition text-sm font-medium"
                 title="Esci"
               >
                 <span>🚪</span>
@@ -176,64 +334,65 @@ export default function Navbar() {
         </div>
       </nav>
 
-      {/* Sidebar Overlay */}
+      {/* ── Overlay sidebar ────────────────────────────────────────────────── */}
       {sidebarOpen && (
-        <div 
+        <div
           className="fixed inset-0 bg-black bg-opacity-50 z-40"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      {/* Sidebar */}
-      <aside className={`fixed top-0 left-0 h-full w-64 bg-slate-800 text-white shadow-2xl z-50 transition-transform duration-300 flex flex-col ${
-        sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-      }`}>
-        <div className="p-4 border-b border-slate-700">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-2xl">🚚</span>
-              <span className="text-lg font-bold">Logsy Menu</span>
-            </div>
-            <button 
-              onClick={() => setSidebarOpen(false)}
-              className="text-2xl hover:text-slate-300 transition"
-            >
-              ✕
-            </button>
+      {/* ── Sidebar ────────────────────────────────────────────────────────── */}
+      <aside
+        className={`fixed top-0 left-0 h-full w-64 bg-slate-800 text-white shadow-2xl z-50 flex flex-col transition-transform duration-300 ${
+          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        {/* Sidebar header */}
+        <div className="flex items-center justify-between px-4 py-4 border-b border-slate-700">
+          <div className="flex items-center gap-2">
+            <span className="text-2xl">🚚</span>
+            <span className="text-base font-bold">Logsy</span>
           </div>
+          <button
+            onClick={() => setSidebarOpen(false)}
+            className="p-1 rounded hover:bg-slate-700 transition text-slate-400 hover:text-white"
+            aria-label="Chiudi"
+          >
+            ✕
+          </button>
         </div>
 
-        <nav className="p-4 flex-1 overflow-y-auto">
-          <ul className="space-y-2">
-            {visibleItems.map((item) => (
-              <li key={item.href}>
-                <Link
-                  to={item.href}
-                  onClick={() => setSidebarOpen(false)}
-                  className="flex items-center gap-3 px-4 py-2 rounded-lg hover:bg-slate-700 transition group"
-                >
-                  <span className="text-xl">{item.icon}</span>
-                  <span className="text-sm font-medium group-hover:text-white">{item.label}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+        {/* Navigazione con sottomenu */}
+        <nav className="flex-1 overflow-y-auto py-4 px-2 space-y-1">
+          {SIDEBAR_GROUPS.map((group) => (
+            <SidebarGroup
+              key={group.label}
+              group={group}
+              currentPath={currentPath}
+              onClose={() => setSidebarOpen(false)}
+            />
+          ))}
         </nav>
 
+        {/* Footer sidebar: utente + logout */}
         {user && (
-          <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-slate-700">
-            <div className="text-xs text-slate-400 mb-2">
-              {user.name || user.email}
+          <div className="px-4 py-4 border-t border-slate-700">
+            <div className="flex items-center gap-2 mb-3">
+              <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-sm font-bold">
+                {(user.name || user.email || "?")[0].toUpperCase()}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium truncate">{user.name || "Utente"}</p>
+                <p className="text-xs text-slate-400 truncate">{user.email}</p>
+              </div>
             </div>
             <button
-              onClick={() => {
-                setSidebarOpen(false);
-                handleLogout();
-              }}
-              className="w-full flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 rounded transition"
+              onClick={() => { setSidebarOpen(false); handleLogout(); }}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-red-600 hover:bg-red-700 rounded-lg transition text-sm font-medium"
             >
               <span>🚪</span>
-              <span>Esci</span>
+              Esci
             </button>
           </div>
         )}
