@@ -3,6 +3,8 @@ const router = express.Router();
 const bcrypt = require("bcrypt");
 const { authenticateToken, requireAdmin } = require("../middleware/auth");
 const { validateId, validateSearch, validateRegister } = require("../middleware/validation");
+const { csrfProtection } = require('../middleware/csrf');
+const { logger } = require('../middleware/logger');
 
 const { PrismaClient } = require("@prisma/client");
 const prisma = new PrismaClient();
@@ -28,7 +30,7 @@ router.get("/drivers", authenticateToken, async (req, res) => {
     });
     res.json(drivers);
   } catch (err) {
-    console.error("❌ Errore recupero driver:", err);
+    logger.error("Errore recupero driver", { error: err.message, stack: err.stack });
     res.status(500).json({ error: err.message });
   }
 });
@@ -84,7 +86,7 @@ router.get("/", authenticateToken, requireAdmin, validateSearch, async (req, res
 });
 
 // POST - crea nuovo utente
-router.post("/", authenticateToken, requireAdmin, validateRegister, async (req, res) => {
+router.post("/", authenticateToken, requireAdmin, csrfProtection, validateRegister, async (req, res) => {
   const { name, surname, email, password, roleId } = req.body; // <-- CAMBIATO QUI
   try {
     const hashed = await bcrypt.hash(password, 10);
@@ -108,7 +110,7 @@ router.post("/", authenticateToken, requireAdmin, validateRegister, async (req, 
 });
 
 // PUT - modifica utente
-router.put("/:id", authenticateToken, requireAdmin, validateId, async (req, res) => {
+router.put("/:id", authenticateToken, requireAdmin, csrfProtection, validateId, async (req, res) => {
   const { name, surname, email, roleId } = req.body; // <-- CAMBIATO QUI
   const { id } = req.params;
   try {
@@ -123,7 +125,7 @@ router.put("/:id", authenticateToken, requireAdmin, validateId, async (req, res)
 });
 
 // DELETE - soft delete
-router.delete("/:id", authenticateToken, requireAdmin, validateId, async (req, res) => {
+router.delete("/:id", authenticateToken, requireAdmin, csrfProtection, validateId, async (req, res) => {
   const { id } = req.params;
   try {
     await prisma.user.update({

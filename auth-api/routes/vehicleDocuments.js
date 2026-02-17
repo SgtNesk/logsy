@@ -5,6 +5,8 @@ const fs = require('fs');
 const { PrismaClient } = require('@prisma/client');
 const { authenticateToken } = require('../middleware/auth');
 const { uploadVehicleDoc, handleMulterError, validateFileContent } = require('../middleware/fileUpload');
+const { csrfProtection } = require('../middleware/csrf');
+const { logger } = require('../middleware/logger');
 
 const prisma = new PrismaClient();
 
@@ -40,7 +42,7 @@ router.get('/download/:filename', authenticateToken, async (req, res) => {
 
     res.download(filepath, filename);
   } catch (err) {
-    console.error('❌ Errore download:', err);
+    logger.error('Errore download', { error: err.message, stack: err.stack });
     res.status(500).json({ error: 'Errore download' });
   }
 });
@@ -49,6 +51,7 @@ router.get('/download/:filename', authenticateToken, async (req, res) => {
 router.post(
   '/:vehicleId',
   authenticateToken,
+  csrfProtection,
   uploadVehicleDoc.single('file'),
   handleMulterError,
   async (req, res) => {
@@ -81,7 +84,7 @@ router.post(
 });
 
 // 🗑 DELETE documento
-router.delete('/:id', authenticateToken, async (req, res) => {
+router.delete('/:id', authenticateToken, csrfProtection, async (req, res) => {
   try {
     const id = parseInt(req.params.id);
     const doc = await prisma.vehicleDocument.findUnique({ where: { id } });

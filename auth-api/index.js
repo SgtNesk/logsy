@@ -6,6 +6,7 @@ const rateLimit = require('express-rate-limit');
 const { PrismaClient } = require('@prisma/client');
 const { authenticateToken } = require('./middleware/auth');
 const { requestLogger, logger } = require('./middleware/logger');
+const rateLimiters = require('./middleware/rateLimiters');
 
 // Import rotte
 const authRoutes = require('./routes/auth');
@@ -17,6 +18,10 @@ const employeeDocRoutes = require('./routes/employeeDocuments');
 const parcelsRoute = require('./routes/parcels');
 const routeRoutes = require('./routes/routes');
 const dashboardRoutes = require('./routes/dashboard');
+const refuelsRoutes = require('./routes/refuels');
+const maintenanceRoutes = require('./routes/maintenance');
+const finesRoutes = require('./routes/fines');
+const archiveRoutes = require('./routes/archive');
 
 const app = express();
 const prisma = new PrismaClient();
@@ -53,19 +58,9 @@ const apiLimiter = rateLimit({
   message: 'Too many requests from this IP, please try again later'
 });
 
-// Stricter rate limit for auth endpoints
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // limit each IP to 5 login attempts per 15 minutes
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: 'Too many login attempts, please try again later',
-  skipSuccessfulRequests: true
-});
-
 app.use(apiLimiter);
 
-// CORS - configurato per frontend
+// CORS - strict configuration
 const allowedOrigins = [
   process.env.FRONTEND_URL || 'http://localhost:8080',
   'http://localhost:5173',
@@ -75,10 +70,12 @@ const allowedOrigins = [
 
 app.use(cors({
   origin: function(origin, callback) {
-    // Allow requests with no origin only in development
-    if (!origin && process.env.NODE_ENV !== 'production') {
+    // Allow requests without Origin header for server-to-server calls
+    // (healthchecks, internal monitoring, etc.)
+    if (!origin) {
       return callback(null, true);
     }
+    // Strict origin check for browser requests
     if (allowedOrigins.includes(origin)) {
       return callback(null, true);
     }
@@ -98,16 +95,20 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // Request logging middleware
 app.use(requestLogger);
 
-// 🌐 Mount API routes with rate limiting
-app.use('/api/auth', authLimiter, authRoutes);
-app.use('/api/users', userRoutes);
-app.use('/api/vehicles', vehicleRoutes);
-app.use('/api/vehicle-docs', vehicleDocRoutes);
-app.use('/api/employees', employeeRoutes);
-app.use('/api/employee-docs', employeeDocRoutes);
-app.use('/api/parcels', parcelsRoute);
-app.use('/api/routes', routeRoutes);
-app.use('/api/dashboard', dashboardRoutes);
+// 🌐 Mount API routes with advanced rate limiting
+app.use('/api/auth', rateLimiters.api, authRoutes);
+app.use('/api/users', rateLimiters.api, userRoutes);
+app.use('/api/vehicles', rateLimiters.api, vehicleRoutes);
+app.use('/api/vehicle-docs', rateLimiters.fileUpload, vehicleDocRoutes);
+app.use('/api/employees', rateLimiters.api, employeeRoutes);
+app.use('/api/employee-docs', rateLimiters.fileUpload, employeeDocRoutes);
+app.use('/api/parcels', rateLimiters.api, parcelsRoute);
+app.use('/api/routes', rateLimiters.api, routeRoutes);
+app.use('/api/dashboard', rateLimiters.api, dashboardRoutes);
+app.use('/api/refuels', rateLimiters.api, refuelsRoutes);
+app.use('/api/maintenance', rateLimiters.api, maintenanceRoutes);
+app.use('/api/fines', rateLimiters.api, finesRoutes);
+app.use('/api/archive', rateLimiters.api, archiveRoutes);
 
 // 🗂️ Static files (upload documenti)
 app.use('/uploads', express.static('uploads'));
@@ -131,7 +132,7 @@ app.get('/api/me', authenticateToken, async (req, res) => {
 
     res.json(user);
   } catch (err) {
-    console.error("Errore in /api/me:", err);
+    logger.error("Errore in /api/me", { error: err.message, stack: err.stack });
     res.status(500).json({ error: 'Errore interno al server' });
   }
 });
@@ -143,5 +144,5 @@ app.get('/health', (req, res) => {
 
 // ▶ Avvio server
 app.listen(PORT, () => {
-  console.log(`🚀 Server in ascolto sulla porta ${PORT}`);
+  logger.info(`Server in ascolto sulla porta ${PORT}`);
 });

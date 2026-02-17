@@ -1,6 +1,8 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { useEffect } from 'react';
 import RequireAuth from './components/RequireAuth';
 import { SidebarProvider } from './context/SidebarContext';
+import { fetchCSRFToken } from './utils/api';
 
 // Pages
 import Login from './pages/Login';
@@ -18,8 +20,16 @@ import Archivio from './pages/Archivio';
 import AdminUtenti from './pages/AdminUtenti';
 import RoutesPage from './pages/Routes';
 import UsersAdmin from './pages/UsersAdmin';
+import Refuels from './pages/Refuels';
+import Maintenance from './pages/Maintenance';
+import Fines from './pages/Fines';
 
 function App() {
+  // Fetch CSRF token on app initialization
+  useEffect(() => {
+    fetchCSRFToken();
+  }, []);
+
   return (
     <Router>
       <SidebarProvider>
@@ -36,6 +46,9 @@ function App() {
             {/* Fleet Management */}
             <Route path="/vehicles" element={<Vehicles />} />
             <Route path="/vehicles/:plate" element={<VehicleDetail />} />
+            <Route path="/refuels" element={<Refuels />} />
+            <Route path="/maintenance" element={<Maintenance />} />
+            <Route path="/fines" element={<Fines />} />
 
             {/* Personnel Management */}
             <Route path="/employees" element={<Employees />} />

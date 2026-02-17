@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { logger } = require('./logger');
 
 function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
@@ -8,11 +9,11 @@ function authenticateToken(req, res, next) {
 
   jwt.verify(token, process.env.JWT_SECRET, (err, user) => {
     if (err) {
-      console.error("Token verification error:", err.message);
+      logger.error("Token verification error", { error: err.message });
       return res.status(403).json({ message: 'Token non valido' });
     }
     req.user = user;
-    console.log("✅ Token verified for user:", user.email, "role:", user.role);
+    logger.info("Token verified for user", { email: user.email, role: user.role });
     next();
   });
 }

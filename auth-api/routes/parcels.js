@@ -4,6 +4,8 @@ const router = express.Router();
 const { PrismaClient, ParcelStatus } = require("@prisma/client");
 const { authenticateToken } = require("../middleware/auth");
 const { validateId } = require("../middleware/validation");
+const { csrfProtection } = require('../middleware/csrf');
+const { logger } = require('../middleware/logger');
 
 const prisma = new PrismaClient();
 
@@ -38,14 +40,14 @@ router.get("/", authenticateToken, async (req, res) => {
 
     res.json(result);
   } catch (err) {
-    console.error("❌ Errore nel recupero pacchi:", err);
+    logger.error("Errore nel recupero pacchi", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore nel recupero pacchi" });
   }
 });
 
 
 // ➕ POST: aggiungi un pacco
-router.post("/", authenticateToken, async (req, res) => {
+router.post("/", authenticateToken, csrfProtection, async (req, res) => {
   try {
     const generateParcelCode = () => {
       const prefix = "PKG-";
@@ -63,13 +65,13 @@ router.post("/", authenticateToken, async (req, res) => {
     };
     
 
-    console.log("🛠️ Dati ricevuti per la creazione del pacco:", parcelData);
+    logger.info("Dati ricevuti per la creazione del pacco", { parcelData });
 
     const newParcel = await prisma.parcel.create({ data: parcelData });
 
     res.status(201).json(newParcel);
   } catch (err) {
-    console.error("❌ Errore creazione pacco:", err.message, err.stack);
+    logger.error("Errore creazione pacco", { error: err.message, stack: err.stack });
     res.status(500).json({
       error: "Errore durante la creazione del pacco",
       message: err.message,
@@ -79,7 +81,7 @@ router.post("/", authenticateToken, async (req, res) => {
 });
 
 // ✏️ PUT: aggiorna un pacco (tutti i campi)
-router.put("/:id", authenticateToken, validateId, async (req, res) => {
+router.put("/:id", authenticateToken, csrfProtection, validateId, async (req, res) => {
   const id = parseInt(req.params.id);
   try {
     const updated = await prisma.parcel.update({
@@ -88,13 +90,13 @@ router.put("/:id", authenticateToken, validateId, async (req, res) => {
     });
     res.json(updated);
   } catch (err) {
-    console.error("❌ Errore aggiornamento pacco:", err);
+    logger.error("Errore aggiornamento pacco", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore durante l'aggiornamento del pacco" });
   }
 });
 
 // 📌 PATCH /api/parcels/:id/status - Cambia solo lo status del pacco
-router.patch("/:id/status", authenticateToken, validateId, async (req, res) => {
+router.patch("/:id/status", authenticateToken, csrfProtection, validateId, async (req, res) => {
   try {
     const id = parseInt(req.params.id);
     const { status } = req.body;
@@ -160,19 +162,19 @@ router.patch("/:id/status", authenticateToken, validateId, async (req, res) => {
 
     res.json(updatedParcel);
   } catch (err) {
-    console.error("❌ Errore cambio status pacco:", err);
+    logger.error("Errore cambio status pacco", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore durante il cambio dello status" });
   }
 });
 
 // 🗑️ DELETE: elimina pacco
-router.delete("/:id", authenticateToken, validateId, async (req, res) => {
+router.delete("/:id", authenticateToken, csrfProtection, validateId, async (req, res) => {
   const id = parseInt(req.params.id);
   try {
     await prisma.parcel.delete({ where: { id } });
     res.json({ message: "Pacco eliminato" });
   } catch (err) {
-    console.error("❌ Errore eliminazione pacco:", err);
+    logger.error("Errore eliminazione pacco", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore durante l'eliminazione" });
   }
 });

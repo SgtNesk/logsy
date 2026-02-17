@@ -1,15 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-
-// Get API URL from runtime config or fallback to import.meta.env
-const getAPIUrl = () => {
-  if (typeof window !== 'undefined' && window.__ENV && window.__ENV.VITE_API_URL) {
-    return window.__ENV.VITE_API_URL;
-  }
-  return import.meta.env.VITE_API_URL || 'http://localhost:3000';
-};
-
-const API_URL = getAPIUrl();
+import { API_URL, getCSRFToken, fetchCSRFToken } from "../utils/api";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -36,16 +27,32 @@ export default function Login() {
           };
 
     try {
+      // Ensure we have a CSRF token
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) {
+        csrfToken = await fetchCSRFToken();
+      }
+
+      const headers = {
+        "Content-Type": "application/json"
+      };
+
+      // Add CSRF token for state-changing operations
+      if (csrfToken) {
+        headers["X-CSRF-Token"] = csrfToken;
+      }
+
       const res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
+        credentials: "include",
         body: JSON.stringify(payload),
       });
 
       const data = await res.json();
 
       if (!res.ok) {
-        setError(data.message || "Errore");
+        setError(data.message || data.error || "Errore");
         return;
       }
 

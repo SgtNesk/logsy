@@ -3,6 +3,7 @@ const router = express.Router();
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
 const { validateId, validatePlate, validateSearch, validateVehicle } = require('../middleware/validation');
 const { logger, auditLog } = require('../middleware/logger');
+const { csrfProtection } = require('../middleware/csrf');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
@@ -39,7 +40,7 @@ router.get('/', authenticateToken, async (req, res) => {
 
     res.json(vehicles);
   } catch (err) {
-    console.error('❌ Errore lista veicoli:', err);
+    logger.error('Errore lista veicoli', { error: err.message, stack: err.stack });
     res.status(500).json({ error: 'Errore nel recupero veicoli' });
   }
 });
@@ -134,7 +135,7 @@ router.get('/by-plate/:plate', authenticateToken, validatePlate, async (req, res
 });
 
 // 🚗 POST /api/vehicles - Crea nuovo veicolo
-router.post('/', authenticateToken, requireAdmin, validateVehicle, async (req, res) => {
+router.post('/', authenticateToken, requireAdmin, csrfProtection, validateVehicle, async (req, res) => {
   try {
     const { plate, model, year, status = 'available', total_km = 0 } = req.body;
 
@@ -183,7 +184,7 @@ router.get('/:id/docs', authenticateToken, validateId, async (req, res) => {
 });
 
 // 📄 POST /api/vehicles/:id/docs - Aggiungi documento
-router.post('/:id/docs', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/:id/docs', authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
     const vehicleId = parseInt(req.params.id);
     const { type, description, fileUrl } = req.body;
@@ -203,7 +204,7 @@ router.post('/:id/docs', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // 📄 DELETE /api/vehicles/docs/:docId - Elimina documento
-router.delete('/docs/:docId', authenticateToken, requireAdmin, async (req, res) => {
+router.delete('/docs/:docId', authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
     const docId = parseInt(req.params.docId);
     await prisma.vehicleDocument.delete({ where: { id: docId } });
@@ -214,7 +215,7 @@ router.delete('/docs/:docId', authenticateToken, requireAdmin, async (req, res) 
 });
 
 // 📊 PATCH /api/vehicles/:id - Aggiorna veicolo
-router.patch('/:id', authenticateToken, requireAdmin, validateId, async (req, res) => {
+router.patch('/:id', authenticateToken, requireAdmin, csrfProtection, validateId, async (req, res) => {
   try {
     const vehicleId = parseInt(req.params.id);
     const { plate, model, year, status, total_km } = req.body;
@@ -250,7 +251,7 @@ router.patch('/:id', authenticateToken, requireAdmin, validateId, async (req, re
 });
 
 // 🗑️ DELETE /api/vehicles/:id - Elimina veicolo
-router.delete('/:id', authenticateToken, requireAdmin, validateId, async (req, res) => {
+router.delete('/:id', authenticateToken, requireAdmin, csrfProtection, validateId, async (req, res) => {
   try {
     const vehicleId = parseInt(req.params.id);
 
@@ -264,7 +265,7 @@ router.delete('/:id', authenticateToken, requireAdmin, validateId, async (req, r
 });
 
 // 📊 PATCH /api/vehicles/:id/metrics - Aggiorna metriche
-router.patch('/:id/metrics', authenticateToken, requireAdmin, validateId, async (req, res) => {
+router.patch('/:id/metrics', authenticateToken, requireAdmin, csrfProtection, validateId, async (req, res) => {
   try {
     const vehicleId = parseInt(req.params.id);
     const { kmMetrics, benzinaMetrics } = req.body;

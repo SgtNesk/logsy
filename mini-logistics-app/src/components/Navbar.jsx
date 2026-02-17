@@ -34,22 +34,15 @@ export default function Navbar() {
   const isDriver = userRole?.toLowerCase() === "driver";
   const isAdmin = userRole?.toLowerCase() === "admin";
 
-  // Nav items: Home, Flotta, Dipendenti, Magazzino, Archivio, Admin, Report
+  // Nav items essenziali
   const navItems = [
     { label: "Home", icon: "🏠", href: "/" },
     { label: "Flotta", icon: "🚚", href: "/vehicles" },
-    { label: "Dipendenti", icon: "👥", href: "/employees" },
     { label: "Magazzino", icon: "📦", href: "/warehouse" },
     { label: "Archivio", icon: "📚", href: "/archivio" },
-    { label: "Admin", icon: "👨‍💼", href: "/users-admin" },
-    { label: "Report", icon: "📊", href: "/report" },
   ];
 
-  const visibleItems = navItems.filter((item) => {
-    if (item.href === "/employees") return isAdmin;
-    if (item.href === "/vehicles" || item.href === "/warehouse" || item.href === "/reports") return !isDriver;
-    return true;
-  });
+  const visibleItems = navItems;
 
   // ===== TOP NAVBAR: Orizzontale sempre visibile =====
   return (

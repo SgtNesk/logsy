@@ -15,13 +15,46 @@ export const getAPIUrl = () => {
 
 export const API_URL = getAPIUrl();
 
+// CSRF token storage (in-memory, refreshed on app load)
+let csrfToken = null;
+
+// Fetch CSRF token from backend
+export const fetchCSRFToken = async () => {
+  try {
+    const response = await fetch(`${API_URL}/api/auth/csrf-token`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    
+    if (response.ok) {
+      const data = await response.json();
+      csrfToken = data.csrfToken;
+      return csrfToken;
+    }
+  } catch (error) {
+    console.error('Failed to fetch CSRF token:', error);
+  }
+  return null;
+};
+
+// Get current CSRF token
+export const getCSRFToken = () => csrfToken;
+
 // Auth token helper
 export const getAuthHeaders = () => {
   const token = localStorage.getItem('token');
-  return {
+  const headers = {
     'Content-Type': 'application/json',
     ...(token && { Authorization: `Bearer ${token}` })
   };
+  
+  // Add CSRF token to state-changing methods
+  if (csrfToken) {
+    headers['X-CSRF-Token'] = csrfToken;
+  }
+  
+  return headers;
 };
 
 // Fetch with auth
@@ -39,6 +72,15 @@ export const fetchWithAuth = async (endpoint, options = {}) => {
     localStorage.removeItem('userRole');
     window.location.href = '/login';
     throw new Error('Unauthorized');
+  }
+  
+  // If CSRF token is invalid, try to refresh it once
+  if (response.status === 403) {
+    const errorData = await response.json().catch(() => ({}));
+    if (errorData.error === 'CSRF token invalido') {
+      await fetchCSRFToken();
+      // Optionally retry the request once with new token
+    }
   }
   
   return response;

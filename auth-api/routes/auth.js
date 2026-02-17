@@ -8,9 +8,16 @@ const prisma = new PrismaClient();
 
 const { validateLogin, validateRegister } = require('../middleware/validation');
 const { logger, auditLog } = require('../middleware/logger');
+const { csrfProtection, addCSRFToken } = require('../middleware/csrf');
+const rateLimiters = require('../middleware/rateLimiters');
+
+// GET CSRF token
+router.get('/csrf-token', addCSRFToken, (req, res) => {
+  res.json({ csrfToken: res.locals.csrfToken });
+});
 
 // LOGIN
-router.post('/login', validateLogin, async (req, res) => {
+router.post('/login', rateLimiters.login, csrfProtection, validateLogin, async (req, res) => {
   const { email, password } = req.body;
   try {
     const user = await prisma.user.findFirst({
@@ -51,7 +58,7 @@ router.post('/login', validateLogin, async (req, res) => {
 });
 
 // REGISTRAZIONE
-router.post('/register', validateRegister, async (req, res) => {
+router.post('/register', rateLimiters.register, csrfProtection, validateRegister, async (req, res) => {
   const { name, surname, email, password, roleId } = req.body; 
   try {
     const existing = await prisma.user.findUnique({ where: { email } });

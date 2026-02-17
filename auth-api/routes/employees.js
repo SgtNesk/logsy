@@ -2,6 +2,8 @@ const express = require('express');
 const { PrismaClient } = require('@prisma/client');
 const { authenticateToken } = require('../middleware/auth');
 const { validateId, validateSearch } = require('../middleware/validation');
+const { csrfProtection } = require('../middleware/csrf');
+const { logger } = require('../middleware/logger');
 
 const router = express.Router();
 const prisma = new PrismaClient();
@@ -96,7 +98,7 @@ router.get('/', authenticateToken, validateSearch, async (req, res) => {
 
     res.json(employees);
   } catch (error) {
-    console.error('❌ Error fetching employees:', error);
+    logger.error('Error fetching employees', { error: error.message, stack: error.stack });
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -140,7 +142,7 @@ router.get('/me', authenticateToken, async (req, res) => {
 
     res.json(employee);
   } catch (error) {
-    console.error('❌ Error fetching employee profile:', error);
+    logger.error('Error fetching employee profile', { error: error.message, stack: error.stack });
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -187,7 +189,7 @@ router.get('/:id', authenticateToken, validateId, protectEmployee, async (req, r
 
     res.json(employee);
   } catch (error) {
-    console.error('❌ Error fetching employee:', error);
+    logger.error('Error fetching employee', { error: error.message, stack: error.stack });
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -196,7 +198,7 @@ router.get('/:id', authenticateToken, validateId, protectEmployee, async (req, r
  * PATCH /api/employees/:id/metrics
  * Aggiorna metriche KPI (admin only)
  */
-router.patch('/:id/metrics', authenticateToken, validateId, async (req, res) => {
+router.patch('/:id/metrics', authenticateToken, csrfProtection, validateId, async (req, res) => {
   try {
     if (req.user.role?.toLowerCase() !== 'admin') {
       return res.status(403).json({ error: 'Only admin can update metrics' });
@@ -211,7 +213,151 @@ router.patch('/:id/metrics', authenticateToken, validateId, async (req, res) => 
 
     res.json(updated);
   } catch (error) {
-    console.error('❌ Error updating metrics:', error);
+    logger.error('Error updating metrics', { error: error.message, stack: error.stack });
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * POST /api/employees
+ * Crea nuovo dipendente (admin only)
+ */
+router.post('/', authenticateToken, csrfProtection, async (req, res) => {
+  try {
+    if (req.user.role?.toLowerCase() !== 'admin') {
+      return res.status(403).json({ error: 'Only admin can create employees' });
+    }
+
+    const { name, surname, email, password, phone, roleId, status } = req.body;
+
+    // Validazione
+    if (!name || !surname || !email || !password || !roleId) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+
+    // Verifica email univoca
+    const existing = await prisma.user.findUnique({ where: { email } });
+    if (existing) {
+      return res.status(409).json({ error: 'Email already in use' });
+    }
+
+    // Hash password
+    const bcrypt = require('bcrypt');
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    const employee = await prisma.user.create({
+      data: {
+        name,
+        surname,
+        email,
+        password: hashedPassword,
+        phone: phone || null,
+        roleId: parseInt(roleId),
+        status: status || 'attivo'
+      },
+      include: {
+        role: true
+      }
+    });
+
+    logger.info('Employee created', { employeeId: employee.id, email, createdBy: req.user.id });
+    res.status(201).json({ id: employee.id, name: employee.name, surname: employee.surname, email: employee.email, role: employee.role });
+  } catch (error) {
+    logger.error('Error creating employee', { error: error.message, stack: error.stack });
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * PATCH /api/employees/:id
+ * Aggiorna dipendente (admin or self per alcuni campi)
+ */
+router.patch('/:id', authenticateToken, csrfProtection, validateId, async (req, res) => {
+  try {
+    const targetId = parseInt(req.params.id);
+    const isAdmin = req.user.role?.toLowerCase() === 'admin';
+    const isSelf = req.user.id === targetId;
+
+    // Solo admin o self
+    if (!isAdmin && !isSelf) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    const { name, surname, phone, email, status, roleId } = req.body;
+
+    const updateData = {};
+
+    // Campi modificabili da tutti
+    if (name) updateData.name = name;
+    if (surname) updateData.surname = surname;
+    if (phone !== undefined) updateData.phone = phone;
+
+    // Campi solo admin
+    if (isAdmin) {
+      if (email) {
+        // Verifica univocità email
+        const existing = await prisma.user.findFirst({
+          where: { email, id: { not: targetId } }
+        });
+        if (existing) {
+          return res.status(409).json({ error: 'Email already in use' });
+        }
+        updateData.email = email;
+      }
+      if (status) updateData.status = status;
+      if (roleId) updateData.roleId = parseInt(roleId);
+    }
+
+    const employee = await prisma.user.update({
+      where: { id: targetId },
+      data: updateData,
+      include: { role: true }
+    });
+
+    logger.info('Employee updated', { employeeId: targetId, updatedBy: req.user.id });
+    res.json(employee);
+  } catch (error) {
+    if (error.code === 'P2025') {
+      return res.status(404).json({ error: 'Employee not found' });
+    }
+    logger.error('Error updating employee', { error: error.message, stack: error.stack });
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+/**
+ * DELETE /api/employees/:id
+ * Elimina dipendente (soft delete, admin only)
+ */
+router.delete('/:id', authenticateToken, csrfProtection, validateId, async (req, res) => {
+  try {
+    if (req.user.role?.toLowerCase() !== 'admin') {
+      return res.status(403).json({ error: 'Only admin can delete employees' });
+    }
+
+    const targetId = parseInt(req.params.id);
+
+    // Non permettere auto-eliminazione
+    if (req.user.id === targetId) {
+      return res.status(400).json({ error: 'Cannot delete yourself' });
+    }
+
+    // Soft delete
+    await prisma.user.update({
+      where: { id: targetId },
+      data: { 
+        is_deleted: true,
+        status: 'inattivo'
+      }
+    });
+
+    logger.info('Employee deleted (soft)', { employeeId: targetId, deletedBy: req.user.id });
+    res.json({ message: 'Employee deactivated successfully' });
+  } catch (error) {
+    if (error.code === 'P2025') {
+      return res.status(404).json({ error: 'Employee not found' });
+    }
+    logger.error('Error deleting employee', { error: error.message, stack: error.stack });
     res.status(500).json({ error: 'Internal server error' });
   }
 });

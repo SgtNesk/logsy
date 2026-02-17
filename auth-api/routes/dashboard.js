@@ -1,6 +1,7 @@
 const express = require('express');
 const { authenticateToken } = require('../middleware/auth');
 const { PrismaClient } = require('@prisma/client');
+const { logger } = require('../middleware/logger');
 
 const router = express.Router();
 const prisma = new PrismaClient();
@@ -59,7 +60,7 @@ router.get('/kpi', authenticateToken, async (req, res) => {
       delayPercentage: parseFloat(delayPercentage),
     });
   } catch (error) {
-    console.error('KPI Error:', error);
+    logger.error('KPI Error', { error: error.message, stack: error.stack });
     res.status(500).json({ error: 'Failed to fetch KPI data' });
   }
 });
@@ -87,7 +88,7 @@ router.get('/recent-routes', authenticateToken, async (req, res) => {
 
     res.json(routes);
   } catch (error) {
-    console.error('Recent Routes Error:', error);
+    logger.error('Recent Routes Error', { error: error.message, stack: error.stack });
     res.status(500).json({ error: 'Failed to fetch recent routes' });
   }
 });
@@ -114,7 +115,7 @@ router.get('/recent-parcels', authenticateToken, async (req, res) => {
 
     res.json(parcels);
   } catch (error) {
-    console.error('Recent Parcels Error:', error);
+    logger.error('Recent Parcels Error', { error: error.message, stack: error.stack });
     res.status(500).json({ error: 'Failed to fetch recent parcels' });
   }
 });
@@ -140,7 +141,7 @@ router.get('/active-vehicles', authenticateToken, async (req, res) => {
 
     res.json(vehicles);
   } catch (error) {
-    console.error('Active Vehicles Error:', error);
+    logger.error('Active Vehicles Error', { error: error.message, stack: error.stack });
     res.status(500).json({ error: 'Failed to fetch active vehicles' });
   }
 });
@@ -169,7 +170,7 @@ router.get('/warehouse-stats', authenticateToken, async (req, res) => {
       total: pendingParcels + assignedParcels,
     });
   } catch (error) {
-    console.error('Warehouse Stats Error:', error);
+    logger.error('Warehouse Stats Error', { error: error.message, stack: error.stack });
     res.status(500).json({ error: 'Failed to fetch warehouse stats' });
   }
 });

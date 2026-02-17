@@ -2,6 +2,8 @@ const express = require("express");
 const router = express.Router();
 const { PrismaClient } = require("@prisma/client");
 const { authenticateToken } = require("../middleware/auth");
+const { csrfProtection } = require('../middleware/csrf');
+const { logger } = require('../middleware/logger');
 
 const prisma = new PrismaClient();
 
@@ -14,7 +16,7 @@ function requireAdmin(req, res, next) {
 }
 
 // 📦 POST /api/routes/create - Crea una nuova rotta con parcels selezionati
-router.post("/create", authenticateToken, requireAdmin, async (req, res) => {
+router.post("/create", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
     const { parcelIds, origin, destination } = req.body;
 
@@ -72,13 +74,13 @@ router.post("/create", authenticateToken, requireAdmin, async (req, res) => {
 
     res.status(201).json(fullRoute);
   } catch (err) {
-    console.error("❌ Errore creazione rotta:", err);
+    logger.error("Errore creazione rotta", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore creazione rotta: " + err.message });
   }
 });
 
 // 🚚 PATCH /api/routes/:id/assign - Assegna driver e veicolo a una rotta
-router.patch("/:id/assign", authenticateToken, requireAdmin, async (req, res) => {
+router.patch("/:id/assign", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
     const routeId = parseInt(req.params.id);
     const { driverId } = req.body;
@@ -124,7 +126,7 @@ router.patch("/:id/assign", authenticateToken, requireAdmin, async (req, res) =>
 
     res.json(updatedRoute);
   } catch (err) {
-    console.error("❌ Errore assegnazione driver:", err);
+    logger.error("Errore assegnazione driver", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore assegnazione: " + err.message });
   }
 });
@@ -147,7 +149,7 @@ router.get("/", authenticateToken, async (req, res) => {
 
     res.json(routes);
   } catch (err) {
-    console.error("❌ Errore recupero rotte:", err);
+    logger.error("Errore recupero rotte", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore recupero rotte" });
   }
 });
@@ -177,7 +179,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
 
     res.json(route);
   } catch (err) {
-    console.error("❌ Errore dettaglio rotta:", err);
+    logger.error("Errore dettaglio rotta", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore nel recupero della rotta" });
   }
 });
