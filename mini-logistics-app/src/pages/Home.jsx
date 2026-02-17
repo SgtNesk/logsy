@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Layout from "../components/Layout";
 import { API_URL } from "../utils/api";
 
+// Usa percorso pubblico /assets per evitare rotture dei link statici
 const allSections = [
   { name: "📊 Dashboard", image: "/assets/dashboard.svg", link: "/dashboard" },
   { name: "📈 Report", image: "/assets/report.svg", link: "/report" },
@@ -47,7 +48,17 @@ export default function Home() {
             key={i} 
             className="card border border-slate-200 hover:shadow-lg transition group overflow-hidden"
           >
-            <img src={s.image} alt={s.name} className="w-full h-48 object-cover" />
+            <div className="relative w-full h-48 bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center">
+              <img 
+                src={s.image} 
+                alt={s.name} 
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  e.target.style.display = 'none';
+                  e.target.parentElement.innerHTML = `<span class="text-5xl">${s.name.split(' ')[0]}</span>`;
+                }}
+              />
+            </div>
             <div className="p-4 text-center">
               <div className="font-bold text-slate-900 group-hover:text-slate-700 transition">{s.name}</div>
             </div>

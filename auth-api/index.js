@@ -4,8 +4,11 @@ const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const { PrismaClient } = require('@prisma/client');
+const { createServer } = require('http');
+const { Server } = require('socket.io');
 const { authenticateToken } = require('./middleware/auth');
 const { requestLogger, logger } = require('./middleware/logger');
+const { initRedis, cacheMiddleware } = require('./middleware/cache');
 const rateLimiters = require('./middleware/rateLimiters');
 
 // Import rotte
@@ -22,12 +25,18 @@ const refuelsRoutes = require('./routes/refuels');
 const maintenanceRoutes = require('./routes/maintenance');
 const finesRoutes = require('./routes/fines');
 const archiveRoutes = require('./routes/archive');
+const notificationsRoutes = require('./routes/notifications');
 
 const app = express();
+const httpServer = createServer(app);
+const io = new Server(httpServer, { cors: { origin: '*' } });
 const prisma = new PrismaClient();
 const PORT = process.env.PORT || 3000;
 
-// Security headers - strict configuration
+// Esposta io globalmente per access da rotte
+global.io = io;
+
+// Security headers
 app.use(helmet({
   crossOriginResourcePolicy: { policy: "cross-origin" },
   crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
@@ -39,28 +48,23 @@ app.use(helmet({
       imgSrc: ["'self'", "data:", "https:"],
     },
   },
-  hsts: {
-    maxAge: 31536000,
-    includeSubDomains: true,
-    preload: true
-  },
+  hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
   frameguard: { action: 'deny' },
   noSniff: true,
   xssFilter: true
 }));
 
-// Rate limiting - strict global limiter
+// Rate limiting
 const apiLimiter = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
-  max: 60, // limit each IP to 60 requests per windowMs
+  windowMs: 60 * 1000,
+  max: 60,
   standardHeaders: true,
   legacyHeaders: false,
-  message: 'Too many requests from this IP, please try again later'
 });
 
 app.use(apiLimiter);
 
-// CORS - strict configuration
+// CORS
 const allowedOrigins = [
   process.env.FRONTEND_URL || 'http://localhost:8080',
   'http://localhost:5173',
@@ -70,50 +74,44 @@ const allowedOrigins = [
 
 app.use(cors({
   origin: function(origin, callback) {
-    // Allow requests without Origin header for server-to-server calls
-    // (healthchecks, internal monitoring, etc.)
-    if (!origin) {
-      return callback(null, true);
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'), false);
     }
-    // Strict origin check for browser requests
-    if (allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-    const error = new Error('Not allowed by CORS');
-    error.status = 403;
-    return callback(error, false);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token']
 }));
 
-// Body parser with size limit
+// Body parser
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Request logging middleware
+// Request logging
 app.use(requestLogger);
 
-// 🌐 Mount API routes with advanced rate limiting
+// Mount routes
 app.use('/api/auth', rateLimiters.api, authRoutes);
 app.use('/api/users', rateLimiters.api, userRoutes);
-app.use('/api/vehicles', rateLimiters.api, vehicleRoutes);
+app.use('/api/vehicles', rateLimiters.api, cacheMiddleware(300), vehicleRoutes);
 app.use('/api/vehicle-docs', rateLimiters.fileUpload, vehicleDocRoutes);
-app.use('/api/employees', rateLimiters.api, employeeRoutes);
+app.use('/api/employees', rateLimiters.api, cacheMiddleware(300), employeeRoutes);
 app.use('/api/employee-docs', rateLimiters.fileUpload, employeeDocRoutes);
-app.use('/api/parcels', rateLimiters.api, parcelsRoute);
-app.use('/api/routes', rateLimiters.api, routeRoutes);
-app.use('/api/dashboard', rateLimiters.api, dashboardRoutes);
-app.use('/api/refuels', rateLimiters.api, refuelsRoutes);
-app.use('/api/maintenance', rateLimiters.api, maintenanceRoutes);
-app.use('/api/fines', rateLimiters.api, finesRoutes);
-app.use('/api/archive', rateLimiters.api, archiveRoutes);
+app.use('/api/parcels', rateLimiters.api, cacheMiddleware(300), parcelsRoute);
+app.use('/api/routes', rateLimiters.api, cacheMiddleware(300), routeRoutes);
+app.use('/api/dashboard', rateLimiters.api, cacheMiddleware(600), dashboardRoutes);
+app.use('/api/refuels', rateLimiters.api, cacheMiddleware(300), refuelsRoutes);
+app.use('/api/maintenance', rateLimiters.api, cacheMiddleware(300), maintenanceRoutes);
+app.use('/api/fines', rateLimiters.api, cacheMiddleware(300), finesRoutes);
+app.use('/api/archive', rateLimiters.api, cacheMiddleware(600), archiveRoutes);
+app.use('/api/notifications', rateLimiters.api, notificationsRoutes);
 
-// 🗂️ Static files (upload documenti)
+// Static files
 app.use('/uploads', express.static('uploads'));
 
-// ✅ /api/me - info utente autenticato
+// /api/me
 app.get('/api/me', authenticateToken, async (req, res) => {
   try {
     const user = await prisma.user.findUnique({
@@ -127,9 +125,7 @@ app.get('/api/me', authenticateToken, async (req, res) => {
         role: { select: { name: true } }
       }
     });
-
     if (!user) return res.status(404).json({ message: 'Utente non trovato' });
-
     res.json(user);
   } catch (err) {
     logger.error("Errore in /api/me", { error: err.message, stack: err.stack });
@@ -137,12 +133,79 @@ app.get('/api/me', authenticateToken, async (req, res) => {
   }
 });
 
-// Health check for orchestrators/load balancers
+// /api/my-deliveries - Get parcels for current driver
+app.get('/api/my-deliveries', authenticateToken, async (req, res) => {
+  try {
+    const parcels = await prisma.parcel.findMany({
+      where: {
+        driverId: req.user.id,
+        is_deleted: false
+      },
+      include: {
+        vehicle: true,
+        route: true,
+        receiver: { select: { name: true, email: true, phone: true } }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    
+    res.json({
+      success: true,
+      count: parcels.length,
+      parcels: parcels.map(p => ({
+        id: p.id,
+        recipientName: p.receiver?.name || p.receiverName,
+        recipientEmail: p.receiver?.email,
+        recipientPhone: p.receiver?.phone || p.receiverPhone,
+        recipientAddress: p.deliveryAddress,
+        weight: p.weight,
+        status: p.status,
+        priority: p.priority,
+        createdAt: p.createdAt,
+        dueDate: p.dueDate,
+        notes: p.notes,
+        vehicle: p.vehicle?.licensePlate,
+        route: p.route?.name
+      }))
+    });
+  } catch (err) {
+    logger.error("Errore in /api/my-deliveries", { error: err.message, stack: err.stack });
+    res.status(500).json({ error: 'Errore interno al server' });
+  }
+});
+
+// Health check
 app.get('/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
-// ▶ Avvio server
-app.listen(PORT, () => {
-  logger.info(`Server in ascolto sulla porta ${PORT}`);
+// Socket.io real-time events
+io.on('connection', (socket) => {
+  logger.info('Client connected:', { socketId: socket.id });
+
+  socket.on('joinFleet', (data) => {
+    socket.join('fleet');
+    io.to('fleet').emit('fleetUpdate', data);
+  });
+
+  socket.on('parcelStatusUpdate', (data) => {
+    io.emit('parcelStatusChanged', data);
+  });
+
+  socket.on('disconnect', () => {
+    logger.info('Client disconnected:', { socketId: socket.id });
+  });
 });
+
+// Initialize Redis and start server
+(async () => {
+  try {
+    await initRedis();
+    httpServer.listen(PORT, () => {
+      logger.info(`Server listening on port ${PORT}`);
+    });
+  } catch (err) {
+    logger.error('Failed to start server:', { error: err.message });
+    process.exit(1);
+  }
+})();

@@ -16,6 +16,18 @@ services:
     networks:
       - logistics_net
 
+  redis:
+    image: redis:7-alpine
+    container_name: mini_redis_cache
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    restart: always
+    networks:
+      - logistics_net
+    volumes:
+      - redis_data:/data
+
   adminer:
     container_name: mini_adminer_ui
     image: adminer
@@ -35,6 +47,9 @@ services:
       - ../auth-api/.env
     depends_on:
       - db
+      - redis
+    environment:
+      REDIS_URL: redis://mini_redis_cache:6379
     networks:
       - logistics_net
 
@@ -51,6 +66,7 @@ services:
 
 volumes:
   pgdata:
+  redis_data:
 
 networks:
   logistics_net:

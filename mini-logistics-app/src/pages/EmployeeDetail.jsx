@@ -5,7 +5,7 @@ import {
   BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell
 } from "recharts";
 
-import { API_URL } from "../utils/api";
+import { API_URL, fetchCSRFToken, getCSRFToken } from "../utils/api";
 
 const mockWeeklyDeliveries = [
   { week: "Lun", consegne: 28, completate: 26 },
@@ -39,6 +39,12 @@ export default function EmployeeDetail() {
   const [uploading, setUploading] = useState(false);
   const [assignedVehicles, setAssignedVehicles] = useState([]);
   const fileInputRef = useRef();
+
+  const ensureCsrfToken = async () => {
+    const token = getCSRFToken();
+    if (token) return token;
+    return await fetchCSRFToken();
+  };
 
   useEffect(() => {
     const fetchEmployee = async () => {
@@ -109,7 +115,11 @@ export default function EmployeeDetail() {
 
   const handleDownloadDoc = (doc) => {
     const token = localStorage.getItem("token");
-    fetch(`${API_URL}/api/employee-docs/${doc.name}`, {
+    const downloadUrl = doc.fileUrl?.startsWith("http")
+      ? doc.fileUrl
+      : `${API_URL}${doc.fileUrl || ""}`;
+
+    fetch(downloadUrl, {
       headers: { Authorization: `Bearer ${token}` }
     })
       .then(res => res.blob())
@@ -117,11 +127,38 @@ export default function EmployeeDetail() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = doc.name || "documento";
+        a.download = doc.name || doc.type || "documento";
         a.click();
         URL.revokeObjectURL(url);
       })
       .catch(err => alert("❌ Errore download: " + err.message));
+  };
+
+  const handleRenameDoc = async (doc) => {
+    const newName = prompt("Nuovo nome documento", doc.name || doc.type || "Documento");
+    if (!newName) return;
+
+    try {
+      const token = localStorage.getItem("token");
+      const csrfToken = await ensureCsrfToken();
+      const response = await fetch(`${API_URL}/api/employee-docs/${doc.id}/rename`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          ...(csrfToken && { "X-CSRF-Token": csrfToken }),
+        },
+        body: JSON.stringify({ newName }),
+      });
+
+      if (!response.ok) throw new Error("Errore rinomina documento");
+      const updated = await response.json();
+      setDocuments((prev) => prev.map((d) => (d.id === doc.id ? updated : d)));
+      alert("✅ Documento rinominato");
+    } catch (err) {
+      console.error("Errore rinomina", err);
+      alert("❌ " + err.message);
+    }
   };
 
   const handleDeleteDoc = async (docId) => {
@@ -276,6 +313,13 @@ export default function EmployeeDetail() {
                               title="Scarica documento"
                             >
                               📥
+                            </button>
+                            <button
+                              onClick={() => handleRenameDoc(doc)}
+                              className="px-3 py-2 text-sm bg-slate-200 text-slate-800 rounded-lg hover:bg-slate-300 transition font-medium"
+                              title="Rinomina documento"
+                            >
+                              ✏️
                             </button>
                             <button
                               onClick={() => handleDeleteDoc(doc.id)}

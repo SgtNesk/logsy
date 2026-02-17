@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import RequireAuth from './components/RequireAuth';
 import { SidebarProvider } from './context/SidebarContext';
 import { fetchCSRFToken } from './utils/api';
+import { initSocket } from './utils/socket';
 
 // Pages
 import Login from './pages/Login';
@@ -25,9 +26,20 @@ import Maintenance from './pages/Maintenance';
 import Fines from './pages/Fines';
 
 function App() {
-  // Fetch CSRF token on app initialization
+  // Fetch CSRF token and initialize Socket.io on app load
   useEffect(() => {
     fetchCSRFToken();
+    initSocket();
+    
+    // Listen for real-time parcel status changes
+    document.addEventListener('parcelStatusChanged', (event) => {
+      console.log('📦 Parcel status updated:', event.detail);
+      // Dispatch custom event that can be listened to by detail pages/dashboard
+    });
+    
+    return () => {
+      document.removeEventListener('parcelStatusChanged', () => {});
+    };
   }, []);
 
   return (

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import Layout from "../components/Layout";
 import { API_URL } from "../utils/api";
+import { getSocket } from "../utils/socket";
 import {
-  LineChart, Line, BarChart, Bar, XAxis, YAxis,
-  CartesianGrid, Tooltip, Legend, ResponsiveContainer
+  LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
+  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
 } from "recharts";
 
 export default function Dashboard() {
@@ -18,6 +19,8 @@ export default function Dashboard() {
   const [activeVehicles, setActiveVehicles] = useState([]);
   const [warehouseStats, setWarehouseStats] = useState({ pending: 0, assigned: 0 });
   const [recentDocuments, setRecentDocuments] = useState([]);
+  const [alerts, setAlerts] = useState([]);
+  const [isLive, setIsLive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -103,6 +106,46 @@ export default function Dashboard() {
     };
 
     fetchDashboardData();
+
+    // Subscribe to real-time updates
+    const socket = getSocket();
+    setIsLive(socket?.connected ? true : false);
+
+    // Listen for parcel status changes
+    socket?.on('parcelStatusChanged', (data) => {
+      console.log('📦 Real-time update:', data);
+      setRecentParcels(prev => {
+        const updated = [...prev];
+        const idx = updated.findIndex(p => p.id === data.parcelId);
+        if (idx >= 0) updated[idx].status = data.status;
+        return updated;
+      });
+
+      // Add alert
+      const msg = `📦 Parcel ${data.parcelId} - ${data.status}`;
+      setAlerts(prev => [{ id: Date.now(), msg }, ...prev.slice(0, 4)]);
+
+      // Update KPI
+      setStats(prev => ({
+        ...prev,
+        totalParcelsToday: prev.totalParcelsToday + (data.status === 'DELIVERED' ? 0 : 1),
+      }));
+    });
+
+    socket?.on('dashboardUpdate', (data) => {
+      console.log('🔄 Dashboard update:', data);
+      setStats(prev => ({ ...prev, ...data }));
+    });
+
+    socket?.on('connect', () => setIsLive(true));
+    socket?.on('disconnect', () => setIsLive(false));
+
+    return () => {
+      socket?.off('parcelStatusChanged');
+      socket?.off('dashboardUpdate');
+      socket?.off('connect');
+      socket?.off('disconnect');
+    };
   }, []);
 
   const StatCard = ({ title, value, icon, color }) => (
@@ -140,12 +183,33 @@ export default function Dashboard() {
   return (
     <Layout>
       <div className="p-6 bg-gray-50 min-h-screen">
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">📊 Dashboard</h1>
-        <p className="text-gray-600 mb-6">Panoramica operativa in tempo reale</p>
+        <div className="flex justify-between items-center mb-6">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900 mb-2">📊 Dashboard</h1>
+            <p className="text-gray-600">Panoramica operativa in tempo reale</p>
+          </div>
+          <div className={`px-4 py-2 rounded-full font-semibold text-white flex items-center gap-2 ${isLive ? 'bg-green-500' : 'bg-gray-500'}`}>
+            <span className={`w-3 h-3 rounded-full ${isLive ? 'bg-white animate-pulse' : 'bg-white'}`}></span>
+            {isLive ? '🟢 LIVE' : '⚪ OFFLINE'}
+          </div>
+        </div>
 
+        {/* Error Handling */}
         {error && (
           <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-6">
             {error}
+          </div>
+        )}
+
+        {/* Real-time Alerts */}
+        {alerts.length > 0 && (
+          <div className="mb-6 space-y-2">
+            {alerts.map(alert => (
+              <div key={alert.id} className="bg-blue-50 border-l-4 border-blue-500 p-3 rounded flex items-center gap-2">
+                <span className="text-lg animate-pulse">🔔</span>
+                <p className="text-blue-800">{alert.msg}</p>
+              </div>
+            ))}
           </div>
         )}
 

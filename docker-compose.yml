@@ -21,6 +21,17 @@ services:
     depends_on:
       - db
 
+  mini_redis_cache:
+    image: redis:7-alpine
+    container_name: logsy_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    networks:
+      - default
+
   auth_api:
     build: ./auth-api
     container_name: logsy_api
@@ -30,10 +41,12 @@ services:
       DATABASE_URL: postgresql://logistics_user:strongpass@db:5432/logistics
       JWT_SECRET: logsy_secret_key_2026
       PORT: 3000
+      REDIS_URL: redis://mini_redis_cache:6379
     volumes:
       - ./auth-api/uploads:/app/uploads
     depends_on:
       - db
+      - mini_redis_cache
 
   frontend:
     build: ./mini-logistics-app
@@ -43,5 +56,16 @@ services:
     depends_on:
       - auth_api
 
+  driver-mobile:
+    build: ./driver-mobile
+    container_name: logsy_driver_mobile
+    ports:
+      - "3001:80"
+    environment:
+      VITE_API_URL: http://api:3000
+    depends_on:
+      - auth_api
+
 volumes:
   pgdata:
+  redis_data:

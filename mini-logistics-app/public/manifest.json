@@ -1,0 +1,74 @@
+{
+  "name": "Logsy - Logistics Management Platform",
+  "short_name": "Logsy",
+  "description": "Real-time logistics management for drivers and dispatchers",
+  "start_url": "/",
+  "display": "standalone",
+  "scope": "/",
+  "background_color": "#ffffff",
+  "theme_color": "#1e293b",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/logsy-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logsy-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshot-narrow.png",
+      "sizes": "540x720",
+      "type": "image/png",
+      "form_factor": "narrow"
+    },
+    {
+      "src": "/screenshot-wide.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "My Deliveries",
+      "short_name": "Deliveries",
+      "description": "View your assigned deliveries",
+      "url": "/my-deliveries",
+      "icons": [
+        {
+          "src": "/icon-deliveries.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Fleet Status",
+      "short_name": "Fleet",
+      "description": "Check vehicle status",
+      "url": "/vehicles",
+      "icons": [
+        {
+          "src": "/icon-fleet.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "categories": ["logistics", "business"],
+  "screenshots_min_54": [
+    {
+      "src": "/screenshot-narrow-small.png",
+      "sizes": "540x720",
+      "type": "image/png",
+      "form_factor": "narrow"
+    }
+  ]
+}

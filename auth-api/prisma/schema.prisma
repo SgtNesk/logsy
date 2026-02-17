@@ -59,6 +59,7 @@ model User {
   vehicles           Vehicle[]
   waybills           Waybill[]
   employeeDocuments  EmployeeDocument[]
+  notifications      Notification[]
 
   // ✅ Rotte assegnate come driver
   routesAsDriver Route[] @relation("UserToRoute")
@@ -168,6 +169,7 @@ model Parcel {
 
   waybill           Waybill? @relation(fields: [waybillId], references: [id])
   waybillId         Int?
+  notifications     Notification[]
 }
 
 model VehicleDocument {
@@ -190,4 +192,21 @@ model EmployeeDocument {
   type       String   // estensione: pdf, jpg, png
   fileUrl    String
   uploadDate DateTime @default(now())
+}
+// 🔔 Notifiche in tempo reale
+model Notification {
+  id         Int      @id @default(autoincrement())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     Int
+  title      String
+  message    String
+  type       String   // info, success, warning, error, alert
+  read       Boolean  @default(false)
+  parcel     Parcel?  @relation(fields: [parcelId], references: [id], onDelete: SetNull)
+  parcelId   Int?
+  createdAt  DateTime @default(now())
+  readAt     DateTime?
+
+  @@index([userId])
+  @@index([createdAt])
 }

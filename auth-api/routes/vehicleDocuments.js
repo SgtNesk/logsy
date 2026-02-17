@@ -10,6 +10,15 @@ const { logger } = require('../middleware/logger');
 
 const prisma = new PrismaClient();
 
+// Sanitize filename components
+const slugify = (value = '') =>
+  value
+    .toString()
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)+/g, '') || 'documento';
+
 // 📄 GET documenti di un veicolo
 router.get('/:vehicleId', authenticateToken, async (req, res) => {
   try {
@@ -79,6 +88,49 @@ router.post(
     });
     res.status(201).json(newDoc);
   } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ✏️ PATCH rinomina documento veicolo
+router.patch('/:id/rename', authenticateToken, csrfProtection, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const { newName, description } = req.body;
+
+    if (!newName || !newName.trim()) {
+      return res.status(400).json({ error: 'Nuovo nome richiesto' });
+    }
+
+    const doc = await prisma.vehicleDocument.findUnique({ where: { id } });
+    if (!doc) {
+      return res.status(404).json({ error: 'Documento non trovato' });
+    }
+
+    const oldFilename = doc.fileUrl.split('/').pop();
+    const uploadsDir = path.join(__dirname, '../uploads/vehicles');
+    const oldPath = path.join(uploadsDir, oldFilename);
+    const ext = path.extname(oldFilename);
+    const safeBase = slugify(newName);
+    const newFilename = `${Date.now()}-${safeBase}${ext}`;
+    const newPath = path.join(uploadsDir, newFilename);
+
+    if (fs.existsSync(oldPath)) {
+      fs.renameSync(oldPath, newPath);
+    }
+
+    const updated = await prisma.vehicleDocument.update({
+      where: { id },
+      data: {
+        description: description ?? doc.description,
+        type: ext ? ext.replace('.', '').toUpperCase() : doc.type,
+        fileUrl: `/api/vehicle-docs/download/${newFilename}`
+      },
+    });
+
+    res.json(updated);
+  } catch (err) {
+    logger.error('Errore rinomina documento veicolo', { error: err.message });
     res.status(500).json({ error: err.message });
   }
 });

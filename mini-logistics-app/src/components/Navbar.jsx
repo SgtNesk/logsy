@@ -7,7 +7,6 @@ import { API_URL } from "../utils/api";
 export default function Navbar() {
   const [user, setUser] = useState(null);
   const { sidebarOpen, setSidebarOpen } = useSidebar();
-  const userRole = localStorage.getItem("userRole");
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -31,45 +30,33 @@ export default function Navbar() {
     navigate("/login");
   };
 
-  const isDriver = userRole?.toLowerCase() === "driver";
-  const isAdmin = userRole?.toLowerCase() === "admin";
-
-  // Nav items essenziali
+  // Navigazione essenziale - evita overflow
   const navItems = [
     { label: "Home", icon: "🏠", href: "/" },
-    { label: "Flotta", icon: "🚚", href: "/vehicles" },
+    { label: "Dashboard", icon: "📊", href: "/dashboard" },
+    { label: "Veicoli", icon: "🚚", href: "/vehicles" },
+    { label: "Dipendenti", icon: "👥", href: "/employees" },
+    { label: "Rotte", icon: "🗺️", href: "/routes" },
     { label: "Magazzino", icon: "📦", href: "/warehouse" },
     { label: "Archivio", icon: "📚", href: "/archivio" },
+    { label: "Report", icon: "📈", href: "/report" },
   ];
 
   const visibleItems = navItems;
 
-  // ===== TOP NAVBAR: Orizzontale sempre visibile =====
   return (
     <>
-      {/* Top Navbar Desktop & Mobile */}
+      {/* Top Navbar */}
       <nav className="fixed top-0 left-0 right-0 bg-slate-900 text-white shadow-lg z-50 border-b border-slate-700">
         <div className="flex items-center justify-between px-4 py-3">
-          {/* Logo */}
-          <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition">
+          {/* Logo & Menu Toggle */}
+          <button 
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            className="flex items-center gap-2 hover:opacity-80 transition focus:outline-none"
+          >
             <span className="text-2xl">🚚</span>
             <span className="text-lg font-bold hidden sm:block">Logsy</span>
-          </Link>
-
-          {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center gap-1">
-            {visibleItems.map((item) => (
-              <Link
-                key={item.href}
-                to={item.href}
-                className="flex items-center gap-2 px-3 py-2 hover:bg-slate-800 rounded transition text-sm font-medium"
-                title={item.label}
-              >
-                <span className="text-xl">{item.icon}</span>
-                <span>{item.label}</span>
-              </Link>
-            ))}
-          </div>
+          </button>
 
           {/* User & Logout */}
           {user && (
@@ -90,34 +77,68 @@ export default function Navbar() {
         </div>
       </nav>
 
-      {/* ===== MOBILE: Bottom Tab Navigation ===== */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-slate-900 text-white shadow-2xl z-50 border-t border-slate-700">
-        <div className="flex justify-around h-24">
-          {visibleItems.map((item) => (
-            <Link
-              key={item.href}
-              to={item.href}
-              className="flex-1 flex flex-col items-center justify-center gap-1 hover:bg-slate-800 transition"
-              title={item.label}
+      {/* Sidebar Overlay */}
+      {sidebarOpen && (
+        <div 
+          className="fixed inset-0 bg-black bg-opacity-50 z-40"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <aside className={`fixed top-0 left-0 h-full w-64 bg-slate-800 text-white shadow-2xl z-50 transition-transform duration-300 flex flex-col ${
+        sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+      }`}>
+        <div className="p-4 border-b border-slate-700">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-2xl">🚚</span>
+              <span className="text-lg font-bold">Logsy Menu</span>
+            </div>
+            <button 
+              onClick={() => setSidebarOpen(false)}
+              className="text-2xl hover:text-slate-300 transition"
             >
-              <span className="text-2xl">{item.icon}</span>
-              <span className="text-xs font-medium text-center whitespace-nowrap px-1">
-                {item.label}
-              </span>
-            </Link>
-          ))}
-          {user && (
-            <button
-              onClick={handleLogout}
-              className="flex-1 flex flex-col items-center justify-center gap-1 hover:bg-slate-800 transition text-red-400"
-              title="Esci"
-            >
-              <span className="text-2xl">🚪</span>
-              <span className="text-xs font-medium">Esci</span>
+              ✕
             </button>
-          )}
+          </div>
         </div>
-      </nav>
+
+        <nav className="p-4 flex-1 overflow-y-auto">
+          <ul className="space-y-2">
+            {visibleItems.map((item) => (
+              <li key={item.href}>
+                <Link
+                  to={item.href}
+                  onClick={() => setSidebarOpen(false)}
+                  className="flex items-center gap-3 px-4 py-2 rounded-lg hover:bg-slate-700 transition group"
+                >
+                  <span className="text-xl">{item.icon}</span>
+                  <span className="text-sm font-medium group-hover:text-white">{item.label}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        {user && (
+          <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-slate-700">
+            <div className="text-xs text-slate-400 mb-2">
+              {user.name || user.email}
+            </div>
+            <button
+              onClick={() => {
+                setSidebarOpen(false);
+                handleLogout();
+              }}
+              className="w-full flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 rounded transition"
+            >
+              <span>🚪</span>
+              <span>Esci</span>
+            </button>
+          </div>
+        )}
+      </aside>
     </>
   );
 }

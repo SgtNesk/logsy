@@ -4,7 +4,7 @@ import Layout from "../components/Layout";
 import QRCode from "qrcode.react";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 
-import { API_URL } from "../utils/api";
+import { API_URL, fetchCSRFToken, getCSRFToken } from "../utils/api";
 
 const mockKmData = [
   { day: "Lun", km: 145 },
@@ -41,6 +41,12 @@ export default function VehicleDetail() {
   const [uploadFile, setUploadFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef();
+
+  const ensureCsrfToken = async () => {
+    const token = getCSRFToken();
+    if (token) return token;
+    return await fetchCSRFToken();
+  };
 
   useEffect(() => {
     const fetchVehicle = async () => {
@@ -133,6 +139,33 @@ export default function VehicleDetail() {
         .catch(err => alert("❌ Errore download: " + err.message));
     } else {
       alert("⚠️ Link di download non disponibile");
+    }
+  };
+
+  const handleRenameDoc = async (doc) => {
+    const newName = prompt("Nuovo nome documento", doc.type || "Documento");
+    if (!newName) return;
+
+    try {
+      const token = localStorage.getItem("token");
+      const csrfToken = await ensureCsrfToken();
+      const response = await fetch(`${API_URL}/api/vehicle-docs/${doc.id}/rename`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          ...(csrfToken && { "X-CSRF-Token": csrfToken }),
+        },
+        body: JSON.stringify({ newName }),
+      });
+
+      if (!response.ok) throw new Error("Errore rinomina documento");
+      const updated = await response.json();
+      setDocuments((prev) => prev.map((d) => (d.id === doc.id ? updated : d)));
+      alert("✅ Documento rinominato");
+    } catch (err) {
+      console.error("Errore rinomina", err);
+      alert("❌ " + err.message);
     }
   };
 
@@ -292,6 +325,13 @@ export default function VehicleDetail() {
                               title="Scarica documento"
                             >
                               📥
+                            </button>
+                            <button
+                              onClick={() => handleRenameDoc(doc)}
+                              className="px-3 py-2 text-sm bg-slate-200 text-slate-800 rounded-lg hover:bg-slate-300 transition font-medium"
+                              title="Rinomina documento"
+                            >
+                              ✏️
                             </button>
                             <button
                               onClick={() => handleDeleteDoc(doc.id)}
