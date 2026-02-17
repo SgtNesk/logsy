@@ -27,8 +27,10 @@ async function main() {
 
   console.log('✅ Roles created');
 
-  // --- Admin User ---
-  const adminPassword = await bcrypt.hash('admin123', 10);
+  // --- Admin Users ---
+  const adminPassword = await bcrypt.hash('Admin@123', 10);
+  const strongPassword = await bcrypt.hash('StrongPassword@123', 10);
+  
   const adminUser = await prisma.user.upsert({
     where: { email: 'admin@logsy.it' },
     update: {},
@@ -41,10 +43,25 @@ async function main() {
     },
   });
 
-  console.log('✅ Admin user created');
+  // Main admin user - PASSWORD SICURA
+  const mainAdmin = await prisma.user.upsert({
+    where: { email: 'admin@logistics.com' },
+    update: {},
+    create: {
+      name: 'Admin',
+      surname: 'Logistics',
+      email: 'admin@logistics.com',
+      password: strongPassword,
+      roleId: admin.id,
+    },
+  });
+
+  console.log('✅ Admin users created');
+  console.log('   - admin@logistics.com / StrongPassword@123');
+  console.log('   - admin@logsy.it / Admin@123');
 
   // --- Test Drivers ---
-  const driverPassword = await bcrypt.hash('driver123', 10);
+  const driverPassword = await bcrypt.hash('Driver@123', 10);
   
   const drivers = [
     { name: 'Marco', surname: 'Rossi', email: 'marco@logsy.it' },
@@ -67,6 +84,9 @@ async function main() {
   }
 
   console.log('✅ Drivers created');
+  console.log('   - marco@logsy.it / Driver@123');
+  console.log('   - luca@logsy.it / Driver@123');
+  console.log('   - francesca@logsy.it / Driver@123');
 
   // --- Vehicles ---
   const vehicles = [
