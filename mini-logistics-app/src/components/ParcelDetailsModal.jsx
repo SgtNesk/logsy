@@ -42,6 +42,34 @@ export default function ParcelDetailsModal({ parcel, onClose }) {
           <p><strong>CAP:</strong> {parcel.recipientZip}</p>
 
           <p className="mt-2"><strong>Creato il:</strong> {new Date(parcel.createdAt).toLocaleString()}</p>
+          {parcel.deliveredAt && (
+            <p><strong>Consegnato il:</strong> {new Date(parcel.deliveredAt).toLocaleString()}</p>
+          )}
+          {parcel.trackingNotes && <p><strong>Note tracking:</strong> {parcel.trackingNotes}</p>}
+
+          {/* L3: Proof of delivery */}
+          {parcel.proofPhotoUrl && (
+            <div className="mt-3">
+              <h4 className="font-semibold mb-1">📸 Foto prova consegna</h4>
+              <img src={parcel.proofPhotoUrl} alt="Prova consegna" className="w-full max-h-32 object-cover rounded border"/>
+            </div>
+          )}
+
+          {/* L3: Audit trail */}
+          {parcel.auditLogs && parcel.auditLogs.length > 0 && (
+            <div className="mt-4">
+              <h4 className="font-semibold mb-2">📋 Storico modifiche</h4>
+              <div className="space-y-1.5">
+                {parcel.auditLogs.map((log, i) => (
+                  <div key={log.id || i} className="flex gap-2 text-xs text-gray-600">
+                    <span className="text-gray-400 whitespace-nowrap">{new Date(log.createdAt).toLocaleString('it-IT')}</span>
+                    <span>—</span>
+                    <span><strong>{log.performedByName}</strong>: {log.action === 'status_change' ? `${log.oldValue?.status || '?'} → ${log.newValue?.status || '?'}` : log.action}{log.note ? ` (${log.note})` : ''}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex justify-end gap-3 px-6 py-4 border-t bg-white print:hidden">

@@ -170,6 +170,12 @@ model Parcel {
   waybill           Waybill? @relation(fields: [waybillId], references: [id])
   waybillId         Int?
   notifications     Notification[]
+  auditLogs         AuditLog[]
+
+  // 🚚 Prova di consegna
+  signatureUrl      String?   // URL firma digitale (immagine)
+  proofPhotoUrl     String?   // URL foto prova consegna
+  deliveryLocation  Json?     // { latitude, longitude, accuracy, timestamp }
 }
 
 model VehicleDocument {
@@ -179,6 +185,7 @@ model VehicleDocument {
   type        String
   description String
   fileUrl     String
+  expiresAt   DateTime? // 📅 Data di scadenza (patente, assicurazione, revisione, etc.)
   createdAt   DateTime @default(now())
 }
 
@@ -191,6 +198,7 @@ model EmployeeDocument {
   description String?
   type       String   // estensione: pdf, jpg, png
   fileUrl    String
+  expiresAt  DateTime? // 📅 Data di scadenza documento
   uploadDate DateTime @default(now())
 }
 // 🔔 Notifiche in tempo reale
@@ -209,4 +217,26 @@ model Notification {
 
   @@index([userId])
   @@index([createdAt])
+}
+
+// 📋 Audit Log — storico modifiche persistente
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  entityType String   // "parcel", "vehicle", "user", "route", etc.
+  entityId   Int      // ID dell'entità modificata
+  action     String   // "status_change", "create", "update", "delete"
+  oldValue   Json?    // valore precedente
+  newValue   Json?    // nuovo valore
+  performedBy Int     // userId di chi ha fatto l'azione
+  performedByName String // nome leggibile
+  note       String?  // note aggiuntive (trackingNotes, motivo, etc.)
+  createdAt  DateTime @default(now())
+
+  // Relazione opzionale verso Parcel per il tracking pacchi
+  parcel     Parcel?  @relation(fields: [parcelId], references: [id], onDelete: SetNull)
+  parcelId   Int?
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@index([performedBy])
 }

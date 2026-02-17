@@ -27,6 +27,8 @@ export default function Warehouse() {
   const [editingStatusId, setEditingStatusId] = useState(null);
   const [newStatus, setNewStatus] = useState("");
   const [showQRParcel, setShowQRParcel] = useState(null);
+  const [autoAssigning, setAutoAssigning] = useState(false);
+  const [autoAssignResult, setAutoAssignResult] = useState(null);
   const qrRef = useRef();
 
   const token = localStorage.getItem("token");
@@ -229,6 +231,22 @@ export default function Warehouse() {
     fetchDrivers();
   }, []);
 
+  const handleAutoAssign = async () => {
+    setAutoAssigning(true); setAutoAssignResult(null);
+    try {
+      let csrf = getCSRFToken();
+      if (!csrf) csrf = await fetchCSRFToken();
+      const r = await fetch(`${API_URL}/api/parcels/auto-assign`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      });
+      const d = await r.json();
+      setAutoAssignResult(d);
+      if (d.assigned > 0) await fetchParcels();
+    } catch (e) { setError('Errore auto-assegnazione'); }
+    setAutoAssigning(false);
+  };
+
   return (
     <Layout>
       <h2 className="text-2xl font-bold mb-4">📦 Magazzino – Gestione Pacchi</h2>
@@ -337,7 +355,13 @@ export default function Warehouse() {
                     📲
                   </button>
                   <button
-                    onClick={() => setViewingParcel(p)}
+                    onClick={async () => {
+                      try {
+                        const r = await fetch(`${API_URL}/api/parcels/${p.id}`, { headers: { Authorization: `Bearer ${token}` } });
+                        if (r.ok) setViewingParcel(await r.json());
+                        else setViewingParcel(p);
+                      } catch { setViewingParcel(p); }
+                    }}
                     className="text-blue-600 hover:text-blue-800 text-sm underline"
                     title="Visualizza i dettagli del pacco"
                   >
@@ -389,6 +413,22 @@ export default function Warehouse() {
         >
           📥 Importa da CSV
         </button>
+
+        <button
+          onClick={handleAutoAssign}
+          disabled={autoAssigning}
+          className="bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white px-4 py-2 rounded font-semibold"
+        >
+          {autoAssigning ? '⏳ Assegnando...' : '🤖 Auto-assegna'}
+        </button>
+
+        {autoAssignResult && (
+          <span className={`text-sm font-medium ${autoAssignResult.assigned > 0 ? 'text-green-600' : 'text-gray-500'}`}>
+            {autoAssignResult.assigned > 0
+              ? `✅ ${autoAssignResult.assigned} pacco/chi assegnati automaticamente`
+              : '📭 Nessun pacco assegnabile'}
+          </span>
+        )}
       </div>
 
       {(creatingParcel || editingParcel) && (

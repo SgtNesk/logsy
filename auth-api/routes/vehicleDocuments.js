@@ -66,7 +66,7 @@ router.post(
   async (req, res) => {
   try {
     const vehicleId = parseInt(req.params.vehicleId);
-    const { type, description } = req.body;
+    const { type, description, expiresAt } = req.body;
     const fileUrl = `/api/vehicle-docs/download/${req.file.filename}`;
 
     try {
@@ -83,7 +83,8 @@ router.post(
         vehicleId,
         type,
         description,
-        fileUrl
+        fileUrl,
+        ...(expiresAt ? { expiresAt: new Date(expiresAt) } : {}),
       }
     });
     res.status(201).json(newDoc);
@@ -96,7 +97,7 @@ router.post(
 router.patch('/:id/rename', authenticateToken, csrfProtection, async (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    const { newName, description } = req.body;
+    const { newName, description, expiresAt } = req.body;
 
     if (!newName || !newName.trim()) {
       return res.status(400).json({ error: 'Nuovo nome richiesto' });
@@ -124,7 +125,8 @@ router.patch('/:id/rename', authenticateToken, csrfProtection, async (req, res) 
       data: {
         description: description ?? doc.description,
         type: ext ? ext.replace('.', '').toUpperCase() : doc.type,
-        fileUrl: `/api/vehicle-docs/download/${newFilename}`
+        fileUrl: `/api/vehicle-docs/download/${newFilename}`,
+        ...(expiresAt !== undefined ? { expiresAt: expiresAt ? new Date(expiresAt) : null } : {}),
       },
     });
 

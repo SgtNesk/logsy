@@ -1,199 +1,310 @@
 // routes/parcels.js
 const express = require("express");
 const router = express.Router();
+const multer = require("multer");
+const path = require("path");
+const fs = require("fs");
 const { PrismaClient, ParcelStatus } = require("@prisma/client");
 const { authenticateToken } = require("../middleware/auth");
 const { validateId } = require("../middleware/validation");
 const { csrfProtection } = require('../middleware/csrf');
 const { logger } = require('../middleware/logger');
+const { sendNotification, notifyAdmins } = require('../services/notificationService');
+const { logAction } = require('../services/auditService');
 
 const prisma = new PrismaClient();
 
-// Admin check middleware
+// ─── Multer setup for delivery proof ──────────────────────────────────────
+const deliveryStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const dir = path.join(__dirname, '../uploads/deliveries');
+    fs.mkdirSync(dir, { recursive: true });
+    cb(null, dir);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname) || '.jpg';
+    cb(null, `delivery_${req.params.id}_${Date.now()}${ext}`);
+  },
+});
+const uploadDelivery = multer({
+  storage: deliveryStorage,
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) cb(null, true);
+    else cb(new Error('Only images allowed'), false);
+  },
+});
+
+// ─── State machine ────────────────────────────────────────────────────────
+const STATUS_TRANSITIONS = {
+  admin: ["PENDING","ASSIGNED","PICKED_UP","IN_TRANSIT","DELIVERED","FAILED","RETURNED"],
+  driver: {
+    ASSIGNED:  ["PICKED_UP"],
+    PICKED_UP: ["IN_TRANSIT"],
+    IN_TRANSIT:["DELIVERED","FAILED"],
+    FAILED:    ["RETURNED"],
+    DELIVERED: [], RETURNED: [], PENDING: [],
+  },
+  dispatcher: ["PENDING","ASSIGNED","PICKED_UP","IN_TRANSIT"],
+};
+
+const STATUS_LABELS = {
+  PENDING:"In attesa", ASSIGNED:"Assegnato", PICKED_UP:"Ritirato",
+  IN_TRANSIT:"In transito", DELIVERED:"Consegnato", FAILED:"Fallito", RETURNED:"Reso",
+};
+
+function statusType(status) {
+  return { DELIVERED:'success', FAILED:'error', RETURNED:'warning' }[status] || 'info';
+}
+
 function requireAdmin(req, res, next) {
-  if (req.user?.role?.toLowerCase() !== 'admin') {
-    return res.status(403).json({ message: "Accesso riservato agli admin" });
-  }
+  if (req.user?.role?.toLowerCase() !== 'admin')
+    return res.status(403).json({ message:"Accesso riservato agli admin" });
   next();
 }
 
-// Driver check middleware
-function requireDriver(req, res, next) {
-  if (req.user?.role?.toLowerCase() !== 'driver') {
-    return res.status(403).json({ message: "Accesso riservato ai driver" });
-  }
-  next();
-}
-
-// 🔍 GET: tutti i pacchi
+// ─── GET all ──────────────────────────────────────────────────────────────
 router.get("/", authenticateToken, async (req, res) => {
   try {
     const parcels = await prisma.parcel.findMany({
       orderBy: { createdAt: "desc" },
-      include: { waybill: true }, 
+      include: { waybill: true },
     });
-
-    const result = parcels.map((p) => ({
-      ...p,
-      assignedToRoute: !!p.waybillId, 
-    }));
-
-    res.json(result);
+    res.json(parcels.map(p => ({ ...p, assignedToRoute: !!p.waybillId })));
   } catch (err) {
-    logger.error("Errore nel recupero pacchi", { error: err.message, stack: err.stack });
+    logger.error("Errore recupero pacchi", { error: err.message });
     res.status(500).json({ error: "Errore nel recupero pacchi" });
   }
 });
 
+// ─── GET single with audit log ────────────────────────────────────────────
+router.get("/:id", authenticateToken, validateId, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const parcel = await prisma.parcel.findUnique({
+      where: { id },
+      include: {
+        waybill: { include: { route: { include: { vehicle: true } } } },
+        auditLogs: { orderBy: { createdAt: 'desc' }, take: 20 },
+      },
+    });
+    if (!parcel) return res.status(404).json({ error: "Pacco non trovato" });
+    res.json(parcel);
+  } catch (err) {
+    logger.error("Errore recupero pacco", { error: err.message });
+    res.status(500).json({ error: "Errore interno" });
+  }
+});
 
-// ➕ POST: aggiungi un pacco
+// ─── POST ─────────────────────────────────────────────────────────────────
 router.post("/", authenticateToken, csrfProtection, async (req, res) => {
   try {
-    const generateParcelCode = () => {
-      const prefix = "PKG-";
-      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-      const random = Array.from({ length: 12 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-      return prefix + random;
-    };
-
-    const parcelData = {
-      ...req.body,
-      code: generateParcelCode(),
-      weight: parseFloat(req.body.weight || "0"),
-      quantity: parseInt(req.body.quantity || "1"),
-      status: "PENDING"
-    };
-    
-
-    logger.info("Dati ricevuti per la creazione del pacco", { parcelData });
-
-    const newParcel = await prisma.parcel.create({ data: parcelData });
-
+    const code = "PKG-" + Array.from({length:12},()=>"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[Math.floor(Math.random()*36)]).join('');
+    const newParcel = await prisma.parcel.create({
+      data: { ...req.body, code, weight: parseFloat(req.body.weight||"0"), quantity: parseInt(req.body.quantity||"1"), status:"PENDING" },
+    });
+    const who = `${req.user.name||''} ${req.user.surname||''}`.trim() || req.user.email;
+    await logAction({ entityType:'parcel', entityId:newParcel.id, action:'create', newValue:{code:newParcel.code,status:'PENDING'}, performedBy:req.user.id, performedByName:who, parcelId:newParcel.id });
     res.status(201).json(newParcel);
   } catch (err) {
     logger.error("Errore creazione pacco", { error: err.message, stack: err.stack });
-    res.status(500).json({
-      error: "Errore durante la creazione del pacco",
-      message: err.message,
-      stack: err.stack
-    });
+    res.status(500).json({ error:"Errore durante la creazione del pacco", message:err.message });
   }
 });
 
-// ✏️ PUT: aggiorna un pacco (tutti i campi)
+// ─── PUT (full update) ────────────────────────────────────────────────────
 router.put("/:id", authenticateToken, csrfProtection, validateId, async (req, res) => {
   const id = parseInt(req.params.id);
   try {
-    const updated = await prisma.parcel.update({
-      where: { id },
-      data: req.body,
-    });
+    const updated = await prisma.parcel.update({ where:{ id }, data:req.body });
+    const who = `${req.user.name||''} ${req.user.surname||''}`.trim() || req.user.email;
+    await logAction({ entityType:'parcel', entityId:id, action:'update', newValue:req.body, performedBy:req.user.id, performedByName:who, parcelId:id });
     res.json(updated);
   } catch (err) {
-    logger.error("Errore aggiornamento pacco", { error: err.message, stack: err.stack });
-    res.status(500).json({ error: "Errore durante l'aggiornamento del pacco" });
+    logger.error("Errore aggiornamento pacco", { error: err.message });
+    res.status(500).json({ error:"Errore durante l'aggiornamento del pacco" });
   }
 });
 
-// 📌 PATCH /api/parcels/:id/status - Cambia solo lo status del pacco
+// ─── PATCH /status — state machine ────────────────────────────────────────
 router.patch("/:id/status", authenticateToken, csrfProtection, validateId, async (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    const { status } = req.body;
+    const { status, note } = req.body;
+    if (!status) return res.status(400).json({ error:"Status obbligatorio" });
 
-    if (!status) {
-      return res.status(400).json({ error: "Status obbligatorio" });
-    }
-
-    // Valida che lo status sia uno dei valori enum
     const validStatuses = Object.values(ParcelStatus);
-    if (!validStatuses.includes(status)) {
-      return res.status(400).json({ 
-        error: `Status non valido. Valori consentiti: ${validStatuses.join(", ")}` 
-      });
-    }
+    if (!validStatuses.includes(status))
+      return res.status(400).json({ error:`Status non valido: ${validStatuses.join(", ")}` });
 
-    // Valida i cambi di stato per ruolo
-    const parcel = await prisma.parcel.findUnique({ where: { id } });
-    if (!parcel) {
-      return res.status(404).json({ error: "Pacco non trovato" });
-    }
+    const parcel = await prisma.parcel.findUnique({ where:{ id } });
+    if (!parcel) return res.status(404).json({ error:"Pacco non trovato" });
 
     const userRole = req.user?.role?.toLowerCase();
     const currentStatus = parcel.status;
 
-    // Regole di transizione per ruolo
-    const statusTransitions = {
-      admin: ["PENDING", "ASSIGNED", "PICKED_UP", "IN_TRANSIT", "DELIVERED", "FAILED", "RETURNED"],
-      driver: {
-        "ASSIGNED": ["PICKED_UP"],
-        "PICKED_UP": ["IN_TRANSIT"],
-        "IN_TRANSIT": ["DELIVERED", "FAILED"],
-        "FAILED": ["RETURNED"],
-        "DELIVERED": []  // Terminal state
-      },
-      dispatcher: ["PENDING", "ASSIGNED", "PICKED_UP", "IN_TRANSIT"]
-    };
-
-    // Verifica permesso di cambio stato
     if (userRole === "driver") {
-      const allowedTransitions = statusTransitions.driver[currentStatus] || [];
-      if (!allowedTransitions.includes(status)) {
-        return res.status(403).json({ 
-          error: `Non puoi passare da ${currentStatus} a ${status}. Transizioni consentite: ${allowedTransitions.join(", ")}` 
-        });
-      }
+      const allowed = STATUS_TRANSITIONS.driver[currentStatus] || [];
+      if (!allowed.includes(status))
+        return res.status(403).json({ error:`Transizione non consentita: ${currentStatus} → ${status}. Consentite: ${allowed.join(", ")||'nessuna'}` });
     } else if (userRole === "dispatcher") {
-      const allowedStatuses = statusTransitions.dispatcher;
-      if (!allowedStatuses.includes(status)) {
-        return res.status(403).json({ 
-          error: `Dispatcher può impostare solo: ${allowedStatuses.join(", ")}` 
-        });
-      }
+      if (!STATUS_TRANSITIONS.dispatcher.includes(status))
+        return res.status(403).json({ error:`Dispatcher può impostare solo: ${STATUS_TRANSITIONS.dispatcher.join(", ")}` });
     } else if (userRole !== "admin") {
-      return res.status(403).json({ error: "Non autorizzato a cambiare lo status" });
+      return res.status(403).json({ error:"Non autorizzato a cambiare lo status" });
     }
 
-    // Aggiorna lo status
-    const updatedParcel = await prisma.parcel.update({
-      where: { id },
-      data: { status }
-    });
+    const extraData = status === 'DELIVERED' ? { deliveredAt: new Date() } : {};
+    const updatedParcel = await prisma.parcel.update({ where:{ id }, data:{ status, ...extraData } });
+
+    const who = `${req.user.name||''} ${req.user.surname||''}`.trim() || req.user.email;
+    await logAction({ entityType:'parcel', entityId:id, action:'status_change', oldValue:{ status:currentStatus }, newValue:{ status }, performedBy:req.user.id, performedByName:who, note:note||null, parcelId:id });
+
+    const notifTitle = `Pacco ${parcel.code} aggiornato`;
+    const notifMsg = `Stato cambiato da "${STATUS_LABELS[currentStatus]||currentStatus}" a "${STATUS_LABELS[status]||status}"${note?`: ${note}`:''}`;
+    await notifyAdmins({ title:notifTitle, message:notifMsg, type:statusType(status), parcelId:id });
+
+    if (parcel.waybillId) {
+      const waybill = await prisma.waybill.findUnique({ where:{ id:parcel.waybillId }, include:{ route:{ select:{ driverId:true } } } });
+      if (waybill?.route?.driverId && waybill.route.driverId !== req.user.id)
+        await sendNotification({ userId:waybill.route.driverId, title:notifTitle, message:notifMsg, type:statusType(status), parcelId:id });
+    }
+
+    if (global.io) global.io.to('fleet').emit('parcelStatusChanged', { parcelId:id, code:parcel.code, oldStatus:currentStatus, newStatus:status, changedBy:who, timestamp:new Date().toISOString() });
 
     res.json(updatedParcel);
   } catch (err) {
     logger.error("Errore cambio status pacco", { error: err.message, stack: err.stack });
-    res.status(500).json({ error: "Errore durante il cambio dello status" });
+    res.status(500).json({ error:"Errore durante il cambio dello status" });
   }
 });
 
-// 🗑️ DELETE: elimina pacco
+// ─── PUT /mark-delivered — driver confirms delivery (photo + signature) ───
+router.put("/:id/mark-delivered", authenticateToken, validateId, uploadDelivery.fields([
+  { name:'photo', maxCount:1 }, { name:'signature', maxCount:1 },
+]), async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const userRole = req.user?.role?.toLowerCase();
+    if (!['driver','admin'].includes(userRole))
+      return res.status(403).json({ error:"Solo driver o admin possono confermare consegne" });
+
+    const parcel = await prisma.parcel.findUnique({ where:{ id } });
+    if (!parcel) return res.status(404).json({ error:"Pacco non trovato" });
+    if (parcel.status === 'DELIVERED') return res.status(409).json({ error:"Pacco già consegnato" });
+
+    if (userRole === 'driver') {
+      const allowed = STATUS_TRANSITIONS.driver[parcel.status] || [];
+      if (!allowed.includes('DELIVERED'))
+        return res.status(403).json({ error:`Non puoi consegnare un pacco in stato "${parcel.status}". Stato richiesto: IN_TRANSIT.` });
+    }
+
+    const { notes, location } = req.body;
+    let locationParsed = null;
+    try { locationParsed = location ? JSON.parse(location) : null; } catch {}
+
+    const base = process.env.BASE_URL || 'http://localhost:3000';
+    const photoUrl = req.files?.photo?.[0] ? `${base}/uploads/deliveries/${req.files.photo[0].filename}` : null;
+    const signatureUrl = req.files?.signature?.[0] ? `${base}/uploads/deliveries/${req.files.signature[0].filename}` : null;
+
+    const updated = await prisma.parcel.update({
+      where:{ id },
+      data:{
+        status:'DELIVERED', deliveredAt: new Date(),
+        trackingNotes: notes || parcel.trackingNotes,
+        ...(photoUrl && { proofPhotoUrl: photoUrl }),
+        ...(signatureUrl && { signatureUrl }),
+        ...(locationParsed && { deliveryLocation: locationParsed }),
+      },
+    });
+
+    const who = `${req.user.name||''} ${req.user.surname||''}`.trim() || req.user.email;
+    await logAction({ entityType:'parcel', entityId:id, action:'status_change', oldValue:{ status:parcel.status }, newValue:{ status:'DELIVERED', hasPhoto:!!photoUrl, hasSignature:!!signatureUrl, location:locationParsed }, performedBy:req.user.id, performedByName:who, note:notes||'Confermato da driver', parcelId:id });
+
+    await notifyAdmins({ title:`✅ Pacco ${parcel.code} consegnato`, message:`Il driver ${who} ha confermato la consegna a ${parcel.recipientName}${locationParsed?` (GPS: ${locationParsed.latitude?.toFixed(4)}, ${locationParsed.longitude?.toFixed(4)})`:''}.`, type:'success', parcelId:id });
+
+    if (global.io) global.io.to('fleet').emit('parcelStatusChanged', { parcelId:id, code:parcel.code, oldStatus:parcel.status, newStatus:'DELIVERED', changedBy:who, hasProof:!!photoUrl, timestamp:new Date().toISOString() });
+
+    res.json({ success:true, parcel:updated });
+  } catch (err) {
+    logger.error("Errore mark-delivered", { error: err.message, stack: err.stack });
+    res.status(500).json({ error:"Errore durante la conferma consegna" });
+  }
+});
+
+// ─── POST /auto-assign ────────────────────────────────────────────────────
+router.post("/auto-assign", authenticateToken, csrfProtection, requireAdmin, async (req, res) => {
+  try {
+    const pendingParcels = await prisma.parcel.findMany({ where:{ status:'PENDING', waybillId:null } });
+    const activeRoutes = await prisma.route.findMany({
+      where:{ status:{ in:['planned','active','in_progress'] } },
+      include:{ waybills:{ include:{ parcels:true } } },
+    });
+
+    if (activeRoutes.length === 0)
+      return res.json({ success:true, assigned:0, message:'Nessuna rotta attiva disponibile' });
+
+    let assigned = 0;
+    const assignments = [];
+
+    for (const parcel of pendingParcels) {
+      const city = parcel.recipientCity?.toLowerCase().trim();
+      if (!city) continue;
+
+      const matchingRoute = activeRoutes.find(r =>
+        r.destination?.toLowerCase().includes(city) ||
+        city.includes(r.destination?.toLowerCase().trim()||'')
+      );
+      if (!matchingRoute) continue;
+
+      let waybill = matchingRoute.waybills[0];
+      if (!waybill) {
+        const admin = await prisma.user.findFirst({ where:{ role:{ name:'admin' }, is_deleted:false } });
+        waybill = await prisma.waybill.create({
+          data:{ code:`WB-AUTO-${Date.now()}-${matchingRoute.id}`, userId:admin?.id||req.user.id, routeId:matchingRoute.id },
+        });
+        matchingRoute.waybills.push({ ...waybill, parcels:[] });
+      }
+
+      await prisma.parcel.update({ where:{ id:parcel.id }, data:{ waybillId:waybill.id, status:'ASSIGNED' } });
+
+      const who = `${req.user.name||''} ${req.user.surname||''}`.trim() || req.user.email;
+      await logAction({ entityType:'parcel', entityId:parcel.id, action:'status_change', oldValue:{ status:'PENDING' }, newValue:{ status:'ASSIGNED', waybillId:waybill.id, routeId:matchingRoute.id }, performedBy:req.user.id, performedByName:who, note:`Auto-assegnato a rotta ${matchingRoute.origin} → ${matchingRoute.destination}`, parcelId:parcel.id });
+
+      if (matchingRoute.driverId)
+        await sendNotification({ userId:matchingRoute.driverId, title:'📦 Nuovo pacco assegnato', message:`Il pacco ${parcel.code} (${parcel.recipientName} - ${parcel.recipientCity}) è stato assegnato alla tua rotta.`, type:'info', parcelId:parcel.id });
+
+      assigned++;
+      assignments.push({ parcelId:parcel.id, parcelCode:parcel.code, recipientCity:parcel.recipientCity, routeId:matchingRoute.id, routeDestination:matchingRoute.destination, waybillId:waybill.id });
+    }
+
+    if (global.io && assigned > 0) global.io.to('fleet').emit('parcelsAutoAssigned', { count:assigned, assignments });
+
+    res.json({ success:true, assigned, total:pendingParcels.length, assignments });
+  } catch (err) {
+    logger.error("Errore auto-assign", { error: err.message, stack: err.stack });
+    res.status(500).json({ error:"Errore durante l'assegnazione automatica" });
+  }
+});
+
+// ─── DELETE ───────────────────────────────────────────────────────────────
 router.delete("/:id", authenticateToken, csrfProtection, validateId, async (req, res) => {
   const id = parseInt(req.params.id);
   try {
-    const parcel = await prisma.parcel.findUnique({ where: { id } });
-    if (!parcel) {
-      return res.status(404).json({ error: "Pacco non trovato" });
-    }
+    const parcel = await prisma.parcel.findUnique({ where:{ id } });
+    if (!parcel) return res.status(404).json({ error:"Pacco non trovato" });
 
     await prisma.$transaction(async (tx) => {
-      if (parcel.waybillId) {
-        await tx.parcel.update({
-          where: { id },
-          data: {
-            waybillId: null,
-            status: "PENDING"
-          }
-        });
-      }
-
-      await tx.parcel.delete({ where: { id } });
+      if (parcel.waybillId) await tx.parcel.update({ where:{ id }, data:{ waybillId:null, status:"PENDING" } });
+      await tx.notification.deleteMany({ where:{ parcelId:id } });
+      await tx.auditLog.deleteMany({ where:{ parcelId:id } });
+      await tx.parcel.delete({ where:{ id } });
     });
 
-    res.json({ message: "Pacco eliminato" });
+    res.json({ message:"Pacco eliminato" });
   } catch (err) {
     logger.error("Errore eliminazione pacco", { error: err.message, stack: err.stack });
-    res.status(500).json({ error: "Errore durante l'eliminazione" });
+    res.status(500).json({ error:"Errore durante l'eliminazione" });
   }
 });
 

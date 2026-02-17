@@ -20,6 +20,7 @@ export default function Dashboard() {
   const [warehouseStats, setWarehouseStats] = useState({ pending: 0, assigned: 0 });
   const [recentDocuments, setRecentDocuments] = useState([]);
   const [alerts, setAlerts] = useState([]);
+  const [expiryAlerts, setExpiryAlerts] = useState([]);   // L3
   const [isLive, setIsLive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -106,6 +107,15 @@ export default function Dashboard() {
     };
 
     fetchDashboardData();
+
+    // L3: fetch expiry alerts
+    const token = localStorage.getItem('token');
+    if (token) {
+      fetch(`${API_URL}/api/doc-expiry?days=30`, { headers: { Authorization: `Bearer ${token}` } })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => { if (d) setExpiryAlerts(d.alerts?.filter(a => a.daysLeft <= 7 || a.expired) || []); })
+        .catch(() => {});
+    }
 
     // Subscribe to real-time updates
     const socket = getSocket();
@@ -210,6 +220,26 @@ export default function Dashboard() {
                 <p className="text-blue-800">{alert.msg}</p>
               </div>
             ))}
+          </div>
+        )}
+
+        {/* L3: Document Expiry Alerts */}
+        {expiryAlerts.length > 0 && (
+          <div className="mb-6 bg-orange-50 border border-orange-300 rounded-lg p-4">
+            <div className="flex justify-between items-center mb-2">
+              <h3 className="font-bold text-orange-800">⚠️ Documenti in scadenza critica ({expiryAlerts.length})</h3>
+              <a href="/scadenzario" className="text-xs text-orange-600 underline">Vedi tutti →</a>
+            </div>
+            <div className="space-y-1">
+              {expiryAlerts.slice(0, 3).map(a => (
+                <div key={a.id} className="flex justify-between text-sm">
+                  <span>{a.expired ? '🔴' : '🟡'} <strong>{a.entity}</strong> — {a.docType}</span>
+                  <span className={`text-xs font-bold ${a.expired ? 'text-red-600' : 'text-orange-600'}`}>
+                    {a.expired ? `Scaduto da ${Math.abs(a.daysLeft)}g` : `${a.daysLeft}g`}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

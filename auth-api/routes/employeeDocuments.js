@@ -64,7 +64,7 @@ router.post(
   handleMulterError,
   async (req, res) => {
   try {
-    const { userId, type, description } = req.body;
+    const { userId, type, description, expiresAt, name } = req.body;
     const fileUrl = `/api/employee-docs/download/${req.file.filename}`;
 
     try {
@@ -78,11 +78,12 @@ router.post(
 
     const document = await prisma.employeeDocument.create({
       data: {
-        name: req.file.originalname,
+        name: name || req.file.originalname,
         type: type || req.file.originalname,
         description: description || '',
         fileUrl,
         userId: parseInt(userId),
+        ...(expiresAt ? { expiresAt: new Date(expiresAt) } : {}),
       },
     });
     res.status(201).json(document);
@@ -95,7 +96,7 @@ router.post(
 router.patch('/:id/rename', authenticateToken, csrfProtection, async (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    const { newName } = req.body;
+    const { newName, expiresAt: newExpiresAt } = req.body;
 
     if (!newName || !newName.trim()) {
       return res.status(400).json({ error: 'Nuovo nome richiesto' });
@@ -123,7 +124,8 @@ router.patch('/:id/rename', authenticateToken, csrfProtection, async (req, res) 
       data: {
         name: newName.trim(),
         type: ext ? ext.replace('.', '').toUpperCase() : doc.type,
-        fileUrl: `/api/employee-docs/download/${newFilename}`
+        fileUrl: `/api/employee-docs/download/${newFilename}`,
+        ...(newExpiresAt !== undefined ? { expiresAt: newExpiresAt ? new Date(newExpiresAt) : null } : {}),
       },
     });
 

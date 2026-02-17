@@ -27,6 +27,8 @@ const finesRoutes = require('./routes/fines');
 const archiveRoutes = require('./routes/archive');
 const notificationsRoutes = require('./routes/notifications');
 const reportsRoutes = require('./routes/reports');
+const auditRoutes = require('./routes/audit');
+const docExpiryRoutes = require('./routes/docExpiry');
 
 const app = express();
 const httpServer = createServer(app);
@@ -109,6 +111,8 @@ app.use('/api/fines', rateLimiters.api, cacheMiddleware(300), finesRoutes);
 app.use('/api/archive', rateLimiters.api, cacheMiddleware(600), archiveRoutes);
 app.use('/api/notifications', rateLimiters.api, notificationsRoutes);
 app.use('/api/reports', rateLimiters.api, cacheMiddleware(300), reportsRoutes);
+app.use('/api/audit', rateLimiters.api, auditRoutes);
+app.use('/api/doc-expiry', rateLimiters.api, docExpiryRoutes);
 
 // Static files
 app.use('/uploads', express.static('uploads'));
@@ -197,6 +201,15 @@ app.get('/health', (req, res) => {
 io.on('connection', (socket) => {
   logger.info('Client connected:', { socketId: socket.id });
 
+  // Join personal user room for targeted notifications
+  socket.on('authenticate', (userId) => {
+    if (userId) {
+      socket.join(`user:${userId}`);
+      socket.join('fleet'); // also in fleet room
+      logger.info('Socket authenticated', { socketId: socket.id, userId });
+    }
+  });
+
   socket.on('joinFleet', (data) => {
     socket.join('fleet');
     io.to('fleet').emit('fleetUpdate', data);
@@ -204,6 +217,10 @@ io.on('connection', (socket) => {
 
   socket.on('parcelStatusUpdate', (data) => {
     io.emit('parcelStatusChanged', data);
+  });
+
+  socket.on('locationUpdate', (data) => {
+    io.to('fleet').emit('driverLocation', { socketId: socket.id, ...data });
   });
 
   socket.on('disconnect', () => {

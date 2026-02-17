@@ -5,8 +5,8 @@ import { API_URL } from './api';
 let socket = null;
 
 export const initSocket = () => {
-  if (socket) return socket;
-  
+  if (socket?.connected) return socket;
+
   socket = io(API_URL, {
     reconnection: true,
     reconnectionDelay: 1000,
@@ -16,23 +16,26 @@ export const initSocket = () => {
 
   socket.on('connect', () => {
     console.log('✅ Socket.io connected');
+    // L3: join personal room for targeted notifications
+    const userId = localStorage.getItem('userId');
+    if (userId) socket.emit('authenticate', userId);
   });
 
-  socket.on('disconnect', () => {
-    console.log('❌ Socket.io disconnected');
-  });
+  socket.on('disconnect', () => console.log('❌ Socket.io disconnected'));
 
   socket.on('parcelStatusChanged', (data) => {
     console.log('📦 Parcel status changed:', data);
-    // Dispatch custom event for Vue/React to listen
     window.dispatchEvent(new CustomEvent('parcelStatusChanged', { detail: data }));
   });
 
-  socket.on('notificationAlert', (data) => {
-    console.log('🔔 Alert received:', data);
-    if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification(data.title, { body: data.message, icon: '/logsy-icon.png' });
-    }
+  // L3: real-time notification
+  socket.on('notification', (data) => {
+    console.log('🔔 Notification:', data);
+    window.dispatchEvent(new CustomEvent('newNotification', { detail: data }));
+  });
+
+  socket.on('parcelsAutoAssigned', (data) => {
+    window.dispatchEvent(new CustomEvent('parcelsAutoAssigned', { detail: data }));
   });
 
   return socket;
@@ -41,7 +44,5 @@ export const initSocket = () => {
 export const getSocket = () => socket;
 
 export const emitParcelUpdate = (parcelId, status) => {
-  if (socket) {
-    socket.emit('parcelStatusUpdate', { parcelId, status });
-  }
+  socket?.emit('parcelStatusUpdate', { parcelId, status });
 };

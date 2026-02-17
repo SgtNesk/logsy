@@ -16,26 +16,24 @@ export const initSocket = () => {
 
   socket.on('connect', () => {
     console.log('✅ Socket connected');
-    // Join user room for notifications
     const userId = localStorage.getItem('userId');
     if (userId) {
+      socket.emit('authenticate', userId); // join personal room (L3)
       socket.emit('joinFleet', { userId, role: 'driver' });
     }
   });
 
   socket.on('parcelStatusChanged', (data) => {
-    console.log('📦 Parcel status:', data);
+    console.log('📦 Parcel status changed:', data);
     document.dispatchEvent(new CustomEvent('parcelStatusChanged', { detail: data }));
   });
 
-  socket.on('notificationAlert', (data) => {
-    console.log('🔔 Notification:', data);
+  // L3: targeted notification from server
+  socket.on('notification', (data) => {
+    console.log('🔔 Notification received:', data);
+    document.dispatchEvent(new CustomEvent('newNotification', { detail: data }));
     if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification(data.title, {
-        body: data.message,
-        icon: '/logsy-icon-192.png',
-        badge: '/logsy-icon-192.png'
-      });
+      new Notification(data.title, { body: data.message, icon: '/logsy-icon-192.png' });
     }
   });
 
@@ -52,18 +50,10 @@ export const getSocket = () => {
 };
 
 export const emitParcelUpdate = (parcelId, status, location = null) => {
-  const socket = getSocket();
-  socket?.emit('parcelStatusUpdate', {
-    parcelId,
-    status,
-    location,
-    timestamp: new Date().toISOString()
-  });
+  const s = getSocket();
+  s?.emit('parcelStatusUpdate', { parcelId, status, location, timestamp: new Date().toISOString() });
 };
 
 export const closeSocket = () => {
-  if (socket) {
-    socket.disconnect();
-    socket = null;
-  }
+  if (socket) { socket.disconnect(); socket = null; }
 };

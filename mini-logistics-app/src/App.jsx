@@ -23,6 +23,8 @@ import UsersAdmin from './pages/UsersAdmin';
 import Refuels from './pages/Refuels';
 import Maintenance from './pages/Maintenance';
 import Fines from './pages/Fines';
+import AuditLog from './pages/AuditLog';
+import Scadenzario from './pages/Scadenzario';
 
 function App() {
   // Fetch CSRF token and initialize Socket.io on app load
@@ -85,6 +87,10 @@ function App() {
 
             {/* Administration */}
             <Route path="/users" element={<UsersAdmin />} />
+
+            {/* L3 — Audit & Scadenzario */}
+            <Route path="/audit" element={<AuditLog />} />
+            <Route path="/scadenzario" element={<Scadenzario />} />
           </Route>
 
           {/* Fallback */}

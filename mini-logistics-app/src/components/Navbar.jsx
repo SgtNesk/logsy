@@ -67,7 +67,18 @@ export default function Navbar() {
 
     fetchNotifications();
     const id = setInterval(fetchNotifications, 30000);
-    return () => clearInterval(id);
+
+    // L3: listen for real-time notification socket events
+    const onNewNotif = (e) => {
+      setUnreadCount(c => c + 1);
+      setNotifications(prev => [e.detail, ...prev].slice(0, 8));
+    };
+    window.addEventListener('newNotification', onNewNotif);
+
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('newNotification', onNewNotif);
+    };
   }, []);
 
   const handleLogout = () => {
@@ -86,6 +97,8 @@ export default function Navbar() {
     { label: "Magazzino", icon: "📦", href: "/warehouse" },
     { label: "Archivio", icon: "📚", href: "/archivio" },
     { label: "Report", icon: "📈", href: "/report" },
+    { label: "Audit Log", icon: "📋", href: "/audit" },
+    { label: "Scadenzario", icon: "📅", href: "/scadenzario" },
   ];
 
   const visibleItems = navItems;
