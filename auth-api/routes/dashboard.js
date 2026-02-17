@@ -30,14 +30,14 @@ router.get('/kpi', authenticateToken, async (req, res) => {
     // Rotte attive
     const activeRoutesCount = await prisma.route.count({
       where: {
-        status: { in: ['PENDING', 'ASSIGNED', 'IN_TRANSIT'] },
+        status: { in: ['planned', 'assigned', 'in_transit'] },
       },
     });
 
     // Veicoli attivi
     const activeVehiclesCount = await prisma.vehicle.count({
       where: {
-        status: 'ACTIVE',
+        status: 'attivo',
       },
     });
 
@@ -72,14 +72,14 @@ router.get('/recent-routes', authenticateToken, async (req, res) => {
   try {
     const routes = await prisma.route.findMany({
       where: {
-        status: { in: ['PENDING', 'ASSIGNED', 'IN_TRANSIT'] },
+        status: { in: ['planned', 'assigned', 'in_transit'] },
       },
       orderBy: {
-        createdAt: 'desc',
+        departure_time: 'desc',
       },
       take: 5,
       include: {
-        assignedDriver: {
+        driver: {
           select: { name: true },
         },
       },
@@ -105,7 +105,7 @@ router.get('/recent-parcels', authenticateToken, async (req, res) => {
       take: 5,
       select: {
         id: true,
-        recipient: true,
+        recipientName: true,
         status: true,
         createdAt: true,
         weight: true,
@@ -127,14 +127,14 @@ router.get('/active-vehicles', authenticateToken, async (req, res) => {
   try {
     const vehicles = await prisma.vehicle.findMany({
       where: {
-        status: 'ACTIVE',
+        status: 'attivo',
       },
       take: 5,
       select: {
         plate: true,
         model: true,
         status: true,
-        currentKm: true,
+        total_km: true,
       },
     });
 
@@ -185,28 +185,38 @@ router.get('/recent-documents', authenticateToken, async (req, res) => {
       take: 5,
       select: {
         id: true,
-        documentType: true,
-        expiryDate: true,
+        type: true,
         createdAt: true,
         vehicle: { select: { plate: true } },
       },
     });
 
     const employeeDocs = await prisma.employeeDocument.findMany({
-      orderBy: { createdAt: 'desc' },
+      orderBy: { uploadDate: 'desc' },
       take: 5,
       select: {
         id: true,
-        documentType: true,
-        expiryDate: true,
-        createdAt: true,
-        employee: { select: { name: true } },
+        name: true,
+        type: true,
+        uploadDate: true,
+        user: { select: { name: true } },
       },
     });
 
-    const allDocs = [...vehicleDocs, ...employeeDocs]
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, 5);
+    const normalizedVehicleDocs = vehicleDocs.map((doc) => ({
+      ...doc,
+      sortDate: doc.createdAt
+    }));
+
+    const normalizedEmployeeDocs = employeeDocs.map((doc) => ({
+      ...doc,
+      sortDate: doc.uploadDate
+    }));
+
+    const allDocs = [...normalizedVehicleDocs, ...normalizedEmployeeDocs]
+      .sort((a, b) => b.sortDate - a.sortDate)
+      .slice(0, 5)
+      .map(({ sortDate, ...doc }) => doc);
 
     res.json(allDocs);
   } catch (error) {

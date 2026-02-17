@@ -1,6 +1,7 @@
 const express = require('express');
 const { PrismaClient } = require('@prisma/client');
 const { authenticateToken } = require('../middleware/auth');
+const { validateId, validateSearch } = require('../middleware/validation');
 
 const router = express.Router();
 const prisma = new PrismaClient();
@@ -11,7 +12,7 @@ const protectEmployee = async (req, res, next) => {
   const targetId = parseInt(req.params.id);
 
   // Admin vede tutto
-  if (user.role === 'Admin') {
+  if (user.role?.toLowerCase() === 'admin') {
     return next();
   }
 
@@ -28,10 +29,10 @@ const protectEmployee = async (req, res, next) => {
  * Lista dipendenti (solo DRIVER/OPERATOR, admin vede tutto)
  * Query params: search (nome/email), role (DRIVER), status (attivo/inattivo)
  */
-router.get('/', authenticateToken, async (req, res) => {
+router.get('/', authenticateToken, validateSearch, async (req, res) => {
   try {
     // Solo admin vede lista completa, driver vede redirect a /employees/me
-    if (req.user.role === 'Driver') {
+    if (req.user.role?.toLowerCase() === 'driver') {
       return res.status(403).json({ error: 'Use /api/employees/me for your profile' });
     }
 
@@ -148,7 +149,7 @@ router.get('/me', authenticateToken, async (req, res) => {
  * GET /api/employees/:id
  * Dettaglio dipendente (admin o self)
  */
-router.get('/:id', authenticateToken, protectEmployee, async (req, res) => {
+router.get('/:id', authenticateToken, validateId, protectEmployee, async (req, res) => {
   try {
     const employee = await prisma.user.findUnique({
       where: { id: parseInt(req.params.id) },
@@ -195,9 +196,9 @@ router.get('/:id', authenticateToken, protectEmployee, async (req, res) => {
  * PATCH /api/employees/:id/metrics
  * Aggiorna metriche KPI (admin only)
  */
-router.patch('/:id/metrics', authenticateToken, async (req, res) => {
+router.patch('/:id/metrics', authenticateToken, validateId, async (req, res) => {
   try {
-    if (req.user.role !== 'Admin') {
+    if (req.user.role?.toLowerCase() !== 'admin') {
       return res.status(403).json({ error: 'Only admin can update metrics' });
     }
 

@@ -69,6 +69,7 @@ app.use(apiLimiter);
 const allowedOrigins = [
   process.env.FRONTEND_URL || 'http://localhost:8080',
   'http://localhost:5173',
+  'http://localhost:5174',
   'http://localhost:8080'
 ];
 
@@ -132,54 +133,6 @@ app.get('/api/me', authenticateToken, async (req, res) => {
   } catch (err) {
     console.error("Errore in /api/me:", err);
     res.status(500).json({ error: 'Errore interno al server' });
-  }
-});
-
-// ✅ /api/vehicles - tutti i veicoli attivi
-app.get('/api/vehicles', authenticateToken, async (req, res) => {
-  try {
-    const vehicles = await prisma.vehicle.findMany({
-      where: { status: 'attivo' },
-      select: { id: true, model: true, plate: true }
-    });
-
-    res.json(vehicles);
-  } catch (err) {
-    console.error("Errore in /api/vehicles:", err);
-    res.status(500).json({ message: 'Errore interno' });
-  }
-});
-
-// ✅ /api/vehicles/:plate - dettaglio veicolo
-app.get('/api/vehicles/:plate', authenticateToken, async (req, res) => {
-  const { plate } = req.params;
-  console.log("📥 Targa richiesta:", plate);
-
-  try {
-    const vehicle = await prisma.vehicle.findUnique({
-      where: { plate },
-      include: {
-        assigned_user: {
-          select: { id: true, name: true, surname: true, email: true }
-        },
-        refuels: true,
-        maintenances: true,
-        fines: true,
-        routes: true,
-        documents: true
-      }
-    });
-
-    if (!vehicle) {
-      console.log("⚠️ Nessun veicolo trovato per:", plate);
-      return res.status(404).json({ error: "Veicolo non trovato" });
-    }
-
-    console.log("✅ Veicolo trovato:", vehicle);
-    res.json(vehicle);
-  } catch (err) {
-    console.error("❌ Errore nel recupero del veicolo:", err);
-    res.status(500).json({ error: "Errore interno del server" });
   }
 });
 

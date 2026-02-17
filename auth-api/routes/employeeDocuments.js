@@ -1,24 +1,11 @@
 const express = require('express');
 const router = express.Router();
-const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const { authenticateToken } = require('../middleware/auth');
-
-// 📁 Setup storage Multer
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, 'uploads/employees/');
-  },
-  filename: (req, file, cb) => {
-    const uniqueName = `${Date.now()}-${file.originalname}`;
-    cb(null, uniqueName);
-  },
-});
-
-const upload = multer({ storage });
+const { uploadEmployeeDoc, handleMulterError, validateFileContent } = require('../middleware/fileUpload');
 
 // 📄 GET documenti di un dipendente
 router.get('/:userId', authenticateToken, async (req, res) => {
@@ -26,7 +13,7 @@ router.get('/:userId', authenticateToken, async (req, res) => {
     const userId = parseInt(req.params.userId);
     const docs = await prisma.employeeDocument.findMany({
       where: { userId },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { uploadDate: 'desc' }
     });
     res.json(docs);
   } catch (err) {
@@ -58,10 +45,24 @@ router.get('/download/:filename', authenticateToken, async (req, res) => {
 });
 
 // 📄 POST /api/employee-docs - Upload documento
-router.post('/', authenticateToken, upload.single('file'), async (req, res) => {
+router.post(
+  '/',
+  authenticateToken,
+  uploadEmployeeDoc.single('file'),
+  handleMulterError,
+  async (req, res) => {
   try {
     const { userId, type, description } = req.body;
     const fileUrl = `/api/employee-docs/download/${req.file.filename}`;
+
+    try {
+      await validateFileContent(req.file.path);
+    } catch (error) {
+      if (fs.existsSync(req.file.path)) {
+        fs.unlinkSync(req.file.path);
+      }
+      return res.status(400).json({ error: error.message });
+    }
 
     const document = await prisma.employeeDocument.create({
       data: {

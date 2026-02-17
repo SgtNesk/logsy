@@ -34,7 +34,7 @@ router.post("/create", authenticateToken, requireAdmin, async (req, res) => {
       data: {
         origin,
         destination,
-        status: "planning",
+        status: "planned",
         departure_time,
         arrival_time,
       },
@@ -52,9 +52,9 @@ router.post("/create", authenticateToken, requireAdmin, async (req, res) => {
     // Step 3: Associa i parcels al waybill
     await prisma.parcel.updateMany({
       where: { id: { in: parcelIds.map(id => parseInt(id)) } },
-      data: { 
+      data: {
         waybillId: waybill.id,
-        status: "assigned" 
+        status: "ASSIGNED"
       },
     });
 

@@ -3,6 +3,7 @@ const express = require("express");
 const router = express.Router();
 const { PrismaClient, ParcelStatus } = require("@prisma/client");
 const { authenticateToken } = require("../middleware/auth");
+const { validateId } = require("../middleware/validation");
 
 const prisma = new PrismaClient();
 
@@ -78,7 +79,7 @@ router.post("/", authenticateToken, async (req, res) => {
 });
 
 // ✏️ PUT: aggiorna un pacco (tutti i campi)
-router.put("/:id", authenticateToken, async (req, res) => {
+router.put("/:id", authenticateToken, validateId, async (req, res) => {
   const id = parseInt(req.params.id);
   try {
     const updated = await prisma.parcel.update({
@@ -93,7 +94,7 @@ router.put("/:id", authenticateToken, async (req, res) => {
 });
 
 // 📌 PATCH /api/parcels/:id/status - Cambia solo lo status del pacco
-router.patch("/:id/status", authenticateToken, async (req, res) => {
+router.patch("/:id/status", authenticateToken, validateId, async (req, res) => {
   try {
     const id = parseInt(req.params.id);
     const { status } = req.body;
@@ -165,7 +166,7 @@ router.patch("/:id/status", authenticateToken, async (req, res) => {
 });
 
 // 🗑️ DELETE: elimina pacco
-router.delete("/:id", authenticateToken, async (req, res) => {
+router.delete("/:id", authenticateToken, validateId, async (req, res) => {
   const id = parseInt(req.params.id);
   try {
     await prisma.parcel.delete({ where: { id } });
