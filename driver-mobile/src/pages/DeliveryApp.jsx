@@ -1,7 +1,21 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { API_URL, fetchAPI } from '../utils/api';
+import { fetchAPI } from '../utils/api';
 import { initSocket, getSocket } from '../utils/socket';
+
+const STATUS_LABELS = {
+  PENDING: 'In attesa', ASSIGNED: 'Assegnato', PICKED_UP: 'Ritirato',
+  IN_TRANSIT: 'In transito', DELIVERED: 'Consegnato', FAILED: 'Fallito', RETURNED: 'Reso',
+};
+const STATUS_COLORS = {
+  PENDING: 'bg-yellow-100 text-yellow-800',
+  ASSIGNED: 'bg-purple-100 text-purple-800',
+  PICKED_UP: 'bg-orange-100 text-orange-800',
+  IN_TRANSIT: 'bg-blue-100 text-blue-800',
+  DELIVERED: 'bg-green-100 text-green-800',
+  FAILED: 'bg-red-100 text-red-800',
+  RETURNED: 'bg-gray-100 text-gray-700',
+};
 
 export default function DeliveryApp() {
   const [parcels, setParcels] = useState([]);
@@ -108,24 +122,21 @@ export default function DeliveryApp() {
               }`}
             >
               <div className="flex justify-between items-start mb-2">
-                <h3 className="font-bold text-gray-800">#{parcel.id.slice(0, 8)}</h3>
-                <span className={`text-xs px-2.5 py-1 rounded-full font-semibold ${
-                  parcel.status === 'PENDING' ? 'bg-yellow-100 text-yellow-800' :
-                  parcel.status === 'IN_TRANSIT' ? 'bg-blue-100 text-blue-800' :
-                  parcel.status === 'DELIVERED' ? 'bg-green-100 text-green-800' :
-                  'bg-gray-100 text-gray-800'
-                }`}>
-                  {parcel.status}
+                <h3 className="font-bold text-gray-800">#{parcel.code}</h3>
+                <span className={`text-xs px-2.5 py-1 rounded-full font-semibold ${STATUS_COLORS[parcel.status] || 'bg-gray-100 text-gray-800'}`}>
+                  {STATUS_LABELS[parcel.status] || parcel.status}
                 </span>
               </div>
 
               <p className="text-sm font-medium text-gray-700">{parcel.recipientName}</p>
-              <p className="text-xs text-gray-600 mt-1">{parcel.recipientAddress}</p>
+              <p className="text-xs text-gray-600 mt-1">{parcel.recipientAddress}, {parcel.recipientCity}</p>
               <p className="text-xs text-gray-500 mt-2">📞 {parcel.recipientPhone}</p>
 
-              {parcel.status !== 'DELIVERED' && (
-                <button className="mt-3 w-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2 rounded transition">
-                  📦 Deliver
+              {parcel.status !== 'DELIVERED' && parcel.status !== 'RETURNED' && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); navigate(`/delivery/${parcel.id}`); }}
+                  className="mt-3 w-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2 rounded transition">
+                  📦 Gestisci consegna
                 </button>
               )}
             </div>
