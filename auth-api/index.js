@@ -134,38 +134,50 @@ app.get('/api/me', authenticateToken, async (req, res) => {
 });
 
 // /api/my-deliveries - Get parcels for current driver
+// Parcels reach drivers through: Parcel → Waybill → Route → driver
 app.get('/api/my-deliveries', authenticateToken, async (req, res) => {
   try {
     const parcels = await prisma.parcel.findMany({
       where: {
-        driverId: req.user.id,
-        is_deleted: false
+        waybill: {
+          route: {
+            driverId: req.user.id
+          }
+        }
       },
       include: {
-        vehicle: true,
-        route: true,
-        receiver: { select: { name: true, email: true, phone: true } }
+        waybill: {
+          include: {
+            route: {
+              include: {
+                vehicle: { select: { plate: true, model: true } }
+              }
+            }
+          }
+        }
       },
       orderBy: { createdAt: 'desc' }
     });
-    
+
     res.json({
       success: true,
       count: parcels.length,
       parcels: parcels.map(p => ({
         id: p.id,
-        recipientName: p.receiver?.name || p.receiverName,
-        recipientEmail: p.receiver?.email,
-        recipientPhone: p.receiver?.phone || p.receiverPhone,
-        recipientAddress: p.deliveryAddress,
+        code: p.code,
+        description: p.description,
+        recipientName: p.recipientName,
+        recipientPhone: p.recipientPhone,
+        recipientAddress: p.recipientAddress,
+        recipientCity: p.recipientCity,
         weight: p.weight,
         status: p.status,
-        priority: p.priority,
         createdAt: p.createdAt,
-        dueDate: p.dueDate,
-        notes: p.notes,
-        vehicle: p.vehicle?.licensePlate,
-        route: p.route?.name
+        deliveredAt: p.deliveredAt,
+        trackingNotes: p.trackingNotes,
+        routeOrder: p.routeOrder,
+        vehicle: p.waybill?.route?.vehicle?.plate || null,
+        route: p.waybill?.route ? `${p.waybill.route.origin} → ${p.waybill.route.destination}` : null
       }))
     });
   } catch (err) {

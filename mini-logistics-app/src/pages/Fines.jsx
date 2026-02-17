@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import Layout from "../components/Layout";
-import { API_URL } from "../utils/api";
+import { API_URL, getCSRFToken, fetchCSRFToken } from "../utils/api";
 
 export default function Fines() {
   const [fines, setFines] = useState([]);
@@ -65,7 +65,8 @@ export default function Fines() {
     e.preventDefault();
     
     try {
-      const csrfToken = window.csrfToken || localStorage.getItem('csrfToken');
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
       const response = await fetch(`${API_URL}/api/fines`, {
         method: "POST",
         headers: {
@@ -73,7 +74,6 @@ export default function Fines() {
           Authorization: `Bearer ${token}`,
           "X-CSRF-Token": csrfToken
         },
-        credentials: "include",
         body: JSON.stringify(formData),
       });
 
@@ -96,7 +96,8 @@ export default function Fines() {
 
   const handleTogglePaid = async (id, currentPaid) => {
     try {
-      const csrfToken = window.csrfToken || localStorage.getItem('csrfToken');
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
       const response = await fetch(`${API_URL}/api/fines/${id}`, {
         method: "PATCH",
         headers: {
@@ -104,7 +105,6 @@ export default function Fines() {
           Authorization: `Bearer ${token}`,
           "X-CSRF-Token": csrfToken
         },
-        credentials: "include",
         body: JSON.stringify({ paid: !currentPaid }),
       });
 
@@ -120,14 +120,14 @@ export default function Fines() {
     if (!confirm("Sei sicuro di voler eliminare questa multa?")) return;
 
     try {
-      const csrfToken = window.csrfToken || localStorage.getItem('csrfToken');
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
       const response = await fetch(`${API_URL}/api/fines/${id}`, {
         method: "DELETE",
         headers: {
           Authorization: `Bearer ${token}`,
           "X-CSRF-Token": csrfToken
-        },
-        credentials: "include"
+        }
       });
 
       if (!response.ok) throw new Error("Errore eliminazione");

@@ -10,6 +10,9 @@ RUN if [ "$INSTALL_DEV" = "true" ]; then npm install; else npm install --product
 
 COPY . .
 
+# Regenerate Prisma client to ensure it matches the final schema
+RUN npx prisma generate
+
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \

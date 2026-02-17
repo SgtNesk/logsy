@@ -49,7 +49,7 @@ router.get('/count/unread', authenticateToken, async (req, res) => {
 // Mark notification as read
 router.put('/:id/read', authenticateToken, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = parseInt(req.params.id);
     const userId = req.user.id;
 
     const notification = await prisma.notification.updateMany({
@@ -84,7 +84,7 @@ router.put('/read/all', authenticateToken, async (req, res) => {
 // Delete notification
 router.delete('/:id', authenticateToken, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = parseInt(req.params.id);
     const userId = req.user.id;
 
     await prisma.notification.deleteMany({

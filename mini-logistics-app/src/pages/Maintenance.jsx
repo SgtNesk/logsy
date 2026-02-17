@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import Layout from "../components/Layout";
-import { API_URL } from "../utils/api";
+import { API_URL, getCSRFToken, fetchCSRFToken } from "../utils/api";
 
 export default function Maintenance() {
   const [maintenances, setMaintenances] = useState([]);
@@ -61,7 +61,8 @@ export default function Maintenance() {
     e.preventDefault();
     
     try {
-      const csrfToken = window.csrfToken || localStorage.getItem('csrfToken');
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
       const response = await fetch(`${API_URL}/api/maintenance`, {
         method: "POST",
         headers: {
@@ -69,7 +70,6 @@ export default function Maintenance() {
           Authorization: `Bearer ${token}`,
           "X-CSRF-Token": csrfToken
         },
-        credentials: "include",
         body: JSON.stringify(formData),
       });
 
@@ -94,14 +94,14 @@ export default function Maintenance() {
     if (!confirm("Sei sicuro di voler eliminare questa manutenzione?")) return;
 
     try {
-      const csrfToken = window.csrfToken || localStorage.getItem('csrfToken');
+      let csrfToken = getCSRFToken();
+      if (!csrfToken) csrfToken = await fetchCSRFToken();
       const response = await fetch(`${API_URL}/api/maintenance/${id}`, {
         method: "DELETE",
         headers: {
           Authorization: `Bearer ${token}`,
           "X-CSRF-Token": csrfToken
-        },
-        credentials: "include"
+        }
       });
 
       if (!response.ok) throw new Error("Errore eliminazione");
