@@ -33,8 +33,9 @@ const csrfProtection = (req, res, next) => {
     return next();
   }
   
-  // Get session ID from authentication or cookie
-  const sessionId = req.user?.id || req.ip;
+  // Always key on req.ip so the token issued on /csrf-token (no JWT) and the
+  // token validated here (JWT already decoded) use the same stable identifier.
+  const sessionId = req.ip;
   
   // Check CSRF token from header or body
   const token = req.headers['x-csrf-token'] || req.body?.csrfToken;
@@ -48,7 +49,7 @@ const csrfProtection = (req, res, next) => {
 
 // Middleware to add CSRF token to response
 const addCSRFToken = (req, res, next) => {
-  const sessionId = req.user?.id || req.ip;
+  const sessionId = req.ip;
   const token = generateCSRFToken(sessionId);
   
   res.locals.csrfToken = token;

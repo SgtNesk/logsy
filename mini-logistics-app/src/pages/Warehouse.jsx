@@ -32,6 +32,9 @@ export default function Warehouse() {
   const [showQRParcel, setShowQRParcel] = useState(null);
   const [autoAssigning, setAutoAssigning] = useState(false);
   const [autoAssignResult, setAutoAssignResult] = useState(null);
+  const [success, setSuccess] = useState("");
+  const [sortField, setSortField] = useState("createdAt");
+  const [sortDir, setSortDir] = useState("desc");
   const qrRef = useRef();
 
   const token = localStorage.getItem("token");
@@ -141,6 +144,8 @@ export default function Warehouse() {
       const result = await response.json();
       if (!response.ok) throw new Error(result?.error || "Errore cambio status");
 
+      setSuccess("Stato aggiornato con successo.");
+      setTimeout(() => setSuccess(""), 3000);
       await fetchParcels();
       setEditingStatusId(null);
       setNewStatus("");
@@ -156,11 +161,56 @@ export default function Warehouse() {
     if (!window.confirm("Sei sicuro di voler eliminare questo pacco?")) return;
     try {
       await deleteParcel(id);
+      setSuccess("Pacco eliminato con successo.");
+      setTimeout(() => setSuccess(""), 3000);
       await fetchParcels();
     } catch (err) {
       console.error("Errore durante l'eliminazione:", err.message);
       setError("Errore durante l'eliminazione del pacco.");
     }
+  };
+
+  // Sorting helper
+  const handleSort = (field) => {
+    if (sortField === field) {
+      setSortDir(d => d === "asc" ? "desc" : "asc");
+    } else {
+      setSortField(field);
+      setSortDir("asc");
+    }
+  };
+
+  const sortedParcels = [...parcels].sort((a, b) => {
+    let av = a[sortField], bv = b[sortField];
+    if (av == null) av = "";
+    if (bv == null) bv = "";
+    // Date fields
+    if (sortField === "createdAt" || sortField === "updatedAt") {
+      av = new Date(av).getTime() || 0;
+      bv = new Date(bv).getTime() || 0;
+      return sortDir === "asc" ? av - bv : bv - av;
+    }
+    // Numeric
+    if (typeof av === "number" && typeof bv === "number") {
+      return sortDir === "asc" ? av - bv : bv - av;
+    }
+    // String
+    const cmp = String(av).localeCompare(String(bv), "it", { sensitivity: "base" });
+    return sortDir === "asc" ? cmp : -cmp;
+  });
+
+  const SortTh = ({ field, children, className = "" }) => {
+    const active = sortField === field;
+    const arrow = active ? (sortDir === "asc" ? " ▲" : " ▼") : " ⇅";
+    return (
+      <th
+        className={`cursor-pointer select-none hover:bg-gray-200 ${active ? "text-blue-700" : ""} ${className}`}
+        onClick={() => handleSort(field)}
+        title={`Ordina per ${children}`}
+      >
+        {children}<span className="text-xs opacity-60">{arrow}</span>
+      </th>
+    );
   };
 
   const handleCreateRoute = async () => {
@@ -201,6 +251,8 @@ export default function Warehouse() {
       // Se driver già assegnato in fase di creazione, non aprire modal assign
       if (!driverInCreate) setShowAssignModal(true);
       setError("");
+      setSuccess(driverInCreate ? "Rotta creata e driver assegnato con successo!" : "Rotta creata con successo!");
+      setTimeout(() => setSuccess(""), 4000);
       setRouteName("");
       setRouteOrigin("");
       setRouteDestination("");
@@ -245,7 +297,8 @@ export default function Warehouse() {
       const result = await response.json();
       if (!response.ok) throw new Error(result?.error || "Errore assegnazione driver");
 
-      alert("✅ Driver assegnato con successo!");
+      setSuccess("Driver assegnato con successo!");
+      setTimeout(() => setSuccess(""), 3000);
       setShowAssignModal(false);
       setSelectedParcels([]);
       setSelectedDriver("");
@@ -292,7 +345,18 @@ export default function Warehouse() {
     <Layout>
       <h2 className="text-2xl font-bold mb-4">📦 Magazzino – Gestione Pacchi</h2>
 
-      {error && <p className="text-red-600">{error}</p>}
+      {error && (
+        <div className="mb-3 bg-red-50 border border-red-300 text-red-700 rounded px-4 py-2 flex items-center justify-between">
+          <span>⚠️ {error}</span>
+          <button onClick={() => setError("")} className="ml-4 text-red-400 hover:text-red-600 font-bold">✕</button>
+        </div>
+      )}
+      {success && (
+        <div className="mb-3 bg-green-50 border border-green-300 text-green-700 rounded px-4 py-2 flex items-center justify-between">
+          <span>✅ {success}</span>
+          <button onClick={() => setSuccess("")} className="ml-4 text-green-400 hover:text-green-600 font-bold">✕</button>
+        </div>
+      )}
       <div className="max-h-[800px] overflow-y-auto border rounded">
       <table className="w-full text-sm">
         <thead className="bg-gray-100">
@@ -305,17 +369,18 @@ export default function Warehouse() {
                 onChange={selectAll}
               />
             </th>
-            <th>ID Pacco</th>
-            <th>Destinatario</th>
-            <th>Indirizzo</th>
+            <SortTh field="code">ID Pacco</SortTh>
+            <SortTh field="recipientName">Destinatario</SortTh>
+            <SortTh field="recipientAddress">Indirizzo</SortTh>
             <th>Telefono</th>
-            <th>Stato</th>
+            <SortTh field="status">Stato</SortTh>
+            <SortTh field="createdAt">Data</SortTh>
             <th>📍</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          {parcels.map((p, idx) => (
+          {sortedParcels.map((p, idx) => (
             <tr
               key={p.id}
               className={`border-b hover:bg-blue-50 cursor-pointer select-none ${selectedParcels.includes(p.id) ? 'bg-blue-50' : ''}`}
@@ -329,10 +394,10 @@ export default function Warehouse() {
                   onClick={(e) => e.stopPropagation()}
                 />
               </td>
-              <td className="p-2 font-mono">{p.code}</td>
+              <td className="p-2 font-mono text-xs">{p.code}</td>
               <td className="p-2">{p.recipientName}</td>
-              <td className="p-2">{p.recipientAddress}</td>
-              <td className="p-2">{p.recipientPhone}</td>
+              <td className="p-2 text-xs text-gray-600">{p.recipientAddress}</td>
+              <td className="p-2 text-xs">{p.recipientPhone}</td>
               <td className="p-2">
                 {editingStatusId === p.id ? (
                   <div className="flex gap-1">
@@ -390,6 +455,9 @@ export default function Warehouse() {
                     )}
                   </div>
                 )}
+              </td>
+              <td className="p-2 text-xs text-gray-400 whitespace-nowrap">
+                {p.createdAt ? new Date(p.createdAt).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—'}
               </td>
               <td className="text-center p-2">
                 {p.assignedToRoute ? (
@@ -496,9 +564,12 @@ export default function Warehouse() {
             try {
               if (creatingParcel) {
                 await createParcel(data);
+                setSuccess("Pacco creato con successo!");
               } else {
                 await updateParcel(data.id, data);
+                setSuccess("Pacco aggiornato con successo!");
               }
+              setTimeout(() => setSuccess(""), 3000);
               await fetchParcels();
             } catch (err) {
               console.error("Errore salvataggio pacco:", err);
