@@ -27,6 +27,34 @@ export default function RouteDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [expandedDelivery, setExpandedDelivery] = useState(null);
+  const [optimizing, setOptimizing] = useState(false);
+  const [optimizeResult, setOptimizeResult] = useState(null);
+
+  const handleOptimize = async () => {
+    setOptimizing(true);
+    setOptimizeResult(null);
+    try {
+      const token = localStorage.getItem('token');
+      const csrfRes = await fetch(`${API_URL}/api/auth/csrf-token`, { credentials: 'include' });
+      const { csrfToken } = await csrfRes.json();
+      const res = await fetch(`${API_URL}/api/routes/${id}/optimize-order`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'X-CSRF-Token': csrfToken, 'Content-Type': 'application/json' },
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Errore server');
+      setOptimizeResult(data);
+      // Ricarica la rotta per aggiornare routeOrder
+      const routeRes = await fetch(`${API_URL}/api/routes/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+      const routeData = await routeRes.json();
+      setRoute(routeData);
+    } catch (err) {
+      setOptimizeResult({ error: err.message });
+    } finally {
+      setOptimizing(false);
+    }
+  };
 
   useEffect(() => {
     const fetchRoute = async () => {
@@ -190,7 +218,35 @@ export default function RouteDetail() {
           {/* Timeline pacchi */}
           <div className="lg:col-span-2">
             <div className="card p-6 border border-slate-200">
-              <h2 className="text-lg font-bold text-slate-900 mb-6">📍 Pacchi nella rotta ({total})</h2>
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-lg font-bold text-slate-900">📍 Pacchi nella rotta ({total})</h2>
+                {!['completed', 'cancelled'].includes(route.status) && allParcels.length >= 2 && (
+                  <button
+                    onClick={handleOptimize}
+                    disabled={optimizing}
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 disabled:opacity-60 transition-colors"
+                    title="Riordina le consegne per percorso ottimale (nearest-neighbor)"
+                  >
+                    {optimizing ? (
+                      <><span className="animate-spin inline-block">⟳</span> Ottimizzando…</>
+                    ) : (
+                      <>🔀 Ottimizza ordine</>
+                    )}
+                  </button>
+                )}
+              </div>
+              {optimizeResult && (
+                <div className={`mb-4 px-4 py-3 rounded-lg text-sm border ${
+                  optimizeResult.error
+                    ? 'bg-red-50 border-red-200 text-red-700'
+                    : 'bg-green-50 border-green-200 text-green-800'
+                }`}>
+                  {optimizeResult.error
+                    ? `❌ Errore: ${optimizeResult.error}`
+                    : `✅ Ordine ottimizzato — ${optimizeResult.optimized} pacchi geocodificati${optimizeResult.skipped > 0 ? `, ${optimizeResult.skipped} senza coordinate (messi in fondo)` : ''}`
+                  }
+                </div>
+              )}
 
               {allParcels.length > 0 ? (
                 <div className="space-y-4">

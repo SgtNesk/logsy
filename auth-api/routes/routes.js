@@ -267,4 +267,124 @@ router.get("/:id", authenticateToken, async (req, res) => {
   }
 });
 
+// ─── POST /api/routes/:id/optimize-order ─────────────────────────────────────
+// Ordina i pacchi della rotta con algoritmo nearest-neighbor (geocoding Nominatim)
+// partendo dall'origin della rotta. Aggiorna routeOrder su ogni parcel.
+router.post("/:id/optimize-order", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
+  const routeId = parseInt(req.params.id);
+  try {
+    const route = await prisma.route.findUnique({
+      where: { id: routeId },
+      include: {
+        waybills: { include: { parcels: true } },
+      },
+    });
+
+    if (!route) return res.status(404).json({ error: "Rotta non trovata" });
+    if (['completed', 'cancelled'].includes(route.status))
+      return res.status(400).json({ error: "Impossibile ottimizzare una rotta completata o annullata" });
+
+    // Raccolta di tutti i pacchi con indirizzo destinatario
+    const parcels = route.waybills.flatMap(w => w.parcels).filter(p => p.recipientAddress && p.recipientCity);
+    if (parcels.length < 2)
+      return res.json({ success: true, optimized: 0, message: "Meno di 2 pacchi con indirizzo: nessuna ottimizzazione necessaria", routeOrder: [] });
+
+    // ── Geocoding con Nominatim ──────────────────────────────────────────────
+    const delay = ms => new Promise(r => setTimeout(r, ms));
+    const cache = {};
+
+    const geocode = async (address, city, province) => {
+      const key = `${address},${city}`.toLowerCase();
+      if (cache[key]) return cache[key];
+      try {
+        const q = encodeURIComponent(`${address}, ${city}, ${province || ''}, Italy`);
+        const r = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&q=${q}&limit=1`,
+          { headers: { 'User-Agent': 'Logsy-Server/1.0 (logistics@logsy.app)' } }
+        );
+        const d = await r.json();
+        if (d && d[0]) {
+          const coords = { lat: parseFloat(d[0].lat), lon: parseFloat(d[0].lon) };
+          cache[key] = coords;
+          return coords;
+        }
+      } catch { /* ignorato */ }
+      return null;
+    };
+
+    // Geocodifica punto di partenza (origin della rotta)
+    let startCoords = null;
+    if (route.origin) {
+      startCoords = await geocode(route.origin, route.origin, '');
+      await delay(1100);
+    }
+    // Fallback: usa le coordinate del primo pacco come start
+    if (!startCoords && parcels[0]) {
+      startCoords = await geocode(parcels[0].recipientAddress, parcels[0].recipientCity, parcels[0].recipientProvince);
+      await delay(1100);
+    }
+
+    // Geocodifica tutti i pacchi (con rate-limit 1 req/sec Nominatim ToS)
+    const coordsMap = {}; // parcelId → {lat, lon}
+    for (const p of parcels) {
+      const c = await geocode(p.recipientAddress, p.recipientCity, p.recipientProvince);
+      if (c) coordsMap[p.id] = c;
+      await delay(1100);
+    }
+
+    // ── Nearest-Neighbor ────────────────────────────────────────────────────
+    const haversine = (a, b) => {
+      const R = 6371;
+      const dLat = (b.lat - a.lat) * Math.PI / 180;
+      const dLon = (b.lon - a.lon) * Math.PI / 180;
+      const s = Math.sin(dLat / 2) ** 2 +
+        Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+    };
+
+    const withCoords = parcels.filter(p => coordsMap[p.id]);
+    const withoutCoords = parcels.filter(p => !coordsMap[p.id]);
+
+    const ordered = [];
+    const remaining = [...withCoords];
+    let current = startCoords || (withCoords[0] ? coordsMap[withCoords[0].id] : null);
+
+    while (remaining.length > 0) {
+      if (!current) { ordered.push(...remaining); break; }
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      remaining.forEach((p, i) => {
+        const d = haversine(current, coordsMap[p.id]);
+        if (d < bestDist) { bestDist = d; bestIdx = i; }
+      });
+      const next = remaining.splice(bestIdx, 1)[0];
+      ordered.push(next);
+      current = coordsMap[next.id];
+    }
+
+    // Pacchi senza coordinate vengono messi in fondo nell'ordine originale
+    const finalOrder = [...ordered, ...withoutCoords];
+
+    // ── Scrittura routeOrder in DB (transazione) ─────────────────────────────
+    await prisma.$transaction(
+      finalOrder.map((p, idx) =>
+        prisma.parcel.update({ where: { id: p.id }, data: { routeOrder: idx + 1 } })
+      )
+    );
+
+    const who = `${req.user.name || ''} ${req.user.surname || ''}`.trim() || req.user.email;
+    logger.info('Ordine consegne ottimizzato', { routeId, parcels: finalOrder.length, by: who });
+
+    res.json({
+      success: true,
+      optimized: withCoords.length,
+      skipped: withoutCoords.length,
+      routeOrder: finalOrder.map((p, i) => ({ id: p.id, code: p.code, order: i + 1, geocoded: !!coordsMap[p.id] })),
+    });
+  } catch (err) {
+    logger.error("Errore ottimizzazione ordine rotta", { error: err.message, stack: err.stack, routeId });
+    res.status(500).json({ error: "Errore durante l'ottimizzazione: " + err.message });
+  }
+});
+
 module.exports = router;
