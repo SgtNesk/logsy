@@ -42,6 +42,31 @@ const PORT = process.env.PORT || 3000;
 // Esposta io globalmente per access da rotte
 global.io = io;
 
+// CORS — deve stare prima di helmet e rate limiter
+const allowedOrigins = [
+  process.env.FRONTEND_URL || 'http://localhost:8080',
+  'http://localhost:8080',  // admin frontend
+  'http://localhost:3001',  // driver-mobile
+  'http://localhost:5173',  // vite dev admin
+  'http://localhost:5174',  // vite dev driver
+];
+
+app.use(cors({
+  origin: function(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'), false);
+    }
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token']
+}));
+
+// Risponde subito ai preflight OPTIONS senza passare per altri middleware
+app.options('*', cors());
+
 // Security headers
 app.use(helmet({
   crossOriginResourcePolicy: { policy: "cross-origin" },
@@ -69,28 +94,6 @@ const apiLimiter = rateLimit({
 });
 
 app.use(apiLimiter);
-
-// CORS
-const allowedOrigins = [
-  process.env.FRONTEND_URL || 'http://localhost:8080',
-  'http://localhost:8080',  // admin frontend
-  'http://localhost:3001',  // driver-mobile
-  'http://localhost:5173',  // vite dev admin
-  'http://localhost:5174',  // vite dev driver
-];
-
-app.use(cors({
-  origin: function(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'), false);
-    }
-  },
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token']
-}));
 
 // Body parser
 app.use(express.json({ limit: '10mb' }));

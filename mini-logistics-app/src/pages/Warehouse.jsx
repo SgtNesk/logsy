@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useMemo } from "react";
+import { createPortal } from "react-dom";
 import QRCode from "qrcode.react";
 import Layout from "../components/Layout";
 import ParcelModal from "../components/ParcelModal";
@@ -469,8 +470,8 @@ export default function Warehouse() {
       {importModalOpen && <CSVImportModal onClose={() => setImportModalOpen(false)} onImport={async () => { await fetchParcels(); setImportModalOpen(false); }} />}
 
       {/* Crea Rotta */}
-      {showCreateRoute && (
-        <div className="modal modal-open">
+      {showCreateRoute && createPortal(
+        <div className="modal modal-open" style={{ zIndex: 1000 }}>
           <div className="modal-box max-w-lg">
             <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={() => { setShowCreateRoute(false); setOptimizeResult(null); }}>✕</button>
             <h3 className="font-bold text-lg mb-1">🗺️ Crea nuova rotta</h3>
@@ -539,11 +540,11 @@ export default function Warehouse() {
           </div>
           <div className="modal-backdrop" onClick={() => { setShowCreateRoute(false); setOptimizeResult(null); }} />
         </div>
-      )}
+      , document.getElementById('modals'))}
 
       {/* Assegna Driver */}
-      {showAssignModal && (
-        <div className="modal modal-open">
+      {showAssignModal && createPortal(
+        <div className="modal modal-open" style={{ zIndex: 1000 }}>
           <div className="modal-box max-w-sm">
             <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={() => { setShowAssignModal(false); setSelectedDriver(""); }}>✕</button>
             <h3 className="font-bold text-lg mb-4">🚚 Assegna driver alla rotta</h3>
@@ -563,11 +564,11 @@ export default function Warehouse() {
           </div>
           <div className="modal-backdrop" onClick={() => { setShowAssignModal(false); setSelectedDriver(""); }} />
         </div>
-      )}
+      , document.getElementById('modals'))}
 
       {/* QR modal */}
-      {showQRParcel && (
-        <div className="modal modal-open">
+      {showQRParcel && createPortal(
+        <div className="modal modal-open" style={{ zIndex: 1000 }}>
           <div className="modal-box max-w-sm">
             <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={() => setShowQRParcel(null)}>✕</button>
             <h3 className="font-bold text-lg mb-4">📲 Etichetta QR — {showQRParcel.code}</h3>
@@ -592,7 +593,7 @@ export default function Warehouse() {
           </div>
           <div className="modal-backdrop" onClick={() => setShowQRParcel(null)} />
         </div>
-      )}
+      , document.getElementById('modals'))}
     </Layout>
   );
 }

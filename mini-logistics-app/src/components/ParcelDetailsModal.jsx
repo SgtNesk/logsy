@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { createPortal } from "react-dom";
 import QRCode from "qrcode.react";
 
 const STATUS_BADGE = {
@@ -54,8 +55,8 @@ export default function ParcelDetailsModal({ parcel, onClose }) {
     sequenza: parcel.routeOrder || "1",
   });
 
-  return (
-    <div className="modal modal-open">
+  return createPortal(
+    <div className="modal modal-open" style={{ zIndex: 1000 }}>
       <div className="modal-box max-w-2xl w-full max-h-[92vh] flex flex-col print:shadow-none print:max-w-full print:rounded-none">
 
         {/* Header */}
@@ -217,5 +218,5 @@ export default function ParcelDetailsModal({ parcel, onClose }) {
       </div>
       <div className="modal-backdrop print:hidden" onClick={onClose} />
     </div>
-  );
+  , document.getElementById('modals'));
 }

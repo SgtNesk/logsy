@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { createParcel } from "../utils/parcel";
 
 const CSV_HEADERS = [
@@ -124,8 +125,8 @@ export default function CSVImportModal({ onClose, onImport }) {
   const pct = progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
   const previewRows = csvData?.rows.slice(0, 3) ?? [];
 
-  return (
-    <div className="modal modal-open">
+  return createPortal(
+    <div className="modal modal-open" style={{ zIndex: 1000 }}>
       <div className="modal-box max-w-2xl w-full max-h-[90vh] flex flex-col">
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-bold text-lg">📥 Importa pacchi da CSV</h3>
@@ -241,5 +242,5 @@ export default function CSVImportModal({ onClose, onImport }) {
       </div>
       <div className="modal-backdrop" onClick={step === "importing" ? undefined : onClose} />
     </div>
-  );
+  , document.getElementById('modals'));
 }

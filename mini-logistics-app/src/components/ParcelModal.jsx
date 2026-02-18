@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import QRCode from "qrcode.react";
 
 const CORRIERI = ["LOGSY","AMAZON","DHL","GLS","BRT","SDA","POSTE_ITALIANE","FEDEX","UPS","TNT","BARTOLINI"];
@@ -95,9 +96,11 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
     { k:"extra",        l:"⚙️ Extra"       },
   ];
 
-  return (
-    <div className="modal modal-open">
+  return createPortal(
+    <div className="modal modal-open" style={{ zIndex: 1000 }}>
       <div className="modal-box max-w-2xl w-full">
+
+
         {/* Header */}
         <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={onClose}>✕</button>
         <h3 className="font-bold text-lg mb-1">{isEdit ? "✏️ Modifica Pacco" : "➕ Nuovo Pacco"}</h3>
@@ -314,5 +317,5 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
         </div>
       )}
     </div>
-  );
+  , document.getElementById('modals'));
 }
