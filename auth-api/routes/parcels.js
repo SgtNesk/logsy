@@ -334,4 +334,59 @@ router.delete("/:id", authenticateToken, csrfProtection, validateId, async (req,
   }
 });
 
+// ─── L7: PUBLIC TRACKING (no auth required) ───────────────────────────────
+router.get('/public/tracking/:code', async (req, res) => {
+  const { code } = req.params;
+  try {
+    const parcel = await prisma.parcel.findUnique({
+      where: { code: code.toUpperCase() },
+      include: {
+        waybill: {
+          include: {
+            route: {
+              select: {
+                origin: true,
+                destination: true,
+                status: true,
+                driver: { select: { name: true, surname: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!parcel) return res.status(404).json({ error: 'Pacco non trovato' });
+
+    // Return only public-safe fields
+    res.json({
+      code: parcel.code,
+      description: parcel.description,
+      status: parcel.status,
+      trackingNotes: parcel.trackingNotes,
+      weight: parcel.weight,
+      recipientName: parcel.recipientName,
+      recipientCity: parcel.recipientCity,
+      recipientProvince: parcel.recipientProvince,
+      deliveryAddress: parcel.recipientAddress,
+      senderCity: parcel.senderCity,
+      createdAt: parcel.createdAt,
+      updatedAt: parcel.updatedAt,
+      route: parcel.waybill?.route
+        ? {
+            origin: parcel.waybill.route.origin,
+            destination: parcel.waybill.route.destination,
+            status: parcel.waybill.route.status,
+            driver: parcel.waybill.route.driver
+              ? `${parcel.waybill.route.driver.name} ${parcel.waybill.route.driver.surname[0]}.`
+              : null,
+          }
+        : null,
+    });
+  } catch (err) {
+    logger.error('Errore public tracking', { error: err.message, code });
+    res.status(500).json({ error: 'Errore interno' });
+  }
+});
+
 module.exports = router;

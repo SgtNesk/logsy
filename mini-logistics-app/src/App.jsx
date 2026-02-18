@@ -25,6 +25,7 @@ import Maintenance from './pages/Maintenance';
 import Fines from './pages/Fines';
 import AuditLog from './pages/AuditLog';
 import Scadenzario from './pages/Scadenzario';
+import Tracking from './pages/Tracking';
 
 function App() {
   // Fetch CSRF token and initialize Socket.io on app load
@@ -94,6 +95,10 @@ function App() {
           </Route>
 
           {/* Fallback */}
+          {/* L7: Public tracking — no auth required */}
+          <Route path="/tracking" element={<Tracking />} />
+          <Route path="/tracking/:code" element={<Tracking />} />
+
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </SidebarProvider>

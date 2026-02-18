@@ -137,7 +137,7 @@ router.post(
 
       // Emit real-time notification
       if (global.io) {
-        global.io.to(`user_${recipientId || req.user.id}`).emit('notificationAlert', {
+        global.io.to(`user:${recipientId || req.user.id}`).emit('notification', {
           id: notification.id,
           title,
           message,

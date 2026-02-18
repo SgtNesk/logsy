@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fetchAPI } from '../utils/api';
 import BottomNav from '../components/BottomNav';
@@ -48,10 +48,34 @@ export default function MapView() {
   const [parcels, setParcels] = useState([]);
   const [position, setPosition] = useState(null);
   const [selected, setSelected] = useState(null);
+  const [geoCoords, setGeoCoords] = useState({}); // parcel.code → [lat, lng]
   const navigate = useNavigate();
   const mapRef = useRef(null);
   const mapInstance = useRef(null);
   const markersRef = useRef([]);
+  const geocodeCache = useRef({}); // address key → [lat, lng]
+
+  // L8: Nominatim geocoding with cache and rate-limiting
+  const geocodeAddress = useCallback(async (address, city, province) => {
+    const key = `${address},${city}`.toLowerCase();
+    if (geocodeCache.current[key]) return geocodeCache.current[key];
+    try {
+      const q = encodeURIComponent(`${address}, ${city}, ${province || ''}, Italy`);
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&q=${q}&limit=1`,
+        { headers: { 'User-Agent': 'Logsy-Driver-App/1.0 (logistics@logsy.app)' } }
+      );
+      const data = await res.json();
+      if (data && data[0]) {
+        const coords = [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+        geocodeCache.current[key] = coords;
+        return coords;
+      }
+    } catch {
+      // silently fall back to null
+    }
+    return null;
+  }, []);
 
   useEffect(() => {
     fetchAPI('/api/parcels/my-deliveries')
@@ -63,8 +87,26 @@ export default function MapView() {
         p => setPosition([p.coords.latitude, p.coords.longitude]),
         () => setPosition([41.9028, 12.4964]), // Roma fallback
       );
+    } else {
+      setPosition([41.9028, 12.4964]);
     }
   }, []);
+
+  // Geocode addresses after parcels are loaded
+  useEffect(() => {
+    if (!parcels.length) return;
+    const delay = (ms) => new Promise(r => setTimeout(r, ms));
+    (async () => {
+      const results = {};
+      for (const p of parcels) {
+        if (!p.recipientAddress) continue;
+        const coords = await geocodeAddress(p.recipientAddress, p.recipientCity, p.recipientProvince);
+        if (coords) results[p.code] = coords;
+        await delay(1100); // Nominatim ToS: max 1 request/sec
+      }
+      setGeoCoords(prev => ({ ...prev, ...results }));
+    })();
+  }, [parcels, geocodeAddress]);
 
   useEffect(() => {
     if (!mapRef.current || !position) return;
@@ -88,13 +130,13 @@ export default function MapView() {
       .addTo(map)
       .bindPopup('<b>La tua posizione</b>');
 
-    // Parcel markers
+    // Parcel markers — use geocoded coordinates, fall back to jitter
     markersRef.current = [];
     parcels.forEach((p, idx) => {
       if (!p.recipientAddress) return;
-      // Jitter position since we don't have geocoded coordinates
-      const lat = position[0] + (Math.random() - 0.5) * 0.08;
-      const lng = position[1] + (Math.random() - 0.5) * 0.08;
+      const geocoded = geoCoords[p.code];
+      const lat = geocoded ? geocoded[0] : position[0] + (Math.random() - 0.5) * 0.08;
+      const lng = geocoded ? geocoded[1] : position[1] + (Math.random() - 0.5) * 0.08;
       const color = STATUS_COLOR[p.status] || '#9ca3af';
       const marker = L.marker([lat, lng], { icon: makeIcon(color, p.routeOrder || idx + 1) })
         .addTo(map)
@@ -103,7 +145,7 @@ export default function MapView() {
     });
 
     return () => { map.remove(); mapInstance.current = null; };
-  }, [position, parcels]);
+  }, [position, parcels, geoCoords]);
 
   return (
     <div className="min-h-screen bg-surface-2 flex flex-col">
