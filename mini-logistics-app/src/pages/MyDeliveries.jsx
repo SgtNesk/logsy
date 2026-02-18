@@ -28,7 +28,7 @@ export default function MyDeliveries() {
       fetch(`${API_URL}/api/routes`, {
         headers: { Authorization: `Bearer ${token}` },
       }).then((res) => res.json()),
-      fetch(`${API_URL}/api/parcels`, {
+      fetch(`${API_URL}/api/parcels/my-deliveries`, {
         headers: { Authorization: `Bearer ${token}` },
       }).then((res) => res.json()),
     ])
@@ -38,8 +38,7 @@ export default function MyDeliveries() {
         setRoutes(userRoute ? [userRoute] : []);
 
         // Filter parcels assigned to this driver
-        const driverParcels = parcelsData?.filter((p) => p.assignedDriverId);
-        setParcels(driverParcels || []);
+        setParcels(parcelsData?.parcels || []);
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
@@ -98,10 +97,10 @@ export default function MyDeliveries() {
                   <div className="flex-1">
                     <h3 className="font-bold">Pacco #{parcel.id}</h3>
                     <p className="text-sm text-gray-600">
-                      Destinatario: <strong>{parcel.recipient}</strong>
+                      Destinatario: <strong>{parcel.recipientName}</strong>
                     </p>
                     <p className="text-sm text-gray-600">
-                      Indirizzo: {parcel.deliveryAddress}
+                      Indirizzo: {parcel.recipientAddress}
                     </p>
                     <p className="text-sm text-gray-600">
                       Peso: {parcel.weight} kg | Dimensioni: {parcel.dimensions}

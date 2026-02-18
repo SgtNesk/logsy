@@ -30,6 +30,34 @@ export async function createParcel(data) {
   }
 }
 
+// POST: Bulk crea pacchi
+export async function bulkCreateParcels(items) {
+  const token = localStorage.getItem("token");
+  try {
+    let csrfToken = getCSRFToken();
+    if (!csrfToken) csrfToken = await fetchCSRFToken();
+    const res = await fetch(`${API_URL}/api/parcels/bulk`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        "X-CSRF-Token": csrfToken,
+      },
+      body: JSON.stringify(items),
+    });
+
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({}));
+      throw new Error(error?.error || "Errore creazione bulk pacchi");
+    }
+
+    return await res.json();
+  } catch (err) {
+    console.error("❌ Errore bulkCreateParcels:", err.message);
+    throw err;
+  }
+}
+
 // ✏️ Funzione per aggiornare un pacco
 export async function updateParcel(id, updatedData) {
   const token = localStorage.getItem("token"); // ✅ Spostato qui

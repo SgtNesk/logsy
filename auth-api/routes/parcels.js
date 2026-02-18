@@ -16,6 +16,36 @@ const { dispatch, EVENTS } = require('../services/webhookService');
 
 const prisma = new PrismaClient();
 
+const MAX_PAGE_SIZE = 50;
+const SORT_FIELDS = new Set([
+  "createdAt",
+  "recipientName",
+  "recipientCity",
+  "status",
+  "weight",
+  "corriere",
+  "code"
+]);
+
+const generateParcelCode = () => {
+  return "PKG-" + Array.from({ length: 12 }, () => "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[Math.floor(Math.random() * 36)]).join("");
+};
+
+const buildSearchWhere = (search) => {
+  if (!search) return undefined;
+  const q = String(search).trim();
+  if (!q) return undefined;
+  return {
+    OR: [
+      { code: { contains: q, mode: "insensitive" } },
+      { recipientName: { contains: q, mode: "insensitive" } },
+      { recipientAddress: { contains: q, mode: "insensitive" } },
+      { recipientCity: { contains: q, mode: "insensitive" } },
+      { numeroTracking: { contains: q, mode: "insensitive" } },
+    ],
+  };
+};
+
 // ─── Multer setup for delivery proof ──────────────────────────────────────
 const deliveryStorage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -68,11 +98,45 @@ function requireAdmin(req, res, next) {
 // ─── GET all ──────────────────────────────────────────────────────────────
 router.get("/", authenticateToken, async (req, res) => {
   try {
-    const parcels = await prisma.parcel.findMany({
-      orderBy: { createdAt: "desc" },
-      include: { waybill: true },
+    const page = Math.max(parseInt(req.query.page || "1", 10), 1);
+    const rawLimit = parseInt(req.query.limit || `${MAX_PAGE_SIZE}`, 10);
+    const limit = Math.min(Math.max(rawLimit, 1), MAX_PAGE_SIZE);
+    const status = req.query.status ? String(req.query.status).toUpperCase() : "";
+    const sortField = SORT_FIELDS.has(req.query.sortField) ? req.query.sortField : "createdAt";
+    const sortDir = req.query.sortDir === "asc" ? "asc" : "desc";
+    const searchWhere = buildSearchWhere(req.query.q);
+
+    const where = {
+      ...(searchWhere || {}),
+      ...(status ? { status } : {}),
+    };
+
+    const [total, parcels, counts] = await prisma.$transaction([
+      prisma.parcel.count({ where }),
+      prisma.parcel.findMany({
+        where,
+        orderBy: { [sortField]: sortDir },
+        include: { waybill: true },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.parcel.groupBy({
+        by: ["status"],
+        _count: { status: true },
+        where: searchWhere || undefined,
+      }),
+    ]);
+
+    const countsMap = {};
+    counts.forEach((c) => { countsMap[c.status] = c._count.status; });
+
+    res.json({
+      data: parcels.map(p => ({ ...p, assignedToRoute: !!p.waybillId })),
+      total,
+      page,
+      limit,
+      counts: countsMap,
     });
-    res.json(parcels.map(p => ({ ...p, assignedToRoute: !!p.waybillId })));
   } catch (err) {
     logger.error("Errore recupero pacchi", { error: err.message });
     res.status(500).json({ error: "Errore nel recupero pacchi" });
@@ -127,7 +191,7 @@ router.get("/:id", authenticateToken, validateId, async (req, res) => {
 // ─── POST ─────────────────────────────────────────────────────────────────
 router.post("/", authenticateToken, csrfProtection, async (req, res) => {
   try {
-    const code = "PKG-" + Array.from({length:12},()=>"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[Math.floor(Math.random()*36)]).join('');
+    const code = generateParcelCode();
     const newParcel = await prisma.parcel.create({
       data: { ...req.body, code, weight: parseFloat(req.body.weight||"0"), quantity: parseInt(req.body.quantity||"1"), status:"PENDING" },
     });
@@ -140,6 +204,57 @@ router.post("/", authenticateToken, csrfProtection, async (req, res) => {
   } catch (err) {
     logger.error("Errore creazione pacco", { error: err.message, stack: err.stack });
     res.status(500).json({ error:"Errore durante la creazione del pacco", message:err.message });
+  }
+});
+
+// ─── POST /bulk ───────────────────────────────────────────────────────────
+router.post("/bulk", authenticateToken, csrfProtection, async (req, res) => {
+  try {
+    const items = Array.isArray(req.body) ? req.body : [];
+    if (!items.length) return res.status(400).json({ error: "Array vuoto" });
+
+    const errors = [];
+    const seenTracking = new Set();
+    const data = [];
+
+    items.forEach((raw, index) => {
+      const item = raw || {};
+      const required = ["description", "senderName", "senderPhone", "senderAddress", "senderCity", "senderProvince", "senderZip", "recipientName", "recipientPhone", "recipientAddress", "recipientCity", "recipientProvince", "recipientZip"];
+      const missing = required.filter(k => !item[k] || String(item[k]).trim() === "");
+      if (missing.length) {
+        errors.push({ index, message: `Campi mancanti: ${missing.join(", ")}` });
+        return;
+      }
+
+      const numeroTracking = item.numeroTracking ? String(item.numeroTracking).trim() : null;
+      if (numeroTracking) {
+        if (seenTracking.has(numeroTracking)) {
+          errors.push({ index, message: "numeroTracking duplicato nel batch" });
+          return;
+        }
+        seenTracking.add(numeroTracking);
+      }
+
+      data.push({
+        ...item,
+        code: generateParcelCode(),
+        weight: item.weight ? parseFloat(item.weight) || 0 : 0,
+        quantity: item.quantity ? parseInt(item.quantity) || 1 : 1,
+        routeOrder: item.routeOrder ? parseInt(item.routeOrder) || null : null,
+        valoreDichiarato: item.valoreDichiarato ? parseFloat(item.valoreDichiarato) || 0 : 0,
+        status: "PENDING",
+      });
+    });
+
+    if (!data.length) {
+      return res.status(400).json({ error: "Nessun record valido", errors });
+    }
+
+    const result = await prisma.parcel.createMany({ data, skipDuplicates: true });
+    res.status(201).json({ created: result.count, total: items.length, errors });
+  } catch (err) {
+    logger.error("Errore bulk create pacchi", { error: err.message, stack: err.stack });
+    res.status(500).json({ error: "Errore durante l'importazione bulk" });
   }
 });
 

@@ -15,11 +15,6 @@ const NAV_SECTIONS = [
     from: "from-emerald-500", to: "to-emerald-700",
   },
   {
-    icon: "🗺️", name: "Rotte", link: "/routes",
-    desc: "Creazione e monitoraggio percorsi di consegna e driver assegnati",
-    from: "from-violet-500", to: "to-violet-700",
-  },
-  {
     icon: "🚌", name: "Veicoli", link: "/vehicles",
     desc: "Flotta aziendale, rifornimenti, manutenzioni e documenti",
     from: "from-sky-500", to: "to-sky-700",
@@ -33,6 +28,11 @@ const NAV_SECTIONS = [
     icon: "📚", name: "Archivio", link: "/archivio",
     desc: "Storico completo di pacchi e spedizioni consegnate o annullate",
     from: "from-slate-500", to: "to-slate-700",
+  },
+  {
+    icon: "🗺️", name: "Rotte", link: "/routes",
+    desc: "Creazione e monitoraggio percorsi di consegna e driver assegnati",
+    from: "from-violet-500", to: "to-violet-700",
   },
   {
     icon: "📈", name: "Report", link: "/report",

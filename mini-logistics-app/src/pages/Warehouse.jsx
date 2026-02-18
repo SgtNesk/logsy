@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useMemo } from "react";
+import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import QRCode from "qrcode.react";
 import Layout from "../components/Layout";
@@ -25,6 +25,9 @@ export default function Warehouse() {
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState("");
   const [success, setSuccess]   = useState("");
+  const [total, setTotal]       = useState(0);
+  const [counts, setCounts]     = useState({});
+  const [page, setPage]         = useState(1);
 
   const [selectedIds, setSelectedIds] = useState([]);
   const lastIdx = useRef(null);
@@ -34,6 +37,8 @@ export default function Warehouse() {
   const [sortField, setSortField]       = useState("createdAt");
   const [sortDir, setSortDir]           = useState("desc");
   const [viewMode, setViewMode]         = useState("table");
+
+  const LIMIT = 50;
 
   const [editingStatusId, setEditingStatusId] = useState(null);
   const [newStatus, setNewStatus]             = useState("");
@@ -62,14 +67,27 @@ export default function Warehouse() {
   const qrRef   = useRef();
   const token   = localStorage.getItem("token");
   const isAdmin = (localStorage.getItem("userRole") || "").toLowerCase() === "admin";
+  const portalTarget = document.getElementById("modals") || document.body;
 
   const fetchParcels = async () => {
     try {
-      const res  = await fetch(`${API_URL}/api/parcels`, { headers: { Authorization: `Bearer ${token}` } });
+      setLoading(true);
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(LIMIT),
+        sortField,
+        sortDir,
+      });
+      if (search.trim()) params.append("q", search.trim());
+      if (statusFilter) params.append("status", statusFilter);
+      const res  = await fetch(`${API_URL}/api/parcels?${params.toString()}`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message);
-      setParcels(Array.isArray(data) ? data : []);
+      if (!res.ok) throw new Error(data.message || data.error);
+      setParcels(Array.isArray(data.data) ? data.data : []);
+      setTotal(data.total || 0);
+      setCounts(data.counts || {});
     } catch { setError("Errore nel recupero pacchi."); }
+    finally { setLoading(false); }
   };
 
   const fetchDrivers = async () => {
@@ -82,38 +100,14 @@ export default function Warehouse() {
 
   useEffect(() => { fetchParcels(); fetchDrivers(); }, []);
 
-  const counts = useMemo(() => {
-    const c = {};
-    parcels.forEach(p => { c[p.status] = (c[p.status] || 0) + 1; });
-    return c;
-  }, [parcels]);
+  useEffect(() => {
+    const t = setTimeout(() => { fetchParcels(); }, 300);
+    return () => clearTimeout(t);
+  }, [search, statusFilter, sortField, sortDir, page]);
 
-  const filtered = useMemo(() => {
-    let list = parcels;
-    if (statusFilter) list = list.filter(p => p.status === statusFilter);
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(p =>
-        (p.code||"").toLowerCase().includes(q) ||
-        (p.recipientName||"").toLowerCase().includes(q) ||
-        (p.recipientAddress||"").toLowerCase().includes(q) ||
-        (p.recipientCity||"").toLowerCase().includes(q) ||
-        (p.numeroTracking||"").toLowerCase().includes(q)
-      );
-    }
-    return [...list].sort((a, b) => {
-      let av = a[sortField] ?? "", bv = b[sortField] ?? "";
-      if (["createdAt","updatedAt"].includes(sortField)) {
-        av = new Date(av).getTime() || 0; bv = new Date(bv).getTime() || 0;
-        return sortDir === "asc" ? av - bv : bv - av;
-      }
-      if (typeof av === "number" && typeof bv === "number")
-        return sortDir === "asc" ? av - bv : bv - av;
-      return sortDir === "asc"
-        ? String(av).localeCompare(String(bv), "it")
-        : String(bv).localeCompare(String(av), "it");
-    });
-  }, [parcels, statusFilter, search, sortField, sortDir]);
+  useEffect(() => { setPage(1); }, [search, statusFilter]);
+
+  const filtered = parcels;
 
   const handleRowClick = (id, idx, e) => {
     if (e.shiftKey && lastIdx.current !== null) {
@@ -229,6 +223,7 @@ export default function Warehouse() {
   const handleSort = (f) => {
     if (sortField === f) setSortDir(d => d === "asc" ? "desc" : "asc");
     else { setSortField(f); setSortDir("asc"); }
+    setPage(1);
   };
 
   const Th = ({ field, children }) => (
@@ -250,7 +245,7 @@ export default function Warehouse() {
           <div>
             <h1 className="text-2xl font-bold text-slate-900">📦 Magazzino</h1>
             <p className="text-slate-500 text-sm mt-0.5">
-              {parcels.length} pacchi totali
+              {total} pacchi totali
               {selectedIds.length > 0 && <span className="ml-2 text-blue-600 font-medium">· {selectedIds.length} selezionati</span>}
             </p>
           </div>
@@ -266,7 +261,7 @@ export default function Warehouse() {
         {/* Status pills */}
         <div className="flex flex-wrap gap-2 mb-4">
           <button onClick={() => setStatusFilter("")} className={`badge badge-lg cursor-pointer gap-1 ${!statusFilter ? "badge-neutral text-white" : "badge-outline"}`}>
-            Tutti <span className="font-bold">{parcels.length}</span>
+            Tutti <span className="font-bold">{total}</span>
           </button>
           {STATUS_ORDER.map(s => {
             const cnt = counts[s] || 0;
@@ -288,8 +283,8 @@ export default function Warehouse() {
 
         {/* Search */}
         <div className="flex gap-2 mb-3">
-          <input type="text" placeholder="Cerca codice, destinatario, città, tracking…" className="input input-bordered input-sm flex-1" value={search} onChange={e => setSearch(e.target.value)} />
-          {search && <button className="btn btn-sm btn-ghost" onClick={() => setSearch("")}>✕</button>}
+          <input type="text" placeholder="Cerca codice, destinatario, città, tracking…" className="input input-bordered input-sm flex-1" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
+          {search && <button className="btn btn-sm btn-ghost" onClick={() => { setSearch(""); setPage(1); }}>✕</button>}
         </div>
 
         {/* TABLE */}
@@ -424,6 +419,14 @@ export default function Warehouse() {
           </div>
         )}
 
+        {total > LIMIT && (
+          <div className="flex items-center justify-center gap-2 mt-4">
+            <button className="btn btn-sm btn-outline" disabled={page === 1} onClick={() => setPage(p => Math.max(1, p - 1))}>←</button>
+            <span className="btn btn-sm btn-disabled">Pag. {page} / {Math.max(1, Math.ceil(total / LIMIT))}</span>
+            <button className="btn btn-sm btn-outline" disabled={page >= Math.ceil(total / LIMIT)} onClick={() => setPage(p => p + 1)}>→</button>
+          </div>
+        )}
+
         {/* Toolbar */}
         <div className="mt-4 flex flex-wrap items-center gap-2 p-3 bg-white border border-slate-200 rounded-xl shadow-sm">
           <span className="text-xs text-slate-400 mr-1">
@@ -472,7 +475,7 @@ export default function Warehouse() {
       {/* Crea Rotta */}
       {showCreateRoute && createPortal(
         <div className="modal modal-open" style={{ zIndex: 1000 }}>
-          <div className="modal-box max-w-lg">
+          <div className="modal-box max-w-lg max-h-[90dvh] overflow-y-auto">
             <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={() => { setShowCreateRoute(false); setOptimizeResult(null); }}>✕</button>
             <h3 className="font-bold text-lg mb-1">🗺️ Crea nuova rotta</h3>
             <p className="text-sm text-slate-500 mb-4">{selectedIds.length} pacco{selectedIds.length !== 1 ? "i" : ""} selezionato{selectedIds.length !== 1 ? "i" : ""}</p>
@@ -540,12 +543,12 @@ export default function Warehouse() {
           </div>
           <div className="modal-backdrop" onClick={() => { setShowCreateRoute(false); setOptimizeResult(null); }} />
         </div>
-      , document.getElementById('modals'))}
+      , portalTarget)}
 
       {/* Assegna Driver */}
       {showAssignModal && createPortal(
         <div className="modal modal-open" style={{ zIndex: 1000 }}>
-          <div className="modal-box max-w-sm">
+          <div className="modal-box max-w-sm max-h-[90dvh] overflow-y-auto">
             <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={() => { setShowAssignModal(false); setSelectedDriver(""); }}>✕</button>
             <h3 className="font-bold text-lg mb-4">🚚 Assegna driver alla rotta</h3>
             <div>
@@ -564,12 +567,12 @@ export default function Warehouse() {
           </div>
           <div className="modal-backdrop" onClick={() => { setShowAssignModal(false); setSelectedDriver(""); }} />
         </div>
-      , document.getElementById('modals'))}
+      , portalTarget)}
 
       {/* QR modal */}
       {showQRParcel && createPortal(
         <div className="modal modal-open" style={{ zIndex: 1000 }}>
-          <div className="modal-box max-w-sm">
+          <div className="modal-box max-w-sm max-h-[90dvh] overflow-y-auto">
             <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={() => setShowQRParcel(null)}>✕</button>
             <h3 className="font-bold text-lg mb-4">📲 Etichetta QR — {showQRParcel.code}</h3>
             <div className="flex flex-col items-center gap-4">
@@ -593,7 +596,7 @@ export default function Warehouse() {
           </div>
           <div className="modal-backdrop" onClick={() => setShowQRParcel(null)} />
         </div>
-      , document.getElementById('modals'))}
+      , portalTarget)}
     </Layout>
   );
 }

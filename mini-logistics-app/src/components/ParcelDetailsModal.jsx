@@ -55,6 +55,8 @@ export default function ParcelDetailsModal({ parcel, onClose }) {
     sequenza: parcel.routeOrder || "1",
   });
 
+  const portalTarget = document.getElementById("modals") || document.body;
+
   return createPortal(
     <div className="modal modal-open" style={{ zIndex: 1000 }}>
       <div className="modal-box max-w-2xl w-full max-h-[92vh] flex flex-col print:shadow-none print:max-w-full print:rounded-none">
@@ -218,5 +220,5 @@ export default function ParcelDetailsModal({ parcel, onClose }) {
       </div>
       <div className="modal-backdrop print:hidden" onClick={onClose} />
     </div>
-  , document.getElementById('modals'));
+  , portalTarget);
 }

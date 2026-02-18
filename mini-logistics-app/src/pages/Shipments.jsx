@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import Layout from "../components/Layout";
 import { API_URL } from "../utils/api";
@@ -235,6 +236,7 @@ export default function Shipments() {
 // ─── ShipmentFormModal ──────────────────────────────────────────────────────
 function ShipmentFormModal({ onClose, onCreated }) {
   const token = localStorage.getItem("token");
+  const portalTarget = document.getElementById("modals") || document.body;
   const [form, setForm] = useState({
     description: "", weight: "", quantity: 1, unitaPeso: "KG", unitaDimensioni: "CM",
     dimensions: "", tipoContenuto: "", valoreDichiarato: 0,
@@ -285,7 +287,7 @@ function ShipmentFormModal({ onClose, onCreated }) {
   const sel = "select select-bordered select-sm w-full";
   const lbl = "label-text text-xs font-medium text-slate-600";
 
-  return (
+  return createPortal(
     <div className="modal modal-open">
       <div className="modal-box max-w-2xl max-h-[90vh] overflow-y-auto">
         <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={onClose}>✕</button>
@@ -304,7 +306,7 @@ function ShipmentFormModal({ onClose, onCreated }) {
           ))}
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} className="rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-5 shadow-sm">
           {/* ── Pacco ── */}
           {tab === "pacco" && (
             <div className="space-y-3">
@@ -499,17 +501,19 @@ function ShipmentFormModal({ onClose, onCreated }) {
         </form>
       </div>
       <div className="modal-backdrop" onClick={onClose} />
-    </div>
+    </div>,
+    portalTarget
   );
 }
 
 // ─── QRViewerModal ─────────────────────────────────────────────────────────
 function QRViewerModal({ parcel, onClose }) {
   const token = localStorage.getItem("token");
+  const portalTarget = document.getElementById("modals") || document.body;
   const [showPayload, setShowPayload] = useState(false);
   const qrUrl = `${API_URL}/api/shipments/${parcel.code}/qr?token=${token}`;
 
-  return (
+  return createPortal(
     <div className="modal modal-open">
       <div className="modal-box max-w-sm">
         <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={onClose}>✕</button>
@@ -544,6 +548,7 @@ function QRViewerModal({ parcel, onClose }) {
         </div>
       </div>
       <div className="modal-backdrop" onClick={onClose} />
-    </div>
+    </div>,
+    portalTarget
   );
 }

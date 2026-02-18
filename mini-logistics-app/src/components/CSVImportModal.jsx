@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { createParcel } from "../utils/parcel";
+import { bulkCreateParcels } from "../utils/parcel";
 
 const CSV_HEADERS = [
   "description","weight","unitaPeso","quantity","dimensions",
@@ -10,7 +10,22 @@ const CSV_HEADERS = [
   "istruzioniSpeciali","routeOrder",
 ];
 
-const REQUIRED_FIELDS = ["description","weight","recipientName","recipientAddress","recipientCity"];
+const REQUIRED_FIELDS = [
+  "description",
+  "weight",
+  "senderName",
+  "senderPhone",
+  "senderAddress",
+  "senderCity",
+  "senderProvince",
+  "senderZip",
+  "recipientName",
+  "recipientPhone",
+  "recipientAddress",
+  "recipientCity",
+  "recipientProvince",
+  "recipientZip",
+];
 
 function parseCsvLine(line) {
   const vals = [];
@@ -101,21 +116,41 @@ export default function CSVImportModal({ onClose, onImport }) {
     let done = 0;
     setProgress({ done: 0, total, errors: [] });
 
-    for (const row of csvData.rows) {
-      try {
-        const body = {};
-        CSV_HEADERS.forEach(h => { if (row[h] !== undefined && row[h] !== "") body[h] = row[h]; });
-        if (body.weight)           body.weight = parseFloat(body.weight) || 0;
-        if (body.quantity)         body.quantity = parseInt(body.quantity) || 1;
-        if (body.routeOrder)       body.routeOrder = parseInt(body.routeOrder) || null;
-        if (body.valoreDichiarato) body.valoreDichiarato = parseFloat(body.valoreDichiarato) || null;
+    const rows = csvData.rows;
+    const payloads = rows.map((row) => {
+      const body = {};
+      CSV_HEADERS.forEach(h => { if (row[h] !== undefined && row[h] !== "") body[h] = row[h]; });
+      if (body.weight)           body.weight = parseFloat(body.weight) || 0;
+      if (body.quantity)         body.quantity = parseInt(body.quantity) || 1;
+      if (body.routeOrder)       body.routeOrder = parseInt(body.routeOrder) || null;
+      if (body.valoreDichiarato) body.valoreDichiarato = parseFloat(body.valoreDichiarato) || 0;
+      return body;
+    });
 
-        await createParcel(body);
+    const CHUNK_SIZE = 100;
+    const PAUSE_MS = 300;
+
+    for (let i = 0; i < payloads.length; i += CHUNK_SIZE) {
+      const chunk = payloads.slice(i, i + CHUNK_SIZE);
+      try {
+        const result = await bulkCreateParcels(chunk);
+        if (Array.isArray(result.errors) && result.errors.length > 0) {
+          result.errors.forEach((e) => {
+            const rowIndex = i + (e.index ?? 0);
+            const label = rows[rowIndex]?.description || `Riga ${rowIndex + 1}`;
+            errors.push({ row: label, msg: e.message || "Errore import" });
+          });
+        }
       } catch (err) {
-        errors.push({ row: row.description || "—", msg: err.message });
+        errors.push({ row: `Chunk ${Math.floor(i / CHUNK_SIZE) + 1}`, msg: err.message });
       }
-      done++;
+
+      done += chunk.length;
       setProgress({ done, total, errors: [...errors] });
+
+      if (i + CHUNK_SIZE < payloads.length) {
+        await new Promise(r => setTimeout(r, PAUSE_MS));
+      }
     }
 
     setStep("done");
@@ -124,6 +159,8 @@ export default function CSVImportModal({ onClose, onImport }) {
 
   const pct = progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
   const previewRows = csvData?.rows.slice(0, 3) ?? [];
+
+  const portalTarget = document.getElementById("modals") || document.body;
 
   return createPortal(
     <div className="modal modal-open" style={{ zIndex: 1000 }}>
@@ -242,5 +279,5 @@ export default function CSVImportModal({ onClose, onImport }) {
       </div>
       <div className="modal-backdrop" onClick={step === "importing" ? undefined : onClose} />
     </div>
-  , document.getElementById('modals'));
+  , portalTarget);
 }

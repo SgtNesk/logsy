@@ -96,9 +96,11 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
     { k:"extra",        l:"⚙️ Extra"       },
   ];
 
+  const portalTarget = document.getElementById("modals") || document.body;
+
   return createPortal(
     <div className="modal modal-open" style={{ zIndex: 1000 }}>
-      <div className="modal-box max-w-2xl w-full">
+      <div className="modal-box max-w-2xl w-full max-h-[90dvh] overflow-y-auto">
 
 
         {/* Header */}
@@ -114,6 +116,8 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
             <button key={t.k} onClick={() => setTab(t.k)} className={`tab ${tab === t.k ? "tab-active" : ""}`}>{t.l}</button>
           ))}
         </div>
+
+        <div className="rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-5 shadow-sm">
 
         {/* ── TAB: BASE ─────────────────────────────────────────────────── */}
         {tab === "base" && (
@@ -288,13 +292,14 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
             {loading ? <span className="loading loading-spinner loading-xs" /> : isEdit ? "💾 Salva" : "➕ Crea pacco"}
           </button>
         </div>
+        </div>
       </div>
       <div className="modal-backdrop" onClick={onClose} />
 
       {/* QR sub-modal */}
       {showQR && (
         <div className="modal modal-open" style={{ zIndex: 1100 }}>
-          <div className="modal-box max-w-xs flex flex-col items-center gap-4">
+          <div className="modal-box max-w-xs max-h-[90dvh] overflow-y-auto flex flex-col items-center gap-4">
             <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={() => setShowQR(false)}>✕</button>
             <h3 className="font-bold text-base">📲 QR Etichetta</h3>
             <div ref={qrRef} className="bg-white p-4 rounded-xl border border-slate-200">
@@ -317,5 +322,5 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
         </div>
       )}
     </div>
-  , document.getElementById('modals'));
+  , portalTarget);
 }

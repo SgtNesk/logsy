@@ -35,14 +35,9 @@ const trackingRoutes = require('./routes/tracking');
 
 const app = express();
 const httpServer = createServer(app);
-const io = new Server(httpServer, { cors: { origin: '*' } });
 const prisma = new PrismaClient();
 const PORT = process.env.PORT || 3000;
 
-// Esposta io globalmente per access da rotte
-global.io = io;
-
-// CORS — deve stare prima di helmet e rate limiter
 const allowedOrigins = [
   process.env.FRONTEND_URL || 'http://localhost:8080',
   'http://localhost:8080',  // admin frontend
@@ -51,7 +46,7 @@ const allowedOrigins = [
   'http://localhost:5174',  // vite dev driver
 ];
 
-app.use(cors({
+const corsOptions = {
   origin: function(origin, callback) {
     if (!origin || allowedOrigins.includes(origin)) {
       callback(null, true);
@@ -62,10 +57,21 @@ app.use(cors({
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token']
-}));
+};
+
+const io = new Server(httpServer, { cors: corsOptions });
+
+// Esposta io globalmente per access da rotte
+global.io = io;
+
+// CORS — deve stare prima di helmet e rate limiter
+app.use(cors(corsOptions));
 
 // Risponde subito ai preflight OPTIONS senza passare per altri middleware
-app.options('*', cors());
+app.options('*', cors(corsOptions));
+
+// Behind reverse proxy/load balancer support (correct IP for rate limiting)
+app.set('trust proxy', 1);
 
 // Security headers
 app.use(helmet({
