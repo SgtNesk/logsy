@@ -61,10 +61,18 @@ Al primo avvio, l'API esegue automaticamente:
 Per ricostruire tutto da zero:
 
 ```bash
-docker-compose down -v          # ferma e cancella volumi (database incluso)
-docker-compose build --no-cache # ricostruisce le immagini
-docker-compose up -d            # riavvia
+# IMPORTANTE: docker-compose v1.29 crasha con "ContainerConfig" se prova a
+# ricreare container esistenti costruiti con Docker Engine recente.
+# La procedura corretta è rimuovere prima i container, poi fare up (non up --build):
+
+docker stop $(docker ps -q --filter "name=logsy")
+docker rm $(docker ps -aq --filter "name=logsy")
+docker system prune -f
+docker-compose build
+docker-compose up -d
 ```
+
+> **Nota su `docker-compose start` (VS Code):** Il comando `start` riavvia container già esistenti senza ricrearli — questo funziona sempre. Usarlo per i riavvii normali. Usare la procedura sopra solo quando si ricostruiscono le immagini.
 
 ---
 
@@ -88,7 +96,7 @@ logsy/
 │   ├── routes/
 │   │   ├── auth.js             # Login, registrazione, CSRF token
 │   │   ├── users.js            # CRUD utenti
-│   │   ├── parcels.js          # CRUD pacchi
+│   │   ├── parcels.js          # CRUD pacchi + GET /:id/label (etichetta QR)
 │   │   ├── vehicles.js         # CRUD veicoli
 │   │   ├── employees.js        # CRUD dipendenti
 │   │   ├── routes.js           # CRUD rotte di consegna
@@ -100,6 +108,8 @@ logsy/
 │   │   ├── archive.js          # Archiviazione dati
 │   │   ├── employeeDocuments.js
 │   │   └── vehicleDocuments.js
+│   ├── services/
+│   │   └── emailService.js     # Notifiche email (nodemailer, fallback console.log)
 │   └── prisma/
 │       ├── schema.prisma       # Schema del database (modelli, relazioni, enum)
 │       ├── seed.js             # Dati di test iniziali
@@ -186,6 +196,7 @@ Tutti gli endpoint sono sotto `/api`. Le richieste di lettura (`GET`) usano cach
 | GET | `/api/my-deliveries` | JWT | Pacchi assegnati al driver corrente |
 | GET | `/api/parcels` | JWT | Lista pacchi (paginata) |
 | POST | `/api/parcels` | JWT + CSRF | Crea nuovo pacco |
+| GET | `/api/parcels/:id/label` | JWT o `?token=` | Etichetta QR stampabile (HTML 100×150mm) |
 | GET | `/api/vehicles` | JWT | Lista veicoli |
 | GET | `/api/employees` | JWT | Lista dipendenti |
 | GET | `/api/routes` | JWT | Lista rotte |
@@ -327,6 +338,55 @@ app.use('/api/customers', rateLimiters.api, cacheMiddleware(300), customersRoute
 ```
 
 3. **Se serve un nuovo modello**, aggiungilo in `prisma/schema.prisma` e crea la migrazione.
+
+---
+
+## Etichetta QR stampabile (L9)
+
+Ogni pacco ha un'etichetta generabile via `GET /api/parcels/:id/label`. Restituisce una pagina HTML ottimizzata per la stampa (100×150mm) con:
+- QR code (via api.qrserver.com) che codifica l'ID del pacco
+- Dati destinatario, stato, rotta assegnata
+- Barcode testuale (codice pacco)
+- CSS `@media print` con `page-break-inside: avoid`
+
+Poiché viene aperta in una nuova scheda (dove non si può inviare l'header `Authorization`), il middleware `auth.js` accetta il token JWT anche come query param:
+
+```
+GET /api/parcels/abc123/label?token=eyJhbG...
+```
+
+Nel frontend (Warehouse.jsx), il bottone **🖨️ Etichetta** nel modal QR apre direttamente:
+
+```javascript
+window.open(`${API_URL}/api/parcels/${id}/label?token=${token}`, '_blank');
+```
+
+---
+
+## Notifiche email (L15)
+
+Il servizio è in `auth-api/services/emailService.js` e usa **nodemailer**.
+
+In sviluppo (variabili SMTP non impostate) le email vengono stampate su `console.log`. In produzione, configurare le variabili d'ambiente:
+
+| Variabile | Esempio |
+|---|---|
+| `SMTP_HOST` | `smtp.gmail.com` |
+| `SMTP_PORT` | `587` |
+| `SMTP_USER` | `noreply@azienda.it` |
+| `SMTP_PASS` | `password_app` |
+| `SMTP_FROM` | `"Logsy" <noreply@azienda.it>` |
+| `APP_URL` | `https://logsy.azienda.it` |
+
+Gli eventi che inviano email:
+
+| Funzione | Trigger | Destinatario |
+|---|---|---|
+| `emailParcelCreated` | `POST /api/parcels` | Utente che ha creato il pacco |
+| `emailDriverAssigned` | Route create/assign con driverId | Driver assegnato |
+| `emailParcelStatusChanged` | `PATCH /api/parcels/:id/status` → IN_TRANSIT / DELIVERED / FAILED | `parcel.recipientEmail` |
+
+Tutti i trigger sono non-bloccanti (`.catch(() => {})`): un errore SMTP non impatta la risposta API.
 
 ---
 
