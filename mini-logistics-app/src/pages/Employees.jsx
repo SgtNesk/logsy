@@ -21,6 +21,7 @@ export default function Employees() {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [viewMode, setViewMode] = useState(() => localStorage.getItem('employees_view') || 'grid');
 
   const fetchEmployees = async () => {
     try {
@@ -130,10 +131,24 @@ export default function Employees() {
             >
               📊 Esporta
             </button>
+
+            {/* View toggle */}
+            <div className="flex rounded-lg overflow-hidden border border-slate-300">
+              <button
+                onClick={() => { setViewMode('grid'); localStorage.setItem('employees_view','grid'); }}
+                className={`flex-1 px-3 py-2 text-sm font-medium transition ${viewMode === 'grid' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                title="Vista griglia"
+              >⊞</button>
+              <button
+                onClick={() => { setViewMode('list'); localStorage.setItem('employees_view','list'); }}
+                className={`flex-1 px-3 py-2 text-sm font-medium transition ${viewMode === 'list' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                title="Vista elenco"
+              >☰</button>
+            </div>
           </div>
         </div>
 
-        {/* Grid Dipendenti */}
+        {/* Grid / Lista Dipendenti */}
         {loading ? (
           <div className="flex items-center justify-center h-64">
             <div className="text-lg text-slate-600">⏳ Caricamento...</div>
@@ -142,7 +157,7 @@ export default function Employees() {
           <div className="text-center py-12">
             <p className="text-slate-600 text-lg">Nessun dipendente trovato</p>
           </div>
-        ) : (
+        ) : viewMode === 'grid' ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {employees.map((employee) => {
               const roleConfig_ = roleConfig[employee.role?.name?.toLowerCase()] || roleConfig.driver;
@@ -153,7 +168,6 @@ export default function Employees() {
                   key={employee.id}
                   className="card p-6 border border-slate-200 hover:shadow-lg transition group cursor-pointer"
                 >
-                  {/* Avatar */}
                   <div className="flex items-center gap-4 mb-4 pb-4 border-b border-slate-200">
                     <div className="w-12 h-12 bg-gradient-to-br from-slate-400 to-slate-600 rounded-full flex items-center justify-center text-white text-lg font-bold">
                       {employee.name?.[0]?.toUpperCase() || "E"}
@@ -165,31 +179,21 @@ export default function Employees() {
                       <p className="text-slate-600 text-sm truncate">{employee.email}</p>
                     </div>
                   </div>
-
-                  {/* Dettagli */}
                   <div className="space-y-3 mb-6">
                     <div className="flex justify-between items-center">
                       <span className="text-slate-600 text-sm">Ruolo</span>
-                      <span className={`badge ${roleConfig_.badge}`}>
-                        {roleConfig_.icon} {roleConfig_.label}
-                      </span>
+                      <span className={`badge ${roleConfig_.badge}`}>{roleConfig_.icon} {roleConfig_.label}</span>
                     </div>
                     {employee.phone && (
                       <div className="flex justify-between items-center">
                         <span className="text-slate-600 text-sm">Telefono</span>
-                        <span className="font-semibold text-slate-900 text-sm">
-                          {employee.phone}
-                        </span>
+                        <span className="font-semibold text-slate-900 text-sm">{employee.phone}</span>
                       </div>
                     )}
                     <div className="flex justify-between items-center">
                       <span className="text-slate-600 text-sm">Stato</span>
-                      <span className={`badge ${statusConfig_.badge}`}>
-                        {statusConfig_.icon} {statusConfig_.label}
-                      </span>
+                      <span className={`badge ${statusConfig_.badge}`}>{statusConfig_.icon} {statusConfig_.label}</span>
                     </div>
-                    
-                    {/* Veicoli assegnati */}
                     {employee.vehicles && employee.vehicles.length > 0 && (
                       <div>
                         <span className="text-slate-600 text-sm block mb-2">Veicoli</span>
@@ -203,16 +207,61 @@ export default function Employees() {
                       </div>
                     )}
                   </div>
-
-                  {/* Footer */}
                   <div className="pt-4 border-t border-slate-200 flex justify-end">
-                    <span className="text-slate-400 group-hover:text-slate-900 transition text-sm font-medium">
-                      Dettagli →
-                    </span>
+                    <span className="text-slate-400 group-hover:text-slate-900 transition text-sm font-medium">Dettagli →</span>
                   </div>
                 </Link>
               );
             })}
+          </div>
+        ) : (
+          // ─── List view ────────────────────────────────────────────────
+          <div className="card border border-slate-200 overflow-hidden">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-100">
+                <tr>
+                  <th className="p-3 text-left text-slate-600 font-semibold">Nome</th>
+                  <th className="p-3 text-left text-slate-600 font-semibold">Email</th>
+                  <th className="p-3 text-left text-slate-600 font-semibold">Ruolo</th>
+                  <th className="p-3 text-left text-slate-600 font-semibold">Telefono</th>
+                  <th className="p-3 text-left text-slate-600 font-semibold">Stato</th>
+                  <th className="p-3 text-left text-slate-600 font-semibold">Veicoli</th>
+                  <th className="p-3"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {employees.map((employee) => {
+                  const roleConfig_ = roleConfig[employee.role?.name?.toLowerCase()] || roleConfig.driver;
+                  const statusConfig_ = statusConfig[employee.status || 'attivo'] || statusConfig.attivo;
+                  return (
+                    <tr key={employee.id} className="border-t border-slate-100 hover:bg-slate-50">
+                      <td className="p-3">
+                        <div className="flex items-center gap-2">
+                          <div className="w-8 h-8 bg-gradient-to-br from-slate-400 to-slate-600 rounded-full flex items-center justify-center text-white text-xs font-bold">
+                            {employee.name?.[0]?.toUpperCase() || 'E'}
+                          </div>
+                          <span className="font-semibold text-slate-900">{employee.name} {employee.surname || ''}</span>
+                        </div>
+                      </td>
+                      <td className="p-3 text-slate-600 text-sm">{employee.email}</td>
+                      <td className="p-3"><span className={`badge ${roleConfig_.badge}`}>{roleConfig_.icon} {roleConfig_.label}</span></td>
+                      <td className="p-3 text-slate-600 text-sm">{employee.phone || <span className="text-slate-400">—</span>}</td>
+                      <td className="p-3"><span className={`badge ${statusConfig_.badge}`}>{statusConfig_.icon} {statusConfig_.label}</span></td>
+                      <td className="p-3">
+                        {employee.vehicles?.map(v => (
+                          <span key={v.id} className="badge badge-warning text-xs mr-1">🚗 {v.plate}</span>
+                        ))}
+                      </td>
+                      <td className="p-3">
+                        <Link to={`/employees/${employee.id}`} className="text-blue-600 hover:text-blue-800 text-sm font-medium">
+                          Dettagli →
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

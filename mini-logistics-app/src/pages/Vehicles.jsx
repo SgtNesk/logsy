@@ -17,6 +17,7 @@ export default function Vehicles() {
   const [statusFilter, setStatusFilter] = useState("");
   const [sortBy, setSortBy] = useState("plate");
   const [sortOrder, setSortOrder] = useState("asc");
+  const [viewMode, setViewMode] = useState(() => localStorage.getItem('vehicles_view') || 'grid');
 
   const fetchVehicles = async () => {
     try {
@@ -139,10 +140,24 @@ export default function Vehicles() {
             >
               📊 Esporta
             </button>
+
+            {/* View toggle */}
+            <div className="flex rounded-lg overflow-hidden border border-slate-300">
+              <button
+                onClick={() => { setViewMode('grid'); localStorage.setItem('vehicles_view','grid'); }}
+                className={`flex-1 px-3 py-2 text-sm font-medium transition ${viewMode === 'grid' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                title="Vista griglia"
+              >⊞</button>
+              <button
+                onClick={() => { setViewMode('list'); localStorage.setItem('vehicles_view','list'); }}
+                className={`flex-1 px-3 py-2 text-sm font-medium transition ${viewMode === 'list' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+                title="Vista elenco"
+              >☰</button>
+            </div>
           </div>
         </div>
 
-        {/* Grid Veicoli */}
+        {/* Griglia / Lista Veicoli */}
         {loading ? (
           <div className="flex items-center justify-center h-64">
             <div className="text-lg text-slate-600">⏳ Caricamento...</div>
@@ -151,7 +166,7 @@ export default function Vehicles() {
           <div className="text-center py-12">
             <p className="text-slate-600 text-lg">Nessun veicolo trovato</p>
           </div>
-        ) : (
+        ) : viewMode === 'grid' ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {vehicles.map((vehicle) => {
               const config = statusConfig[vehicle.status] || statusConfig.inattivo;
@@ -167,7 +182,6 @@ export default function Vehicles() {
                     </h3>
                     <p className="text-slate-600 text-sm mt-1">{vehicle.model}</p>
                   </div>
-
                   <div className="space-y-3 mb-6">
                     <div className="flex justify-between items-center">
                       <span className="text-slate-600 text-sm">Anno</span>
@@ -175,31 +189,65 @@ export default function Vehicles() {
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-slate-600 text-sm">Km totali</span>
-                      <span className="font-semibold text-slate-900">
-                        {vehicle.total_km.toLocaleString()}
-                      </span>
+                      <span className="font-semibold text-slate-900">{vehicle.total_km.toLocaleString()}</span>
                     </div>
                     {vehicle.assigned_user && (
                       <div className="flex justify-between items-center">
                         <span className="text-slate-600 text-sm">Assegnato a</span>
-                        <span className="font-semibold text-slate-900 text-sm">
-                          {vehicle.assigned_user.name}
-                        </span>
+                        <span className="font-semibold text-slate-900 text-sm">{vehicle.assigned_user.name}</span>
                       </div>
                     )}
                   </div>
-
                   <div className="flex justify-between items-center pt-4 border-t border-slate-200">
-                    <span className={`badge ${config.badge}`}>
-                      {config.icon} {config.label}
-                    </span>
-                    <span className="text-slate-400 group-hover:text-slate-900 transition">
-                      → Dettagli
-                    </span>
+                    <span className={`badge ${config.badge}`}>{config.icon} {config.label}</span>
+                    <span className="text-slate-400 group-hover:text-slate-900 transition">→ Dettagli</span>
                   </div>
                 </Link>
               );
             })}
+          </div>
+        ) : (
+          // ─── List view ────────────────────────────────────────────
+          <div className="card border border-slate-200 overflow-hidden">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-100">
+                <tr>
+                  <th className="p-3 text-left text-slate-600 font-semibold">Targa</th>
+                  <th className="p-3 text-left text-slate-600 font-semibold">Modello</th>
+                  <th className="p-3 text-left text-slate-600 font-semibold">Anno</th>
+                  <th className="p-3 text-left text-slate-600 font-semibold">Km totali</th>
+                  <th className="p-3 text-left text-slate-600 font-semibold">Assegnato a</th>
+                  <th className="p-3 text-left text-slate-600 font-semibold">Stato</th>
+                  <th className="p-3"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {vehicles.map((vehicle) => {
+                  const config = statusConfig[vehicle.status] || statusConfig.inattivo;
+                  return (
+                    <tr key={vehicle.id} className="border-t border-slate-100 hover:bg-slate-50">
+                      <td className="p-3 font-bold text-slate-900">{vehicle.plate}</td>
+                      <td className="p-3 text-slate-700">{vehicle.model}</td>
+                      <td className="p-3 text-slate-600">{vehicle.year}</td>
+                      <td className="p-3 text-slate-600">{vehicle.total_km?.toLocaleString()}</td>
+                      <td className="p-3 text-slate-600 text-sm">
+                        {vehicle.assigned_user
+                          ? `${vehicle.assigned_user.name} ${vehicle.assigned_user.surname}`
+                          : <span className="text-slate-400">—</span>}
+                      </td>
+                      <td className="p-3">
+                        <span className={`badge ${config.badge}`}>{config.icon} {config.label}</span>
+                      </td>
+                      <td className="p-3">
+                        <Link to={`/vehicles/${vehicle.plate}`} className="text-blue-600 hover:text-blue-800 text-sm font-medium">
+                          Dettagli →
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

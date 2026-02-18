@@ -4,6 +4,7 @@ const { PrismaClient } = require("@prisma/client");
 const { authenticateToken } = require("../middleware/auth");
 const { csrfProtection } = require('../middleware/csrf');
 const { logger } = require('../middleware/logger');
+const { emailDriverAssigned } = require('../services/emailService');
 
 const prisma = new PrismaClient();
 
@@ -87,6 +88,9 @@ router.post("/create", authenticateToken, requireAdmin, csrfProtection, async (r
         message: `Ti è stata assegnata la rotta "${name.trim()}" con ${parcelIds.length} pacco${parcelIds.length !== 1 ? 'i' : ''}.`,
         type: 'info',
       });
+      // L15: email al driver
+      const driverForEmail = await prisma.user.findUnique({ where: { id: resolvedDriverId } });
+      if (driverForEmail) emailDriverAssigned(driverForEmail, newRoute, parcelIds.length).catch(() => {});
     }
 
     // Step 5: Ritorna route con i dettagli
@@ -150,6 +154,9 @@ router.patch("/:id/assign", authenticateToken, requireAdmin, csrfProtection, asy
         waybills: { include: { parcels: true } }
       }
     });
+
+    // L15: email al driver
+    emailDriverAssigned(driver, updatedRoute, updatedRoute.waybills?.reduce((s, w) => s + w.parcels.length, 0) || 0).catch(() => {});
 
     res.json(updatedRoute);
   } catch (err) {

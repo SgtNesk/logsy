@@ -11,6 +11,7 @@ const { csrfProtection } = require('../middleware/csrf');
 const { logger } = require('../middleware/logger');
 const { sendNotification, notifyAdmins } = require('../services/notificationService');
 const { logAction } = require('../services/auditService');
+const { emailParcelCreated, emailParcelStatusChanged } = require('../services/emailService');
 
 const prisma = new PrismaClient();
 
@@ -131,6 +132,9 @@ router.post("/", authenticateToken, csrfProtection, async (req, res) => {
     });
     const who = `${req.user.name||''} ${req.user.surname||''}`.trim() || req.user.email;
     await logAction({ entityType:'parcel', entityId:newParcel.id, action:'create', newValue:{code:newParcel.code,status:'PENDING'}, performedBy:req.user.id, performedByName:who, parcelId:newParcel.id });
+    // L15: email notification (non-blocking)
+    if (req.body.notifyEmail) emailParcelCreated(newParcel, req.body.notifyEmail).catch(() => {});
+    else emailParcelCreated(newParcel, req.user.email).catch(() => {});
     res.status(201).json(newParcel);
   } catch (err) {
     logger.error("Errore creazione pacco", { error: err.message, stack: err.stack });
@@ -197,6 +201,11 @@ router.patch("/:id/status", authenticateToken, csrfProtection, validateId, async
     }
 
     if (global.io) global.io.to('fleet').emit('parcelStatusChanged', { parcelId:id, code:parcel.code, oldStatus:currentStatus, newStatus:status, changedBy:who, timestamp:new Date().toISOString() });
+
+    // L15: email per destinatario su stati rilevanti
+    if (['IN_TRANSIT','DELIVERED','FAILED'].includes(status) && parcel.recipientEmail) {
+      emailParcelStatusChanged(parcel, status, parcel.recipientEmail).catch(() => {});
+    }
 
     res.json(updatedParcel);
   } catch (err) {
@@ -331,6 +340,106 @@ router.delete("/:id", authenticateToken, csrfProtection, validateId, async (req,
   } catch (err) {
     logger.error("Errore eliminazione pacco", { error: err.message, stack: err.stack });
     res.status(500).json({ error:"Errore durante l'eliminazione" });
+  }
+});
+
+// ─── L9: PRINTABLE LABEL HTML ───────────────────────────────────────────────
+router.get('/:id/label', authenticateToken, validateId, async (req, res) => {
+  const id = parseInt(req.params.id);
+  try {
+    const parcel = await prisma.parcel.findUnique({
+      where: { id },
+      include: {
+        waybill: { include: { route: { select: { name: true, driverId: true } } } },
+      },
+    });
+    if (!parcel) return res.status(404).json({ error: 'Pacco non trovato' });
+
+    const trackingUrl = `${process.env.APP_URL || 'http://localhost:8080'}/tracking/${parcel.code}`;
+    const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(trackingUrl)}`;
+
+    const statusLabels = {
+      PENDING:'In attesa', ASSIGNED:'Assegnato', PICKED_UP:'Ritirato',
+      IN_TRANSIT:'In transito', DELIVERED:'Consegnato', FAILED:'Fallito', RETURNED:'Reso',
+    };
+
+    const html = `<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>Etichetta — ${parcel.code}</title>
+<style>
+  @page { size: 100mm 150mm; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+  body { width: 100mm; height: 150mm; padding: 6mm; background: #fff; }
+  .header { display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 2px solid #1e40af; padding-bottom: 4mm; margin-bottom: 4mm; }
+  .logo { font-size: 18px; font-weight: 900; color: #1e40af; letter-spacing: -0.5px; }
+  .code { font-size: 13px; font-weight: 700; color: #374151; font-family: monospace; }
+  .qr { text-align: center; margin: 3mm 0; }
+  .qr img { width: 28mm; height: 28mm; }
+  .recipient { background: #f1f5f9; border-radius: 4px; padding: 3mm; margin: 3mm 0; }
+  .recipient .label { font-size: 8px; text-transform: uppercase; color: #6b7280; letter-spacing: .5px; }
+  .recipient .name { font-size: 13px; font-weight: 700; color: #111827; margin: 1mm 0; }
+  .recipient .addr { font-size: 10px; color: #374151; line-height: 1.4; }
+  .meta { display: flex; gap: 3mm; margin-top: 3mm; }
+  .meta-item { flex: 1; background: #f9fafb; border: 1px solid #e5e7eb;
+               border-radius: 3px; padding: 2mm; text-align: center; }
+  .meta-item .ml { font-size: 7px; text-transform: uppercase; color: #9ca3af; }
+  .meta-item .mv { font-size: 11px; font-weight: 700; color: #111827; }
+  .status { display: inline-block; background: #dbeafe; color: #1d4ed8;
+            padding: 1mm 3mm; border-radius: 3px; font-size: 9px; font-weight: 700; margin-top: 2mm; }
+  .barcode { font-family: monospace; font-size: 8px; color: #6b7280; text-align: center;
+             margin-top: 2mm; letter-spacing: 3px; }
+  @media print {
+    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .no-print { display: none !important; }
+  }
+  .print-btn { display: block; margin: 8px auto; padding: 8px 20px; background: #1e40af;
+               color: #fff; border: none; border-radius: 5px; cursor: pointer; font-size: 14px; }
+</style>
+</head>
+<body>
+<button class="print-btn no-print" onclick="window.print()">🖨️ Stampa etichetta</button>
+
+<div class="header">
+  <span class="logo">📦 LOGSY</span>
+  <span class="code">${parcel.code}</span>
+</div>
+
+<div class="qr"><img src="${qrApiUrl}" alt="QR"></div>
+
+<div class="recipient">
+  <div class="label">Destinatario</div>
+  <div class="name">${parcel.recipientName || '—'}</div>
+  <div class="addr">${parcel.recipientAddress || ''}</div>
+  ${parcel.recipientCity ? `<div class="addr">${parcel.recipientCity}${parcel.recipientProvince ? ' (' + parcel.recipientProvince + ')' : ''}</div>` : ''}
+</div>
+
+<div class="meta">
+  <div class="meta-item">
+    <div class="ml">Peso</div>
+    <div class="mv">${parcel.weight ? parcel.weight + ' kg' : '—'}</div>
+  </div>
+  <div class="meta-item">
+    <div class="ml">Q.tà</div>
+    <div class="mv">${parcel.quantity || 1}</div>
+  </div>
+  <div class="meta-item">
+    <div class="ml">Stato</div>
+    <div class="mv" style="font-size:9px">${statusLabels[parcel.status] || parcel.status}</div>
+  </div>
+</div>
+
+${parcel.waybill?.route?.name ? `<div class="barcode">ROTTA: ${parcel.waybill.route.name}</div>` : ''}
+<div class="barcode">${parcel.code}</div>
+</body></html>`;
+
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(html);
+  } catch (err) {
+    logger.error('Errore generazione etichetta', { error: err.message, id });
+    res.status(500).json({ error: 'Errore generazione etichetta' });
   }
 });
 

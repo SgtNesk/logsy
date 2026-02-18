@@ -745,7 +745,7 @@ export default function Warehouse() {
               </div>
 
               {/* Action Buttons */}
-              <div className="flex gap-2 w-full">
+              <div className="flex gap-2 w-full flex-wrap">
                 <button
                   onClick={() => {
                     if (qrRef.current) {
@@ -757,19 +757,22 @@ export default function Warehouse() {
                       link.click();
                     }
                   }}
-                  className="flex-1 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition text-sm font-medium"
+                  className="flex-1 bg-blue-600 text-white px-3 py-2 rounded hover:bg-blue-700 transition text-sm font-medium"
                 >
-                  💾 Scarica
+                  💾 Scarica QR
                 </button>
                 <button
-                  onClick={() => window.print()}
-                  className="flex-1 bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 transition text-sm font-medium"
+                  onClick={() => {
+                    const w = window.open(`${API_URL}/api/parcels/${showQRParcel.id}/label?token=${token}`, '_blank');
+                    w?.focus();
+                  }}
+                  className="flex-1 bg-indigo-600 text-white px-3 py-2 rounded hover:bg-indigo-700 transition text-sm font-medium"
                 >
-                  🖨️ Stampa
+                  🖨️ Etichetta
                 </button>
                 <button
                   onClick={() => setShowQRParcel(null)}
-                  className="flex-1 bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700 transition text-sm font-medium"
+                  className="flex-1 bg-gray-500 text-white px-3 py-2 rounded hover:bg-gray-600 transition text-sm font-medium"
                 >
                   Chiudi
                 </button>

@@ -15,6 +15,10 @@ export default function VehicleDetail() {
   const [documents, setDocuments] = useState([]);
   const [uploadFile, setUploadFile] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [docSuccess, setDocSuccess] = useState("");
+  const [docError, setDocError] = useState("");
+  const [renamingDocId, setRenamingDocId] = useState(null);
+  const [renameValue, setRenameValue] = useState("");
   const [refuels, setRefuels] = useState([]);
   const [maintenanceList, setMaintenanceList] = useState([]);
   const fileInputRef = useRef();
@@ -94,11 +98,13 @@ export default function VehicleDetail() {
 
       const newDoc = await response.json();
       setDocuments([...documents, newDoc]);
-      alert("✅ Documento caricato con successo");
+      setDocSuccess("Documento caricato con successo.");
+      setTimeout(() => setDocSuccess(""), 3000);
       if (fileInputRef.current) fileInputRef.current.value = "";
     } catch (err) {
       console.error("Errore upload:", err);
-      alert("❌ " + err.message);
+      setDocError(err.message);
+      setTimeout(() => setDocError(""), 4000);
     } finally {
       setUploading(false);
     }
@@ -131,10 +137,11 @@ export default function VehicleDetail() {
     }
   };
 
-  const handleRenameDoc = async (doc) => {
-    const newName = prompt("Nuovo nome documento", doc.type || "Documento");
-    if (!newName) return;
-
+  const handleRenameDoc = async (doc, newName) => {
+    if (!newName || newName.trim() === (doc.type || doc.name || '')) {
+      setRenamingDocId(null);
+      return;
+    }
     try {
       const token = localStorage.getItem("token");
       const csrfToken = await ensureCsrfToken();
@@ -145,16 +152,19 @@ export default function VehicleDetail() {
           Authorization: `Bearer ${token}`,
           ...(csrfToken && { "X-CSRF-Token": csrfToken }),
         },
-        body: JSON.stringify({ newName }),
+        body: JSON.stringify({ newName: newName.trim() }),
       });
-
       if (!response.ok) throw new Error("Errore rinomina documento");
       const updated = await response.json();
       setDocuments((prev) => prev.map((d) => (d.id === doc.id ? updated : d)));
-      alert("✅ Documento rinominato");
+      setDocSuccess("Documento rinominato.");
+      setTimeout(() => setDocSuccess(""), 3000);
     } catch (err) {
-      console.error("Errore rinomina", err);
-      alert("❌ " + err.message);
+      setDocError(err.message);
+      setTimeout(() => setDocError(""), 4000);
+    } finally {
+      setRenamingDocId(null);
+      setRenameValue("");
     }
   };
 
@@ -169,10 +179,12 @@ export default function VehicleDetail() {
       });
       if (!response.ok) throw new Error("Errore eliminazione");
       setDocuments(documents.filter((doc) => doc.id !== docId));
-      alert("✅ Documento eliminato");
+      setDocSuccess("Documento eliminato.");
+      setTimeout(() => setDocSuccess(""), 3000);
     } catch (err) {
       console.error("Errore:", err);
-      alert("❌ Errore durante l'eliminazione");
+      setDocError("Errore durante l'eliminazione.");
+      setTimeout(() => setDocError(""), 4000);
     }
   };
 
@@ -288,6 +300,9 @@ export default function VehicleDetail() {
                   {uploading && <p className="text-xs text-slate-600 mt-2">⏳ Caricamento in corso...</p>}
                 </div>
 
+                {docSuccess && <div className="bg-green-50 border border-green-300 text-green-700 rounded px-4 py-2 text-sm">✅ {docSuccess}</div>}
+                {docError && <div className="bg-red-50 border border-red-300 text-red-700 rounded px-4 py-2 text-sm">⚠️ {docError}</div>}
+
                 {/* Documents List */}
                 <div>
                   <h3 className="font-semibold text-slate-900 mb-3">Documenti caricati ({documents.length})</h3>
@@ -296,39 +311,53 @@ export default function VehicleDetail() {
                   ) : (
                     <div className="space-y-3">
                       {documents.map((doc) => (
-                        <div key={doc.id} className="p-4 border border-slate-200 rounded-lg flex items-center justify-between hover:bg-slate-50 transition">
-                          <div className="flex-1">
-                            <div className="flex items-center gap-3 mb-2">
+                        <div key={doc.id} className="p-4 border border-slate-200 rounded-lg hover:bg-slate-50 transition">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 flex-1 min-w-0">
                               <span className="text-2xl">📄</span>
-                              <div>
-                                <p className="font-medium text-slate-900">{doc.type || "Documento"}</p>
-                                <p className="text-sm text-slate-600">{doc.filename}</p>
+                              <div className="flex-1 min-w-0">
+                                {renamingDocId === doc.id ? (
+                                  <div className="flex gap-2 items-center">
+                                    <input
+                                      autoFocus
+                                      type="text"
+                                      value={renameValue}
+                                      onChange={(e) => setRenameValue(e.target.value)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') handleRenameDoc(doc, renameValue);
+                                        if (e.key === 'Escape') { setRenamingDocId(null); setRenameValue(''); }
+                                      }}
+                                      className="border border-blue-400 rounded px-2 py-1 text-sm w-full focus:outline-none focus:ring-2 focus:ring-blue-400"
+                                    />
+                                    <button onClick={() => handleRenameDoc(doc, renameValue)} className="text-green-600 hover:text-green-800 font-bold text-lg px-1">✔</button>
+                                    <button onClick={() => { setRenamingDocId(null); setRenameValue(''); }} className="text-gray-400 hover:text-gray-600 font-bold text-lg px-1">✕</button>
+                                  </div>
+                                ) : (
+                                  <>
+                                    <p className="font-medium text-slate-900 truncate">{doc.type || doc.name || 'Documento'}</p>
+                                    <p className="text-xs text-slate-500 mt-0.5 truncate">{doc.filename}</p>
+                                    <p className="text-xs text-slate-400">Caricato il {new Date(doc.createdAt).toLocaleDateString('it-IT')}</p>
+                                  </>
+                                )}
                               </div>
                             </div>
-                            <p className="text-xs text-slate-500">Caricato il {new Date(doc.createdAt).toLocaleDateString()}</p>
-                          </div>
-                          <div className="flex gap-2 ml-4">
-                            <button
-                              onClick={() => handleDownloadDoc(doc)}
-                              className="px-3 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-medium"
-                              title="Scarica documento"
-                            >
-                              📥
-                            </button>
-                            <button
-                              onClick={() => handleRenameDoc(doc)}
-                              className="px-3 py-2 text-sm bg-slate-200 text-slate-800 rounded-lg hover:bg-slate-300 transition font-medium"
-                              title="Rinomina documento"
-                            >
-                              ✏️
-                            </button>
-                            <button
-                              onClick={() => handleDeleteDoc(doc.id)}
-                              className="px-3 py-2 text-sm text-red-600 border border-red-300 rounded-lg hover:bg-red-50 transition font-medium"
-                              title="Elimina documento"
-                            >
-                              🗑️
-                            </button>
+                            <div className="flex gap-2 shrink-0">
+                              <button
+                                onClick={() => handleDownloadDoc(doc)}
+                                className="px-3 py-1.5 text-sm bg-green-600 text-white rounded hover:bg-green-700 transition"
+                                title="Scarica"
+                              >📥</button>
+                              <button
+                                onClick={() => { setRenamingDocId(doc.id); setRenameValue(doc.type || doc.name || ''); }}
+                                className="px-3 py-1.5 text-sm bg-slate-200 text-slate-800 rounded hover:bg-slate-300 transition"
+                                title="Rinomina"
+                              >✏️</button>
+                              <button
+                                onClick={() => handleDeleteDoc(doc.id)}
+                                className="px-3 py-1.5 text-sm text-red-600 border border-red-300 rounded hover:bg-red-50 transition"
+                                title="Elimina"
+                              >🗑️</button>
+                            </div>
                           </div>
                         </div>
                       ))}

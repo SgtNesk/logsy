@@ -3,7 +3,8 @@ const { logger } = require('./logger');
 
 function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
+  // Fallback: ?token= query param (usato per apertura etichetta HTML in nuova tab)
+  const token = (authHeader && authHeader.split(' ')[1]) || req.query.token;
 
   if (!token) return res.status(401).json({ message: 'Token mancante' });
 
