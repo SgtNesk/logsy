@@ -93,7 +93,7 @@ router.get("/my-deliveries", authenticateToken, async (req, res) => {
         { createdAt: 'asc' },
       ],
       include: {
-        waybill: { include: { route: { select: { id: true, origin: true, destination: true } } } },
+        waybill: { include: { route: { select: { id: true, name: true, origin: true, destination: true, status: true } } } },
       },
     });
     res.json({ parcels, total: parcels.length });

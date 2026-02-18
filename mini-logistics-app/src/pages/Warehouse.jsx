@@ -18,10 +18,13 @@ export default function Warehouse() {
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [showCreateRouteModal, setShowCreateRouteModal] = useState(false);
   const [showAssignModal, setShowAssignModal] = useState(false);
+  const [routeName, setRouteName] = useState("");
   const [routeOrigin, setRouteOrigin] = useState("");
   const [routeDestination, setRouteDestination] = useState("");
+  const [driverInCreate, setDriverInCreate] = useState("");
   const [selectedDriver, setSelectedDriver] = useState("");
   const [selectedRouteId, setSelectedRouteId] = useState(null);
+  const lastSelectedIdx = useRef(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [editingStatusId, setEditingStatusId] = useState(null);
@@ -85,10 +88,39 @@ export default function Warehouse() {
     }
   };
 
+  // Selezione con shift-click (range) o click singolo
+  const handleRowClick = (id, idx, e) => {
+    if (e.shiftKey && lastSelectedIdx.current !== null) {
+      const lo = Math.min(lastSelectedIdx.current, idx);
+      const hi = Math.max(lastSelectedIdx.current, idx);
+      const rangeIds = parcels.slice(lo, hi + 1).map(p => p.id);
+      setSelectedParcels(prev => {
+        const set = new Set(prev);
+        rangeIds.forEach(rid => set.add(rid));
+        return Array.from(set);
+      });
+    } else {
+      setSelectedParcels(prev =>
+        prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]
+      );
+      lastSelectedIdx.current = idx;
+    }
+  };
+
   const toggleSelect = (id) => {
     setSelectedParcels((prev) =>
       prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]
     );
+  };
+
+  const selectAll = () => {
+    if (selectedParcels.length === parcels.length) {
+      setSelectedParcels([]);
+      lastSelectedIdx.current = null;
+    } else {
+      setSelectedParcels(parcels.map(p => p.id));
+      lastSelectedIdx.current = null;
+    }
   };
 
   const handleChangeStatus = async (parcelId, status) => {
@@ -132,8 +164,8 @@ export default function Warehouse() {
   };
 
   const handleCreateRoute = async () => {
-    if (!routeOrigin || !routeDestination) {
-      setError("Compila origine e destinazione");
+    if (!routeName.trim()) {
+      setError("Inserisci un nome per la rotta");
       return;
     }
     if (selectedParcels.length === 0) {
@@ -154,8 +186,10 @@ export default function Warehouse() {
         },
         body: JSON.stringify({
           parcelIds: selectedParcels,
-          origin: routeOrigin,
-          destination: routeDestination,
+          name: routeName.trim(),
+          origin: routeOrigin.trim() || undefined,
+          destination: routeDestination.trim() || undefined,
+          driverId: driverInCreate || undefined,
         }),
       });
 
@@ -164,8 +198,15 @@ export default function Warehouse() {
 
       setSelectedRouteId(result.id);
       setShowCreateRouteModal(false);
-      setShowAssignModal(true);
+      // Se driver già assegnato in fase di creazione, non aprire modal assign
+      if (!driverInCreate) setShowAssignModal(true);
       setError("");
+      setRouteName("");
+      setRouteOrigin("");
+      setRouteDestination("");
+      setDriverInCreate("");
+      setSelectedParcels([]);
+      lastSelectedIdx.current = null;
       await fetchParcels();
     } catch (err) {
       console.error("❌ Errore creazione rotta:", err.message);
@@ -256,7 +297,14 @@ export default function Warehouse() {
       <table className="w-full text-sm">
         <thead className="bg-gray-100">
           <tr>
-            <th className="p-2">✔</th>
+            <th className="p-2">
+              <input
+                type="checkbox"
+                title="Seleziona tutti"
+                checked={parcels.length > 0 && selectedParcels.length === parcels.length}
+                onChange={selectAll}
+              />
+            </th>
             <th>ID Pacco</th>
             <th>Destinatario</th>
             <th>Indirizzo</th>
@@ -267,13 +315,18 @@ export default function Warehouse() {
           </tr>
         </thead>
         <tbody>
-          {parcels.map((p) => (
-            <tr key={p.id} className="border-b hover:bg-gray-50">
+          {parcels.map((p, idx) => (
+            <tr
+              key={p.id}
+              className={`border-b hover:bg-blue-50 cursor-pointer select-none ${selectedParcels.includes(p.id) ? 'bg-blue-50' : ''}`}
+              onClick={(e) => { if (e.target.type !== 'checkbox' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT' && e.target.tagName !== 'INPUT') handleRowClick(p.id, idx, e); }}
+            >
               <td className="text-center p-2">
                 <input
                   type="checkbox"
                   checked={selectedParcels.includes(p.id)}
-                  onChange={() => toggleSelect(p.id)}
+                  onChange={(e) => handleRowClick(p.id, idx, e.nativeEvent)}
+                  onClick={(e) => e.stopPropagation()}
                 />
               </td>
               <td className="p-2 font-mono">{p.code}</td>
@@ -472,50 +525,72 @@ export default function Warehouse() {
       {/* Modal: Crea Rotta */}
       {showCreateRouteModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded-lg shadow-lg max-w-md w-full">
-            <h3 className="text-xl font-bold mb-4">📍 Crea nuova rotta</h3>
-            {error && <p className="text-red-600 mb-2">{error}</p>}
-            
-            <div className="mb-4">
-              <label className="block font-semibold mb-1">Origine</label>
-              <input
-                type="text"
-                value={routeOrigin}
-                onChange={(e) => setRouteOrigin(e.target.value)}
-                placeholder="es: Centro Logistico Milano"
-                className="w-full border p-2 rounded"
-              />
-            </div>
+          <div className="bg-white p-6 rounded-lg shadow-lg max-w-lg w-full">
+            <h3 className="text-xl font-bold mb-1">🚚 Crea nuova rotta</h3>
+            <p className="text-sm text-gray-500 mb-4">{selectedParcels.length} pacco{selectedParcels.length !== 1 ? 'i' : ''} selezionato{selectedParcels.length !== 1 ? 'i' : ''}</p>
+            {error && <p className="text-red-600 mb-3 text-sm bg-red-50 p-2 rounded">{error}</p>}
 
             <div className="mb-4">
-              <label className="block font-semibold mb-1">Destinazione</label>
+              <label className="block font-semibold mb-1">Nome rotta <span className="text-red-500">*</span></label>
               <input
                 type="text"
-                value={routeDestination}
-                onChange={(e) => setRouteDestination(e.target.value)}
-                placeholder="es: Torino"
-                className="w-full border p-2 rounded"
+                value={routeName}
+                onChange={(e) => setRouteName(e.target.value)}
+                placeholder="es: RT-Milano-Centro-2026"
+                className="w-full border p-2 rounded focus:ring-2 focus:ring-blue-300 outline-none"
+                autoFocus
               />
+              <p className="text-xs text-gray-400 mt-1">Identificativo univoco della rotta (stringa libera)</p>
             </div>
 
-            <p className="text-sm text-gray-600 mb-4">
-              Pacchi selezionati: <strong>{selectedParcels.length}</strong>
-            </p>
+            <div className="grid grid-cols-2 gap-3 mb-4">
+              <div>
+                <label className="block font-semibold mb-1 text-sm">Origine <span className="text-gray-400">(opz.)</span></label>
+                <input
+                  type="text"
+                  value={routeOrigin}
+                  onChange={(e) => setRouteOrigin(e.target.value)}
+                  placeholder="es: Magazzino Milano"
+                  className="w-full border p-2 rounded text-sm"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1 text-sm">Destinazione <span className="text-gray-400">(opz.)</span></label>
+                <input
+                  type="text"
+                  value={routeDestination}
+                  onChange={(e) => setRouteDestination(e.target.value)}
+                  placeholder="es: Milano Nord"
+                  className="w-full border p-2 rounded text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="mb-5">
+              <label className="block font-semibold mb-1">Assegna driver <span className="text-gray-400">(opz. — puoi farlo dopo)</span></label>
+              <select
+                value={driverInCreate}
+                onChange={(e) => setDriverInCreate(e.target.value)}
+                className="w-full border p-2 rounded"
+              >
+                <option value="">— Nessun driver per ora —</option>
+                {drivers.map(d => (
+                  <option key={d.id} value={d.id}>{d.name} {d.surname}</option>
+                ))}
+              </select>
+            </div>
 
             <div className="flex gap-3">
               <button
-                onClick={() => {
-                  setShowCreateRouteModal(false);
-                  setError("");
-                }}
-                className="flex-1 bg-gray-400 text-white px-4 py-2 rounded"
+                onClick={() => { setShowCreateRouteModal(false); setError(""); }}
+                className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded font-medium"
               >
                 Annulla
               </button>
               <button
                 onClick={handleCreateRoute}
-                disabled={loading}
-                className="flex-1 bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50"
+                disabled={loading || !routeName.trim()}
+                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded font-semibold disabled:opacity-50"
               >
                 {loading ? "⏳ Creazione..." : "✅ Crea rotta"}
               </button>

@@ -223,6 +223,7 @@ async function main() {
 
     const route = await prisma.route.create({
       data: {
+        name: `RT-${rd.origin}-${rd.destination}-${depDate.toISOString().slice(0,10)}`,
         origin: rd.origin,
         destination: rd.destination,
         status: rd.status,

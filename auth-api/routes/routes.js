@@ -18,10 +18,10 @@ function requireAdmin(req, res, next) {
 // 📦 POST /api/routes/create - Crea una nuova rotta con parcels selezionati
 router.post("/create", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
-    const { parcelIds, origin, destination } = req.body;
+    const { parcelIds, name, origin, destination, driverId } = req.body;
 
-    if (!origin || !destination) {
-      return res.status(400).json({ error: "Origine e destinazione obbligatorie" });
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: "Nome rotta obbligatorio" });
     }
 
     if (!Array.isArray(parcelIds) || parcelIds.length === 0) {
@@ -29,16 +29,37 @@ router.post("/create", authenticateToken, requireAdmin, csrfProtection, async (r
     }
 
     const departure_time = new Date();
-    const arrival_time = new Date(Date.now() + 2 * 60 * 60 * 1000); // +2 ore
+    const arrival_time = new Date(Date.now() + 8 * 60 * 60 * 1000); // +8 ore
+
+    // Risolvi driver e veicolo se forniti
+    let resolvedDriverId = null;
+    let resolvedVehicleId = null;
+    let initialStatus = "planned";
+
+    if (driverId) {
+      const driver = await prisma.user.findUnique({
+        where: { id: parseInt(driverId) },
+        include: { vehicles: true, role: true },
+      });
+      if (!driver) return res.status(404).json({ error: "Driver non trovato" });
+      if (driver.role.name.toLowerCase() !== "driver")
+        return res.status(400).json({ error: "Utente non è un driver" });
+      resolvedDriverId = driver.id;
+      resolvedVehicleId = driver.vehicles?.[0]?.id || null;
+      initialStatus = "assigned";
+    }
 
     // Step 1: Crea la rotta
     const newRoute = await prisma.route.create({
       data: {
-        origin,
-        destination,
-        status: "planned",
+        name: name.trim(),
+        origin: origin?.trim() || null,
+        destination: destination?.trim() || null,
+        status: initialStatus,
         departure_time,
         arrival_time,
+        ...(resolvedDriverId && { driverId: resolvedDriverId }),
+        ...(resolvedVehicleId && { vehicleId: resolvedVehicleId }),
       },
     });
 
@@ -54,22 +75,28 @@ router.post("/create", authenticateToken, requireAdmin, csrfProtection, async (r
     // Step 3: Associa i parcels al waybill
     await prisma.parcel.updateMany({
       where: { id: { in: parcelIds.map(id => parseInt(id)) } },
-      data: {
-        waybillId: waybill.id,
-        status: "ASSIGNED"
-      },
+      data: { waybillId: waybill.id, status: "ASSIGNED" },
     });
 
-    // Step 4: Ritorna route con i dettagli
+    // Step 4: Notifica driver se assegnato
+    if (resolvedDriverId) {
+      const { sendNotification } = require('../services/notificationService');
+      await sendNotification({
+        userId: resolvedDriverId,
+        title: `📦 Nuova rotta assegnata: ${name.trim()}`,
+        message: `Ti è stata assegnata la rotta "${name.trim()}" con ${parcelIds.length} pacco${parcelIds.length !== 1 ? 'i' : ''}.`,
+        type: 'info',
+      });
+    }
+
+    // Step 5: Ritorna route con i dettagli
     const fullRoute = await prisma.route.findUnique({
       where: { id: newRoute.id },
       include: {
-        waybills: {
-          include: {
-            parcels: true
-          }
-        }
-      }
+        driver: { select: { id: true, name: true, surname: true } },
+        vehicle: true,
+        waybills: { include: { parcels: true } },
+      },
     });
 
     res.status(201).json(fullRoute);

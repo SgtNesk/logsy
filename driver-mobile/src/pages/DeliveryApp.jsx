@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fetchAPI } from '../utils/api';
 import { initSocket, getSocket } from '../utils/socket';
@@ -35,6 +35,66 @@ export default function DeliveryApp() {
   const [loading, setLoading]     = useState(true);
   const [filter, setFilter]       = useState('all');
   const [onlineStatus, setOnline] = useState(navigator.onLine);
+
+  // ── Work timer ──────────────────────────────────────────────────────────
+  const [workStartTime, setWorkStartTime] = useState(() => {
+    const saved = localStorage.getItem('workStartTime');
+    return saved ? parseInt(saved) : null;
+  });
+  const [elapsed, setElapsed] = useState(0);
+  const timerRef = useRef(null);
+
+  const startWork = () => {
+    const now = Date.now();
+    localStorage.setItem('workStartTime', now);
+    setWorkStartTime(now);
+  };
+  const stopWork = () => {
+    localStorage.removeItem('workStartTime');
+    setWorkStartTime(null);
+    setElapsed(0);
+  };
+  const formatElapsed = (ms) => {
+    const h = Math.floor(ms / 3600000);
+    const m = Math.floor((ms % 3600000) / 60000);
+    const s = Math.floor((ms % 60000) / 1000);
+    return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  };
+
+  useEffect(() => {
+    if (workStartTime) {
+      timerRef.current = setInterval(() => setElapsed(Date.now() - workStartTime), 1000);
+    } else {
+      clearInterval(timerRef.current);
+    }
+    return () => clearInterval(timerRef.current);
+  }, [workStartTime]);
+
+  // ── QR / barcode scanner ────────────────────────────────────────────────
+  const [scanMode, setScanMode] = useState(false);
+  const [scanInput, setScanInput] = useState('');
+  const scanInputRef = useRef(null);
+
+  const handleScanSubmit = (e) => {
+    e.preventDefault();
+    const code = scanInput.trim().toUpperCase();
+    if (!code) return;
+    // Cerca il pacco corrispondente
+    const found = parcels.find(p => p.code === code);
+    if (found) {
+      navigate(`/delivery/${found.id}`);
+      setScanMode(false);
+      setScanInput('');
+    } else {
+      setScanInput('');
+      // Feedback visivo breve
+      if (scanInputRef.current) {
+        scanInputRef.current.placeholder = '❌ Non trovato. Scansiona di nuovo…';
+        setTimeout(() => { if (scanInputRef.current) scanInputRef.current.placeholder = 'Scansiona o digita codice…'; }, 2000);
+      }
+    }
+  };
+
   const navigate = useNavigate();
 
   const driverName = localStorage.getItem('userName') || 'Driver';
@@ -71,8 +131,37 @@ export default function DeliveryApp() {
   const completed = parcels.filter(p => p.status === 'DELIVERED').length;
   const total     = parcels.length;
 
+  // Dati rotta corrente (prima rotta con pacchi ASSIGNED o IN_TRANSIT)
+  const activeRoute = parcels.find(p => p.waybill?.route)?.waybill?.route || null;
+  const routeName = activeRoute?.name || null;
+
   return (
     <div className="min-h-screen bg-surface-2 pb-safe">
+      {/* QR Scan overlay */}
+      {scanMode && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur z-50 flex flex-col items-center justify-center px-6 gap-6">
+          <p className="text-white text-lg font-bold">📷 Scansiona QR pacco</p>
+          <p className="text-slate-400 text-sm text-center">Punta la fotocamera al QR code sull'etichetta, oppure digita il codice</p>
+          <form onSubmit={handleScanSubmit} className="w-full max-w-sm flex flex-col gap-3">
+            <input
+              ref={scanInputRef}
+              type="text"
+              value={scanInput}
+              onChange={e => setScanInput(e.target.value.toUpperCase())}
+              placeholder="Scansiona o digita codice…"
+              autoFocus
+              className="w-full bg-surface border border-surface-3 text-white placeholder-slate-500 rounded-xl px-4 py-3 text-center font-mono text-xl tracking-widest focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+            <button type="submit" className="w-full py-3 bg-primary rounded-xl text-white font-bold text-base">
+              Apri pacco ↗
+            </button>
+          </form>
+          <button onClick={() => { setScanMode(false); setScanInput(''); }} className="text-slate-400 text-sm underline">
+            Annulla
+          </button>
+        </div>
+      )}
+
       {/* Header */}
       <header className="bg-surface px-4 pt-10 pb-4 shadow-lg">
         <div className="flex justify-between items-start">
@@ -84,6 +173,44 @@ export default function DeliveryApp() {
             <div className={`w-2.5 h-2.5 rounded-full ${onlineStatus ? 'bg-green-400 animate-pulse-slow' : 'bg-red-500'}`} />
             <span className="text-xs text-slate-400">{onlineStatus ? 'Online' : 'Offline'}</span>
           </div>
+        </div>
+
+        {/* Rotta assegnata */}
+        {routeName && (
+          <div className="mt-3 bg-indigo-900/50 border border-indigo-700 rounded-xl px-3 py-2 flex items-center gap-2">
+            <span className="text-indigo-300 text-lg">🗺️</span>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs text-indigo-400 font-semibold uppercase tracking-wide">Rotta attiva</p>
+              <p className="text-white text-sm font-bold truncate">{routeName}</p>
+            </div>
+          </div>
+        )}
+
+        {/* Work timer */}
+        <div className="mt-3 flex items-center gap-3">
+          {workStartTime ? (
+            <div className="flex items-center gap-3 flex-1 bg-green-900/40 border border-green-700/60 rounded-xl px-3 py-2">
+              <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
+              <span className="text-green-300 text-sm font-mono font-bold flex-1">{formatElapsed(elapsed)}</span>
+              <button onClick={stopWork} className="text-xs text-red-400 hover:text-red-300 font-semibold px-2 py-0.5 rounded border border-red-800 hover:border-red-600 transition">
+                Fine turno
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={startWork}
+              className="flex-1 bg-green-600 hover:bg-green-700 active:scale-95 text-white text-sm font-bold py-2 rounded-xl transition-all"
+            >
+              ▶ Avvia turno
+            </button>
+          )}
+          <button
+            onClick={() => { setScanMode(true); setScanInput(''); }}
+            className="bg-surface-3 hover:bg-slate-600 text-white px-4 py-2 rounded-xl text-sm font-bold transition"
+            title="Scansiona QR pacco"
+          >
+            📷 Scan
+          </button>
         </div>
 
         {/* Progress bar */}

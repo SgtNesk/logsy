@@ -117,8 +117,9 @@ model Fine {
 
 model Route {
   id             Int       @id @default(autoincrement())
-  origin         String
-  destination    String
+  name           String    // stringa identificativa rotta (es. "RT-Milano-2026-02")
+  origin         String?
+  destination    String?
   vehicleId      Int?
   vehicle        Vehicle?  @relation(fields: [vehicleId], references: [id])
   driverId       Int?
