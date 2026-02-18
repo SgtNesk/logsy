@@ -110,6 +110,67 @@ router.post("/create", authenticateToken, requireAdmin, csrfProtection, async (r
   }
 });
 
+// ─── POST /api/routes/optimize — L12 Nearest-neighbor TSP su pacchi selezionati ─
+// DEVE stare prima di /:id/* per evitare che Express catturi /optimize come :id
+router.post("/optimize", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
+  try {
+    const { parcelIds } = req.body;
+    if (!Array.isArray(parcelIds) || parcelIds.length < 2) {
+      return res.status(400).json({ error: "Servono almeno 2 pacchi per ottimizzare" });
+    }
+
+    const ids = parcelIds.map(id => parseInt(id)).filter(n => !isNaN(n));
+    const parcels = await prisma.parcel.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, code: true, recipientName: true, recipientCity: true, recipientZip: true },
+    });
+
+    if (parcels.length < 2) {
+      return res.status(400).json({ error: "Pacchi non trovati o insufficienti" });
+    }
+
+    // Nearest-neighbor TSP sulla vicinanza numerica del CAP
+    const visited = new Set();
+    const ordered = [];
+    let current = parcels[0];
+    visited.add(current.id);
+    ordered.push(current);
+
+    while (ordered.length < parcels.length) {
+      let nearest = null;
+      let minDist = Infinity;
+      const zipA = parseInt(current.recipientZip) || 0;
+      for (const p of parcels) {
+        if (visited.has(p.id)) continue;
+        const zipB = parseInt(p.recipientZip) || 0;
+        const dist = Math.abs(zipA - zipB);
+        if (dist < minDist) { minDist = dist; nearest = p; }
+      }
+      if (!nearest) break;
+      visited.add(nearest.id);
+      ordered.push(nearest);
+      current = nearest;
+    }
+
+    // Stima km: ogni 1000 diff CAP ≈ 30 km
+    let totalZipDiff = 0;
+    for (let i = 1; i < ordered.length; i++) {
+      const a = parseInt(ordered[i - 1].recipientZip) || 0;
+      const b = parseInt(ordered[i].recipientZip) || 0;
+      totalZipDiff += Math.abs(a - b);
+    }
+    const estimatedKm = Math.round((totalZipDiff / 1000) * 30);
+
+    const who = `${req.user.name || ""} ${req.user.surname || ""}`.trim() || req.user.email;
+    logger.info("Percorso ottimizzato (L12 TSP)", { parcels: ordered.length, estimatedKm, by: who });
+
+    res.json({ order: ordered, estimatedKm });
+  } catch (err) {
+    logger.error("Errore ottimizzazione percorso L12", { error: err.message });
+    res.status(500).json({ error: "Errore ottimizzazione: " + err.message });
+  }
+});
+
 // 🚚 PATCH /api/routes/:id/assign - Assegna driver e veicolo a una rotta
 router.patch("/:id/assign", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
@@ -421,4 +482,6 @@ router.post("/:id/optimize-order", authenticateToken, requireAdmin, csrfProtecti
   }
 });
 
+
 module.exports = router;
+

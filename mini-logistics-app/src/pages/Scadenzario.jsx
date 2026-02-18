@@ -37,103 +37,95 @@ export default function Scadenzario() {
     setChecking(false);
   };
 
-  const urgencyColor = (daysLeft, expired) => {
-    if (expired) return 'border-red-500 bg-red-50';
-    if (daysLeft <= 7) return 'border-orange-400 bg-orange-50';
-    if (daysLeft <= 15) return 'border-yellow-400 bg-yellow-50';
-    return 'border-blue-300 bg-blue-50';
+  const urgencyBadge = (daysLeft, expired) => {
+    if (expired) return <span className="badge badge-error badge-sm">SCADUTO</span>;
+    if (daysLeft <= 7)  return <span className="badge badge-warning badge-sm">⚠️ {daysLeft}g</span>;
+    return <span className="badge badge-sm">{daysLeft}g</span>;
   };
 
-  const urgencyBadge = (daysLeft, expired) => {
-    if (expired) return <span className="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-bold">SCADUTO</span>;
-    if (daysLeft <= 7) return <span className="text-xs px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 font-bold">⚠️ {daysLeft}g</span>;
-    return <span className="text-xs px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 font-semibold">{daysLeft}g</span>;
+  const urgencyAccent = (daysLeft, expired) => {
+    if (expired)      return "border-error";
+    if (daysLeft <= 7) return "border-warning";
+    if (daysLeft <= 15) return "border-orange-300";
+    return "border-info";
   };
 
   return (
     <Layout>
-      <div className="p-6 max-w-5xl mx-auto">
-        {/* Header */}
-        <div className="flex flex-wrap justify-between items-start mb-6 gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">📅 Scadenzario Documenti</h1>
-            <p className="text-gray-500 text-sm mt-1">Documenti veicoli e dipendenti in scadenza</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <select
-              value={days}
-              onChange={e => setDays(Number(e.target.value))}
-              className="border border-gray-300 rounded-lg px-3 py-2 text-sm"
-            >
-              <option value={7}>Prossimi 7 giorni</option>
-              <option value={15}>Prossimi 15 giorni</option>
-              <option value={30}>Prossimi 30 giorni</option>
-              <option value={60}>Prossimi 60 giorni</option>
-              <option value={90}>Prossimi 90 giorni</option>
-            </select>
-            <button
-              onClick={triggerCheck}
-              disabled={checking}
-              className="bg-orange-500 hover:bg-orange-600 disabled:bg-gray-300 text-white px-4 py-2 rounded-lg text-sm font-semibold"
-            >
-              {checking ? '⏳ Invio...' : '🔔 Invia notifiche'}
-            </button>
-          </div>
+      {/* Header */}
+      <div className="flex flex-wrap justify-between items-start mb-6 gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">📅 Scadenzario Documenti</h1>
+          <p className="text-slate-400 text-sm mt-0.5">Documenti veicoli e dipendenti in scadenza</p>
         </div>
+        <div className="flex items-center gap-2">
+          <select value={days} onChange={e => setDays(Number(e.target.value))} className="select select-bordered select-sm">
+            <option value={7}>Prossimi 7 giorni</option>
+            <option value={15}>Prossimi 15 giorni</option>
+            <option value={30}>Prossimi 30 giorni</option>
+            <option value={60}>Prossimi 60 giorni</option>
+            <option value={90}>Prossimi 90 giorni</option>
+          </select>
+          <button onClick={triggerCheck} disabled={checking} className="btn btn-sm btn-warning">
+            {checking ? <span className="loading loading-spinner loading-xs" /> : "🔔"} Invia notifiche
+          </button>
+        </div>
+      </div>
 
-        {checkMsg && (
-          <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-lg text-sm text-green-700">{checkMsg}</div>
-        )}
+      {checkMsg && (
+        <div className={`alert mb-4 text-sm ${checkMsg.startsWith('✅') ? 'alert-success' : 'alert-error'}`}><span>{checkMsg}</span></div>
+      )}
 
-        {/* Summary cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-          {[
-            { label: 'Scaduti', color: 'text-red-600', count: alerts.filter(a => a.expired).length },
-            { label: '≤ 7 giorni', color: 'text-orange-600', count: alerts.filter(a => !a.expired && a.daysLeft <= 7).length },
-            { label: '≤ 15 giorni', color: 'text-yellow-600', count: alerts.filter(a => !a.expired && a.daysLeft <= 15 && a.daysLeft > 7).length },
-            { label: 'Totali', color: 'text-blue-600', count: total },
-          ].map(c => (
-            <div key={c.label} className="bg-white rounded-lg shadow p-4 text-center">
-              <div className={`text-2xl font-bold ${c.color}`}>{c.count}</div>
-              <div className="text-xs text-gray-500 mt-1">{c.label}</div>
+      {/* Summary cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+        {[
+          { label: 'Scaduti',     cls: 'text-error',   count: alerts.filter(a => a.expired).length },
+          { label: '≤ 7 giorni',  cls: 'text-warning', count: alerts.filter(a => !a.expired && a.daysLeft <= 7).length },
+          { label: '≤ 15 giorni', cls: 'text-orange-400', count: alerts.filter(a => !a.expired && a.daysLeft <= 15 && a.daysLeft > 7).length },
+          { label: 'Totali',      cls: 'text-info',    count: total },
+        ].map(c => (
+          <div key={c.label} className="card bg-base-100 shadow">
+            <div className="card-body p-4 text-center">
+              <div className={`text-3xl font-extrabold tabular-nums ${c.cls}`}>{c.count}</div>
+              <div className="text-xs text-slate-400 mt-1">{c.label}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* List */}
+      {loading ? (
+        <div className="flex justify-center py-16"><span className="loading loading-spinner loading-lg text-primary" /></div>
+      ) : alerts.length === 0 ? (
+        <div className="text-center py-16 text-slate-400">
+          <div className="text-5xl mb-3">✅</div>
+          <p>Nessun documento in scadenza nei prossimi {days} giorni</p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {alerts.map(alert => (
+            <div key={alert.id} className={`card bg-base-100 shadow border-l-4 ${urgencyAccent(alert.daysLeft, alert.expired)}`}>
+              <div className="card-body p-4 flex-row items-center justify-between gap-4">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-0.5">
+                    <span className="text-lg">{TYPE_ICONS[alert.type]}</span>
+                    <span className="font-semibold text-sm">{alert.entity}</span>
+                    {urgencyBadge(alert.daysLeft, alert.expired)}
+                  </div>
+                  <p className="text-sm"><span className="font-medium">{alert.docType}</span>{alert.description ? ` — ${alert.description}` : ''}</p>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Scadenza: <span className="font-mono">{new Date(alert.expiresAt).toLocaleDateString('it-IT')}</span>
+                    {alert.expired ? ` (scaduto da ${Math.abs(alert.daysLeft)}g)` : ` (tra ${alert.daysLeft}g)`}
+                  </p>
+                </div>
+                <span className={`badge badge-sm ${alert.type === 'vehicle' ? 'badge-ghost' : 'badge-secondary'}`}>
+                  {alert.type === 'vehicle' ? '🚛 Veicolo' : '👤 Dipendente'}
+                </span>
+              </div>
             </div>
           ))}
         </div>
-
-        {/* Alerts list */}
-        {loading ? (
-          <div className="text-center py-12"><div className="animate-spin w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full mx-auto"/></div>
-        ) : alerts.length === 0 ? (
-          <div className="text-center py-12">
-            <div className="text-5xl mb-3">✅</div>
-            <p className="text-gray-500">Nessun documento in scadenza nei prossimi {days} giorni</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {alerts.map(alert => (
-              <div key={alert.id} className={`border-l-4 rounded-lg p-4 flex justify-between items-start ${urgencyColor(alert.daysLeft, alert.expired)}`}>
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-lg">{TYPE_ICONS[alert.type]}</span>
-                    <span className="font-semibold text-gray-800">{alert.entity}</span>
-                    {urgencyBadge(alert.daysLeft, alert.expired)}
-                  </div>
-                  <p className="text-sm text-gray-700"><span className="font-medium">{alert.docType}</span>{alert.description ? ` — ${alert.description}` : ''}</p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Scadenza: <span className="font-mono">{new Date(alert.expiresAt).toLocaleDateString('it-IT')}</span>
-                    {alert.expired
-                      ? ` (scaduto da ${Math.abs(alert.daysLeft)} giorni)`
-                      : ` (tra ${alert.daysLeft} giorni)`}
-                  </p>
-                </div>
-                <span className={`text-xs px-2 py-1 rounded font-medium ${alert.type === 'vehicle' ? 'bg-slate-100 text-slate-600' : 'bg-purple-100 text-purple-600'}`}>
-                  {alert.type === 'vehicle' ? 'Veicolo' : 'Dipendente'}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      )}
     </Layout>
   );
 }

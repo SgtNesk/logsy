@@ -1,6 +1,7 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import RequireAuth from './components/RequireAuth';
+import ErrorBoundary from './components/ErrorBoundary';
 import { SidebarProvider } from './context/SidebarContext';
 import { fetchCSRFToken } from './utils/api';
 import { initSocket } from './utils/socket';
@@ -47,6 +48,7 @@ function App() {
   }, []);
 
   return (
+    <ErrorBoundary>
     <Router>
       <SidebarProvider>
         <Routes>
@@ -111,6 +113,7 @@ function App() {
         </Routes>
       </SidebarProvider>
     </Router>
+    </ErrorBoundary>
   );
 }
 

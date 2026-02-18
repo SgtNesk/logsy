@@ -1,787 +1,598 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import QRCode from "qrcode.react";
 import Layout from "../components/Layout";
 import ParcelModal from "../components/ParcelModal";
 import ParcelDetailsModal from "../components/ParcelDetailsModal";
 import CSVImportModal from "../components/CSVImportModal";
 import { deleteParcel, createParcel, updateParcel } from "../utils/parcel";
-
 import { API_URL, getCSRFToken, fetchCSRFToken } from "../utils/api";
 
+const STATUS_CONFIG = {
+  PENDING:    { label: "In attesa",   badge: "badge-warning", row: "hover:bg-yellow-50",  dot: "bg-yellow-400" },
+  ASSIGNED:   { label: "Assegnato",   badge: "badge-info",    row: "hover:bg-blue-50",    dot: "bg-blue-500"   },
+  PICKED_UP:  { label: "Ritirato",    badge: "badge-info",    row: "hover:bg-cyan-50",    dot: "bg-cyan-500"   },
+  IN_TRANSIT: { label: "In transito", badge: "badge-primary", row: "hover:bg-indigo-50",  dot: "bg-indigo-500" },
+  DELIVERED:  { label: "Consegnato",  badge: "badge-success", row: "hover:bg-green-50",   dot: "bg-green-500"  },
+  FAILED:     { label: "Fallito",     badge: "badge-error",   row: "hover:bg-red-50",     dot: "bg-red-500"    },
+  RETURNED:   { label: "Reso",       badge: "badge-ghost",   row: "hover:bg-gray-50",    dot: "bg-gray-400"   },
+};
+const STATUS_ORDER = ["PENDING","ASSIGNED","PICKED_UP","IN_TRANSIT","DELIVERED","FAILED","RETURNED"];
+
 export default function Warehouse() {
-  const [parcels, setParcels] = useState([]);
-  const [selectedParcels, setSelectedParcels] = useState([]);
-  const [drivers, setDrivers] = useState([]);
-  const [creatingParcel, setCreatingParcel] = useState(false);
-  const [editingParcel, setEditingParcel] = useState(null);
-  const [viewingParcel, setViewingParcel] = useState(null);
+  const [parcels, setParcels]   = useState([]);
+  const [drivers, setDrivers]   = useState([]);
+  const [loading, setLoading]   = useState(false);
+  const [error, setError]       = useState("");
+  const [success, setSuccess]   = useState("");
+
+  const [selectedIds, setSelectedIds] = useState([]);
+  const lastIdx = useRef(null);
+
+  const [search, setSearch]             = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [sortField, setSortField]       = useState("createdAt");
+  const [sortDir, setSortDir]           = useState("desc");
+  const [viewMode, setViewMode]         = useState("table");
+
+  const [editingStatusId, setEditingStatusId] = useState(null);
+  const [newStatus, setNewStatus]             = useState("");
+
+  const [creatingParcel, setCreatingParcel]   = useState(false);
+  const [editingParcel, setEditingParcel]     = useState(null);
+  const [viewingParcel, setViewingParcel]     = useState(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
-  const [showCreateRouteModal, setShowCreateRouteModal] = useState(false);
+  const [showCreateRoute, setShowCreateRoute] = useState(false);
   const [showAssignModal, setShowAssignModal] = useState(false);
-  const [routeName, setRouteName] = useState("");
-  const [routeOrigin, setRouteOrigin] = useState("");
-  const [routeDestination, setRouteDestination] = useState("");
+  const [showQRParcel, setShowQRParcel]       = useState(null);
+  const [pendingRouteId, setPendingRouteId]   = useState(null);
+
+  const [routeName, setRouteName]           = useState("");
+  const [routeOrigin, setRouteOrigin]       = useState("");
+  const [routeDest, setRouteDest]           = useState("");
   const [driverInCreate, setDriverInCreate] = useState("");
   const [selectedDriver, setSelectedDriver] = useState("");
-  const [selectedRouteId, setSelectedRouteId] = useState(null);
-  const lastSelectedIdx = useRef(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [editingStatusId, setEditingStatusId] = useState(null);
-  const [newStatus, setNewStatus] = useState("");
-  const [showQRParcel, setShowQRParcel] = useState(null);
+
+  const [optimizing, setOptimizing]     = useState(false);
+  const [optimizeResult, setOptimizeResult] = useState(null);
+
   const [autoAssigning, setAutoAssigning] = useState(false);
-  const [autoAssignResult, setAutoAssignResult] = useState(null);
-  const [success, setSuccess] = useState("");
-  const [sortField, setSortField] = useState("createdAt");
-  const [sortDir, setSortDir] = useState("desc");
-  const qrRef = useRef();
+  const [autoResult, setAutoResult]       = useState(null);
 
-  const token = localStorage.getItem("token");
-  const userRole = localStorage.getItem("userRole") || "admin";
-
-  // Enum dei status
-  const PARCEL_STATUSES = [
-    "PENDING",
-    "ASSIGNED",
-    "PICKED_UP",
-    "IN_TRANSIT",
-    "DELIVERED",
-    "FAILED",
-    "RETURNED"
-  ];
-
-  // Mappa colori per status
-  const statusColors = {
-    PENDING: "bg-gray-500",
-    ASSIGNED: "bg-blue-600",
-    PICKED_UP: "bg-indigo-600",
-    IN_TRANSIT: "bg-orange-500",
-    DELIVERED: "bg-green-600",
-    FAILED: "bg-red-600",
-    RETURNED: "bg-purple-600"
-  };
+  const qrRef   = useRef();
+  const token   = localStorage.getItem("token");
+  const isAdmin = (localStorage.getItem("userRole") || "").toLowerCase() === "admin";
 
   const fetchParcels = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/parcels`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res  = await fetch(`${API_URL}/api/parcels`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Errore caricamento pacchi");
-      setParcels(data);
-    } catch (err) {
-      console.error("Errore fetch pacchi:", err);
-      setError("Errore nel recupero pacchi.");
-    }
+      if (!res.ok) throw new Error(data.message);
+      setParcels(Array.isArray(data) ? data : []);
+    } catch { setError("Errore nel recupero pacchi."); }
   };
 
   const fetchDrivers = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/users`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res  = await fetch(`${API_URL}/api/users`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Errore caricamento driver");
-      // Filtra solo i driver
-      const driverList = data.filter((u) => u.role?.name?.toLowerCase() === "driver");
-      setDrivers(driverList);
-    } catch (err) {
-      console.error("Errore fetch driver:", err);
-    }
+      if (res.ok) setDrivers(data.filter(u => u.role?.name?.toLowerCase() === "driver"));
+    } catch {}
   };
 
-  // Selezione con shift-click (range) o click singolo
-  const handleRowClick = (id, idx, e) => {
-    if (e.shiftKey && lastSelectedIdx.current !== null) {
-      const lo = Math.min(lastSelectedIdx.current, idx);
-      const hi = Math.max(lastSelectedIdx.current, idx);
-      const rangeIds = parcels.slice(lo, hi + 1).map(p => p.id);
-      setSelectedParcels(prev => {
-        const set = new Set(prev);
-        rangeIds.forEach(rid => set.add(rid));
-        return Array.from(set);
-      });
-    } else {
-      setSelectedParcels(prev =>
-        prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]
+  useEffect(() => { fetchParcels(); fetchDrivers(); }, []);
+
+  const counts = useMemo(() => {
+    const c = {};
+    parcels.forEach(p => { c[p.status] = (c[p.status] || 0) + 1; });
+    return c;
+  }, [parcels]);
+
+  const filtered = useMemo(() => {
+    let list = parcels;
+    if (statusFilter) list = list.filter(p => p.status === statusFilter);
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      list = list.filter(p =>
+        (p.code||"").toLowerCase().includes(q) ||
+        (p.recipientName||"").toLowerCase().includes(q) ||
+        (p.recipientAddress||"").toLowerCase().includes(q) ||
+        (p.recipientCity||"").toLowerCase().includes(q) ||
+        (p.numeroTracking||"").toLowerCase().includes(q)
       );
-      lastSelectedIdx.current = idx;
     }
-  };
+    return [...list].sort((a, b) => {
+      let av = a[sortField] ?? "", bv = b[sortField] ?? "";
+      if (["createdAt","updatedAt"].includes(sortField)) {
+        av = new Date(av).getTime() || 0; bv = new Date(bv).getTime() || 0;
+        return sortDir === "asc" ? av - bv : bv - av;
+      }
+      if (typeof av === "number" && typeof bv === "number")
+        return sortDir === "asc" ? av - bv : bv - av;
+      return sortDir === "asc"
+        ? String(av).localeCompare(String(bv), "it")
+        : String(bv).localeCompare(String(av), "it");
+    });
+  }, [parcels, statusFilter, search, sortField, sortDir]);
 
-  const toggleSelect = (id) => {
-    setSelectedParcels((prev) =>
-      prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]
-    );
+  const handleRowClick = (id, idx, e) => {
+    if (e.shiftKey && lastIdx.current !== null) {
+      const lo = Math.min(lastIdx.current, idx), hi = Math.max(lastIdx.current, idx);
+      const range = filtered.slice(lo, hi + 1).map(p => p.id);
+      setSelectedIds(prev => Array.from(new Set([...prev, ...range])));
+    } else {
+      setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+      lastIdx.current = idx;
+    }
   };
 
   const selectAll = () => {
-    if (selectedParcels.length === parcels.length) {
-      setSelectedParcels([]);
-      lastSelectedIdx.current = null;
-    } else {
-      setSelectedParcels(parcels.map(p => p.id));
-      lastSelectedIdx.current = null;
-    }
+    if (selectedIds.length === filtered.length) { setSelectedIds([]); lastIdx.current = null; }
+    else { setSelectedIds(filtered.map(p => p.id)); lastIdx.current = null; }
   };
+
+  const csrf = async () => { let t = getCSRFToken(); if (!t) t = await fetchCSRFToken(); return t; };
+  const flash = (msg) => { setSuccess(msg); setTimeout(() => setSuccess(""), 3500); };
 
   const handleChangeStatus = async (parcelId, status) => {
     setLoading(true);
     try {
-      let csrfToken = getCSRFToken();
-      if (!csrfToken) csrfToken = await fetchCSRFToken();
-      const response = await fetch(`${API_URL}/api/parcels/${parcelId}/status`, {
+      const r = await fetch(`${API_URL}/api/parcels/${parcelId}/status`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-          "X-CSRF-Token": csrfToken,
-        },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-CSRF-Token": await csrf() },
         body: JSON.stringify({ status }),
       });
-
-      const result = await response.json();
-      if (!response.ok) throw new Error(result?.error || "Errore cambio status");
-
-      setSuccess("Stato aggiornato con successo.");
-      setTimeout(() => setSuccess(""), 3000);
+      if (!r.ok) throw new Error((await r.json()).error);
+      flash("Stato aggiornato ✓");
       await fetchParcels();
-      setEditingStatusId(null);
-      setNewStatus("");
-    } catch (err) {
-      console.error("❌ Errore cambio status:", err.message);
-      setError("Errore: " + err.message);
-    } finally {
-      setLoading(false);
-    }
+      setEditingStatusId(null); setNewStatus("");
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
   };
 
   const handleDeleteParcel = async (id) => {
-    if (!window.confirm("Sei sicuro di voler eliminare questo pacco?")) return;
-    try {
-      await deleteParcel(id);
-      setSuccess("Pacco eliminato con successo.");
-      setTimeout(() => setSuccess(""), 3000);
-      await fetchParcels();
-    } catch (err) {
-      console.error("Errore durante l'eliminazione:", err.message);
-      setError("Errore durante l'eliminazione del pacco.");
-    }
-  };
-
-  // Sorting helper
-  const handleSort = (field) => {
-    if (sortField === field) {
-      setSortDir(d => d === "asc" ? "desc" : "asc");
-    } else {
-      setSortField(field);
-      setSortDir("asc");
-    }
-  };
-
-  const sortedParcels = [...parcels].sort((a, b) => {
-    let av = a[sortField], bv = b[sortField];
-    if (av == null) av = "";
-    if (bv == null) bv = "";
-    // Date fields
-    if (sortField === "createdAt" || sortField === "updatedAt") {
-      av = new Date(av).getTime() || 0;
-      bv = new Date(bv).getTime() || 0;
-      return sortDir === "asc" ? av - bv : bv - av;
-    }
-    // Numeric
-    if (typeof av === "number" && typeof bv === "number") {
-      return sortDir === "asc" ? av - bv : bv - av;
-    }
-    // String
-    const cmp = String(av).localeCompare(String(bv), "it", { sensitivity: "base" });
-    return sortDir === "asc" ? cmp : -cmp;
-  });
-
-  const SortTh = ({ field, children, className = "" }) => {
-    const active = sortField === field;
-    const arrow = active ? (sortDir === "asc" ? " ▲" : " ▼") : " ⇅";
-    return (
-      <th
-        className={`cursor-pointer select-none hover:bg-gray-200 ${active ? "text-blue-700" : ""} ${className}`}
-        onClick={() => handleSort(field)}
-        title={`Ordina per ${children}`}
-      >
-        {children}<span className="text-xs opacity-60">{arrow}</span>
-      </th>
-    );
+    if (!window.confirm("Eliminare questo pacco?")) return;
+    try { await deleteParcel(id); flash("Pacco eliminato ✓"); await fetchParcels(); }
+    catch { setError("Errore eliminazione."); }
   };
 
   const handleCreateRoute = async () => {
-    if (!routeName.trim()) {
-      setError("Inserisci un nome per la rotta");
-      return;
-    }
-    if (selectedParcels.length === 0) {
-      setError("Seleziona almeno un pacco");
-      return;
-    }
-
+    if (!routeName.trim()) return setError("Inserisci un nome per la rotta");
+    if (!selectedIds.length) return setError("Seleziona almeno un pacco");
     setLoading(true);
     try {
-      let csrfToken = getCSRFToken();
-      if (!csrfToken) csrfToken = await fetchCSRFToken();
-      const response = await fetch(`${API_URL}/api/routes/create`, {
+      const parcelIds = optimizeResult ? optimizeResult.order.map(i => i.id) : selectedIds;
+      const r = await fetch(`${API_URL}/api/routes/create`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-          "X-CSRF-Token": csrfToken,
-        },
-        body: JSON.stringify({
-          parcelIds: selectedParcels,
-          name: routeName.trim(),
-          origin: routeOrigin.trim() || undefined,
-          destination: routeDestination.trim() || undefined,
-          driverId: driverInCreate || undefined,
-        }),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-CSRF-Token": await csrf() },
+        body: JSON.stringify({ parcelIds, name: routeName.trim(), origin: routeOrigin.trim()||undefined, destination: routeDest.trim()||undefined, driverId: driverInCreate||undefined }),
       });
-
-      const result = await response.json();
-      if (!response.ok) throw new Error(result?.error || "Errore creazione rotta");
-
-      setSelectedRouteId(result.id);
-      setShowCreateRouteModal(false);
-      // Se driver già assegnato in fase di creazione, non aprire modal assign
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error);
+      setPendingRouteId(data.id);
+      setShowCreateRoute(false);
       if (!driverInCreate) setShowAssignModal(true);
-      setError("");
-      setSuccess(driverInCreate ? "Rotta creata e driver assegnato con successo!" : "Rotta creata con successo!");
-      setTimeout(() => setSuccess(""), 4000);
-      setRouteName("");
-      setRouteOrigin("");
-      setRouteDestination("");
-      setDriverInCreate("");
-      setSelectedParcels([]);
-      lastSelectedIdx.current = null;
+      flash(driverInCreate ? "Rotta creata e driver assegnato!" : "Rotta creata!");
+      setRouteName(""); setRouteOrigin(""); setRouteDest(""); setDriverInCreate("");
+      setSelectedIds([]); lastIdx.current = null; setOptimizeResult(null);
       await fetchParcels();
-    } catch (err) {
-      console.error("❌ Errore creazione rotta:", err.message);
-      setError("Errore: " + err.message);
-    } finally {
-      setLoading(false);
-    }
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
   };
 
   const handleAssignDriver = async () => {
-    if (!selectedDriver) {
-      setError("Seleziona un driver");
-      return;
-    }
-    if (!selectedRouteId) {
-      setError("Rotta non trovata");
-      return;
-    }
-
+    if (!selectedDriver || !pendingRouteId) return setError("Seleziona un driver");
     setLoading(true);
     try {
-      let csrfToken = getCSRFToken();
-      if (!csrfToken) csrfToken = await fetchCSRFToken();
-      const response = await fetch(`${API_URL}/api/routes/${selectedRouteId}/assign`, {
+      const r = await fetch(`${API_URL}/api/routes/${pendingRouteId}/assign`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-          "X-CSRF-Token": csrfToken,
-        },
-        body: JSON.stringify({
-          driverId: parseInt(selectedDriver),
-        }),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-CSRF-Token": await csrf() },
+        body: JSON.stringify({ driverId: parseInt(selectedDriver) }),
       });
-
-      const result = await response.json();
-      if (!response.ok) throw new Error(result?.error || "Errore assegnazione driver");
-
-      setSuccess("Driver assegnato con successo!");
-      setTimeout(() => setSuccess(""), 3000);
-      setShowAssignModal(false);
-      setSelectedParcels([]);
-      setSelectedDriver("");
-      setRouteOrigin("");
-      setRouteDestination("");
-      setSelectedRouteId(null);
-      setError("");
+      if (!r.ok) throw new Error((await r.json()).error);
+      flash("Driver assegnato ✓");
+      setShowAssignModal(false); setSelectedDriver(""); setPendingRouteId(null);
       await fetchParcels();
-    } catch (err) {
-      console.error("❌ Errore assegnazione:", err.message);
-      setError("Errore: " + err.message);
-    } finally {
-      setLoading(false);
-    }
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
   };
-
-  const handleCSVImport = async () => {
-    await fetchParcels();
-    setImportModalOpen(false);
-  };
-
-  useEffect(() => {
-    fetchParcels();
-    fetchDrivers();
-  }, []);
 
   const handleAutoAssign = async () => {
-    setAutoAssigning(true); setAutoAssignResult(null);
+    setAutoAssigning(true); setAutoResult(null);
     try {
-      let csrf = getCSRFToken();
-      if (!csrf) csrf = await fetchCSRFToken();
       const r = await fetch(`${API_URL}/api/parcels/auto-assign`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "X-CSRF-Token": await csrf() },
       });
-      const d = await r.json();
-      setAutoAssignResult(d);
-      if (d.assigned > 0) await fetchParcels();
-    } catch (e) { setError('Errore auto-assegnazione'); }
-    setAutoAssigning(false);
+      const d = await r.json(); setAutoResult(d);
+      if (d.assigned > 0) { flash(`${d.assigned} pacco/chi auto-assegnati`); await fetchParcels(); }
+    } catch { setError("Errore auto-assegnazione"); }
+    finally { setAutoAssigning(false); }
   };
+
+  const handleOptimize = async () => {
+    if (selectedIds.length < 2) return setError("Seleziona almeno 2 pacchi per ottimizzare");
+    setOptimizing(true); setOptimizeResult(null);
+    try {
+      const r = await fetch(`${API_URL}/api/routes/optimize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-CSRF-Token": await csrf() },
+        body: JSON.stringify({ parcelIds: selectedIds }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || "Errore ottimizzazione");
+      setOptimizeResult(data);
+    } catch (e) { setError(e.message); }
+    finally { setOptimizing(false); }
+  };
+
+  const handleSort = (f) => {
+    if (sortField === f) setSortDir(d => d === "asc" ? "desc" : "asc");
+    else { setSortField(f); setSortDir("asc"); }
+  };
+
+  const Th = ({ field, children }) => (
+    <th
+      className={`px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide cursor-pointer select-none whitespace-nowrap ${sortField === field ? "text-blue-600" : "text-slate-500 hover:text-slate-800"}`}
+      onClick={() => handleSort(field)}
+    >
+      {children}
+      <span className="ml-1 opacity-40 text-[10px]">{sortField === field ? (sortDir === "asc" ? "▲" : "▼") : "⇅"}</span>
+    </th>
+  );
 
   return (
     <Layout>
-      <h2 className="text-2xl font-bold mb-4">📦 Magazzino – Gestione Pacchi</h2>
+      <div className="p-4 md:p-6 max-w-full">
 
-      {error && (
-        <div className="mb-3 bg-red-50 border border-red-300 text-red-700 rounded px-4 py-2 flex items-center justify-between">
-          <span>⚠️ {error}</span>
-          <button onClick={() => setError("")} className="ml-4 text-red-400 hover:text-red-600 font-bold">✕</button>
+        {/* Header */}
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">📦 Magazzino</h1>
+            <p className="text-slate-500 text-sm mt-0.5">
+              {parcels.length} pacchi totali
+              {selectedIds.length > 0 && <span className="ml-2 text-blue-600 font-medium">· {selectedIds.length} selezionati</span>}
+            </p>
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            {isAdmin && <button onClick={() => setCreatingParcel(true)} className="btn btn-primary btn-sm">+ Nuovo pacco</button>}
+            <button onClick={() => setImportModalOpen(true)} className="btn btn-outline btn-sm">📥 CSV</button>
+            <button title="Cambia vista" onClick={() => setViewMode(v => v === "table" ? "cards" : "table")} className={`btn btn-sm ${viewMode === "cards" ? "btn-neutral" : "btn-outline"}`}>
+              {viewMode === "table" ? "⊞" : "☰"}
+            </button>
+          </div>
         </div>
-      )}
-      {success && (
-        <div className="mb-3 bg-green-50 border border-green-300 text-green-700 rounded px-4 py-2 flex items-center justify-between">
-          <span>✅ {success}</span>
-          <button onClick={() => setSuccess("")} className="ml-4 text-green-400 hover:text-green-600 font-bold">✕</button>
+
+        {/* Status pills */}
+        <div className="flex flex-wrap gap-2 mb-4">
+          <button onClick={() => setStatusFilter("")} className={`badge badge-lg cursor-pointer gap-1 ${!statusFilter ? "badge-neutral text-white" : "badge-outline"}`}>
+            Tutti <span className="font-bold">{parcels.length}</span>
+          </button>
+          {STATUS_ORDER.map(s => {
+            const cnt = counts[s] || 0;
+            const cfg = STATUS_CONFIG[s];
+            if (!cnt && statusFilter !== s) return null;
+            return (
+              <button key={s} onClick={() => setStatusFilter(p => p === s ? "" : s)}
+                className={`badge badge-lg cursor-pointer gap-1 ${statusFilter === s ? "badge-neutral text-white" : cfg.badge}`}>
+                <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
+                {cfg.label} <span className="font-bold">{cnt}</span>
+              </button>
+            );
+          })}
         </div>
-      )}
-      <div className="max-h-[800px] overflow-y-auto border rounded">
-      <table className="w-full text-sm">
-        <thead className="bg-gray-100">
-          <tr>
-            <th className="p-2">
-              <input
-                type="checkbox"
-                title="Seleziona tutti"
-                checked={parcels.length > 0 && selectedParcels.length === parcels.length}
-                onChange={selectAll}
-              />
-            </th>
-            <SortTh field="code">ID Pacco</SortTh>
-            <SortTh field="recipientName">Destinatario</SortTh>
-            <SortTh field="recipientAddress">Indirizzo</SortTh>
-            <th>Telefono</th>
-            <SortTh field="status">Stato</SortTh>
-            <SortTh field="createdAt">Data</SortTh>
-            <th>📍</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {sortedParcels.map((p, idx) => (
-            <tr
-              key={p.id}
-              className={`border-b hover:bg-blue-50 cursor-pointer select-none ${selectedParcels.includes(p.id) ? 'bg-blue-50' : ''}`}
-              onClick={(e) => { if (e.target.type !== 'checkbox' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT' && e.target.tagName !== 'INPUT') handleRowClick(p.id, idx, e); }}
-            >
-              <td className="text-center p-2">
-                <input
-                  type="checkbox"
-                  checked={selectedParcels.includes(p.id)}
-                  onChange={(e) => handleRowClick(p.id, idx, e.nativeEvent)}
-                  onClick={(e) => e.stopPropagation()}
-                />
-              </td>
-              <td className="p-2 font-mono text-xs">{p.code}</td>
-              <td className="p-2">{p.recipientName}</td>
-              <td className="p-2 text-xs text-gray-600">{p.recipientAddress}</td>
-              <td className="p-2 text-xs">{p.recipientPhone}</td>
-              <td className="p-2">
-                {editingStatusId === p.id ? (
-                  <div className="flex gap-1">
-                    <select
-                      value={newStatus}
-                      onChange={(e) => setNewStatus(e.target.value)}
-                      className="text-sm border rounded px-2 py-1"
-                    >
-                      <option value="">-- Seleziona --</option>
-                      {PARCEL_STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      onClick={() => {
-                        if (newStatus) handleChangeStatus(p.id, newStatus);
-                      }}
-                      disabled={loading || !newStatus}
-                      className="bg-green-500 text-white px-2 py-1 rounded text-xs disabled:opacity-50"
-                    >
-                      ✓
-                    </button>
-                    <button
-                      onClick={() => {
-                        setEditingStatusId(null);
-                        setNewStatus("");
-                      }}
-                      className="bg-gray-400 text-white px-2 py-1 rounded text-xs"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`px-3 py-1 rounded text-white text-xs font-bold ${
-                        statusColors[p.status] || "bg-gray-400"
-                      }`}
-                    >
-                      {p.status}
-                    </span>
-                    {userRole?.toLowerCase() === "admin" && (
-                      <button
-                        onClick={() => {
-                          setEditingStatusId(p.id);
-                          setNewStatus(p.status);
-                        }}
-                        className="text-blue-600 hover:text-blue-800 text-sm underline"
-                        title="Cambia status"
-                      >
-                        📝
-                      </button>
-                    )}
-                  </div>
+
+        {/* Alerts */}
+        {error   && <div className="alert alert-error   text-sm py-2 mb-3 flex justify-between"><span>⚠️ {error}</span>  <button onClick={() => setError("")}  className="btn btn-xs btn-ghost">✕</button></div>}
+        {success && <div className="alert alert-success text-sm py-2 mb-3 flex justify-between"><span>✅ {success}</span> <button onClick={() => setSuccess("")} className="btn btn-xs btn-ghost">✕</button></div>}
+
+        {/* Search */}
+        <div className="flex gap-2 mb-3">
+          <input type="text" placeholder="Cerca codice, destinatario, città, tracking…" className="input input-bordered input-sm flex-1" value={search} onChange={e => setSearch(e.target.value)} />
+          {search && <button className="btn btn-sm btn-ghost" onClick={() => setSearch("")}>✕</button>}
+        </div>
+
+        {/* TABLE */}
+        {viewMode === "table" && (
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+            <table className="table table-sm w-full">
+              <thead className="bg-slate-50 border-b border-slate-200">
+                <tr>
+                  <th className="w-8 px-3 py-2">
+                    <input type="checkbox" className="checkbox checkbox-xs" checked={filtered.length > 0 && selectedIds.length === filtered.length} onChange={selectAll} />
+                  </th>
+                  <Th field="code">Codice</Th>
+                  <Th field="recipientName">Destinatario</Th>
+                  <Th field="recipientCity">Città / CAP</Th>
+                  <Th field="status">Stato</Th>
+                  <Th field="weight">Peso</Th>
+                  <Th field="corriere">Corriere</Th>
+                  <Th field="createdAt">Data</Th>
+                  <th className="px-3 py-2 text-xs text-slate-500">Rotta</th>
+                  <th className="px-3 py-2 text-xs text-slate-500 text-right">Azioni</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.length === 0 && (
+                  <tr><td colSpan={10} className="text-center py-14 text-slate-400">
+                    <div className="text-4xl mb-2">📭</div>
+                    {search || statusFilter ? "Nessun risultato per i filtri applicati" : "Nessun pacco nel magazzino"}
+                  </td></tr>
                 )}
-              </td>
-              <td className="p-2 text-xs text-gray-400 whitespace-nowrap">
-                {p.createdAt ? new Date(p.createdAt).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—'}
-              </td>
-              <td className="text-center p-2">
-                {p.assignedToRoute ? (
-                  <span title="Assegnato a rotta" className="text-green-500 text-xl">🟢</span>
-                ) : (
-                  <span title="Non assegnato" className="text-gray-300 text-xl">⚪</span>
-                )}
-              </td>
-              <td className="p-2 text-right">
-                <div className="flex gap-2 justify-end">
-                  <button
-                    onClick={() => setShowQRParcel(p)}
-                    className="text-green-600 hover:text-green-800 text-sm underline"
-                    title="Genera Etichetta QR"
-                  >
-                    📲
-                  </button>
-                  <button
-                    onClick={async () => {
-                      try {
-                        const r = await fetch(`${API_URL}/api/parcels/${p.id}`, { headers: { Authorization: `Bearer ${token}` } });
-                        if (r.ok) setViewingParcel(await r.json());
-                        else setViewingParcel(p);
-                      } catch { setViewingParcel(p); }
-                    }}
-                    className="text-blue-600 hover:text-blue-800 text-sm underline"
-                    title="Visualizza i dettagli del pacco"
-                  >
-                    📄
-                  </button>
-                  <button
-                    onClick={() => setEditingParcel(p)}
-                    className="text-yellow-600 hover:text-yellow-800 text-sm underline"
-                    title="Modifica questo pacco"
-                  >
-                    ✏️
-                  </button>
-                  <button
-                    onClick={() => handleDeleteParcel(p.id)}
-                    className="text-red-600 hover:text-red-800 text-sm underline"
-                    title="Elimina questo pacco"
-                  >
-                    🗑️
-                  </button>
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
-      <div className="sticky bottom-0 bg-white py-4 mt-6 flex items-center gap-4 border-t z-10">
-        <button
-          className="bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50"
-          disabled={selectedParcels.length === 0}
-          onClick={() => {
-            setError("");
-            setShowCreateRouteModal(true);
-          }}
-        >
-          ➕ Crea rotta ({selectedParcels.length} pacco{selectedParcels.length !== 1 ? "i" : ""})
-        </button>
-
-        <button
-          onClick={() => setCreatingParcel(true)}
-          className="bg-purple-600 text-white px-4 py-2 rounded"
-        >
-          ➕ Nuovo Pacco
-        </button>
-
-        <button
-          onClick={() => setImportModalOpen(true)}
-          className="bg-gray-600 text-white px-4 py-2 rounded"
-        >
-          📥 Importa da CSV
-        </button>
-
-        <button
-          onClick={handleAutoAssign}
-          disabled={autoAssigning}
-          className="bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white px-4 py-2 rounded font-semibold"
-        >
-          {autoAssigning ? '⏳ Assegnando...' : '🤖 Auto-assegna'}
-        </button>
-
-        {autoAssignResult && (
-          <span className={`text-sm font-medium ${autoAssignResult.assigned > 0 ? 'text-green-600' : 'text-gray-500'}`}>
-            {autoAssignResult.assigned > 0
-              ? `✅ ${autoAssignResult.assigned} pacco/chi assegnati automaticamente`
-              : '📭 Nessun pacco assegnabile'}
-          </span>
+                {filtered.map((p, idx) => {
+                  const cfg = STATUS_CONFIG[p.status] || { label: p.status, badge: "badge-ghost", row: "hover:bg-slate-50", dot: "bg-slate-400" };
+                  const sel = selectedIds.includes(p.id);
+                  return (
+                    <tr key={p.id}
+                      className={`border-b border-slate-100 cursor-pointer select-none transition ${cfg.row} ${sel ? "bg-blue-50" : ""}`}
+                      onClick={e => { if (!["BUTTON","SELECT","INPUT"].includes(e.target.tagName)) handleRowClick(p.id, idx, e); }}>
+                      <td className="px-3 py-2">
+                        <input type="checkbox" className="checkbox checkbox-xs" checked={sel} onChange={e => handleRowClick(p.id, idx, e.nativeEvent)} onClick={e => e.stopPropagation()} />
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="font-mono text-xs font-bold text-slate-800">{p.code}</div>
+                        {p.numeroTracking && <div className="font-mono text-[10px] text-slate-400">{p.numeroTracking}</div>}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="font-medium text-sm">{p.recipientName || "—"}</div>
+                        {p.recipientPhone && <div className="text-xs text-slate-400">{p.recipientPhone}</div>}
+                      </td>
+                      <td className="px-3 py-2 text-xs text-slate-600">
+                        <div>{p.recipientCity}{p.recipientProvince ? ` (${p.recipientProvince})` : ""}</div>
+                        {p.recipientZip && <div className="text-slate-400">{p.recipientZip}</div>}
+                      </td>
+                      <td className="px-3 py-2">
+                        {editingStatusId === p.id ? (
+                          <div className="flex gap-1 items-center">
+                            <select className="select select-xs select-bordered" value={newStatus} onChange={e => setNewStatus(e.target.value)}>
+                              <option value="">—</option>
+                              {STATUS_ORDER.map(s => <option key={s} value={s}>{s}</option>)}
+                            </select>
+                            <button disabled={!newStatus || loading} onClick={() => handleChangeStatus(p.id, newStatus)} className="btn btn-xs btn-success">✓</button>
+                            <button onClick={() => { setEditingStatusId(null); setNewStatus(""); }} className="btn btn-xs btn-ghost">✕</button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <span className={`badge badge-sm ${cfg.badge}`}>{cfg.label}</span>
+                            {isAdmin && <button onClick={() => { setEditingStatusId(p.id); setNewStatus(p.status); }} className="btn btn-xs btn-ghost opacity-30 hover:opacity-100" title="Cambia stato">✏️</button>}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-xs font-mono text-slate-600">
+                        {p.weight ? `${p.weight} ${p.unitaPeso || "kg"}` : "—"}
+                      </td>
+                      <td className="px-3 py-2">
+                        {p.corriere ? <span className="badge badge-outline badge-xs">{p.corriere}</span> : <span className="text-slate-300 text-xs">—</span>}
+                      </td>
+                      <td className="px-3 py-2 text-xs text-slate-400 whitespace-nowrap">
+                        {p.createdAt ? new Date(p.createdAt).toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "—"}
+                      </td>
+                      <td className="px-3 py-2 text-center">
+                        {p.assignedToRoute ? <span title="In rotta">🟢</span> : <span title="Non assegnato" className="opacity-20">⚪</span>}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex gap-0.5 justify-end">
+                          <button title="QR / Etichetta" onClick={() => setShowQRParcel(p)} className="btn btn-xs btn-ghost">📲</button>
+                          <button title="Dettagli" onClick={async () => {
+                            try { const r = await fetch(`${API_URL}/api/parcels/${p.id}`, { headers: { Authorization: `Bearer ${token}` } }); setViewingParcel(r.ok ? await r.json() : p); }
+                            catch { setViewingParcel(p); }
+                          }} className="btn btn-xs btn-ghost">📄</button>
+                          {isAdmin && <>
+                            <button title="Modifica" onClick={() => setEditingParcel(p)} className="btn btn-xs btn-ghost">✏️</button>
+                            <button title="Elimina" onClick={() => handleDeleteParcel(p.id)} className="btn btn-xs btn-ghost text-red-400 hover:text-red-600">🗑️</button>
+                          </>}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
+
+        {/* CARDS */}
+        {viewMode === "cards" && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            {filtered.length === 0 && <div className="col-span-full text-center py-14 text-slate-400"><div className="text-4xl mb-2">📭</div>Nessun pacco trovato</div>}
+            {filtered.map(p => {
+              const cfg = STATUS_CONFIG[p.status] || { label: p.status, badge: "badge-ghost", dot: "bg-slate-400" };
+              const sel = selectedIds.includes(p.id);
+              return (
+                <div key={p.id} onClick={() => setSelectedIds(prev => prev.includes(p.id) ? prev.filter(x => x !== p.id) : [...prev, p.id])}
+                  className={`rounded-xl border-2 p-4 cursor-pointer transition ${sel ? "border-blue-500 bg-blue-50" : "border-slate-200 bg-white hover:border-slate-300"}`}>
+                  <div className="flex items-start justify-between mb-2">
+                    <div>
+                      <div className="font-mono text-xs font-bold text-slate-800">{p.code}</div>
+                      {p.numeroTracking && <div className="font-mono text-[10px] text-slate-400">{p.numeroTracking}</div>}
+                    </div>
+                    <span className={`badge badge-sm ${cfg.badge}`}>{cfg.label}</span>
+                  </div>
+                  <div className="font-semibold text-sm mb-1">{p.recipientName || "—"}</div>
+                  <div className="text-xs text-slate-500">{p.recipientAddress}</div>
+                  <div className="text-xs text-slate-400">{p.recipientCity} {p.recipientZip}</div>
+                  {p.weight && <div className="text-xs text-slate-400 mt-1">⚖️ {p.weight} {p.unitaPeso || "kg"}</div>}
+                  {p.corriere && <div className="mt-1"><span className="badge badge-outline badge-xs">{p.corriere}</span></div>}
+                  <div className="flex gap-1 mt-3 justify-end">
+                    <button onClick={e => { e.stopPropagation(); setShowQRParcel(p); }} className="btn btn-xs btn-ghost">📲</button>
+                    <button onClick={e => { e.stopPropagation(); setViewingParcel(p); }} className="btn btn-xs btn-ghost">📄</button>
+                    {isAdmin && <button onClick={e => { e.stopPropagation(); setEditingParcel(p); }} className="btn btn-xs btn-ghost">✏️</button>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Toolbar */}
+        <div className="mt-4 flex flex-wrap items-center gap-2 p-3 bg-white border border-slate-200 rounded-xl shadow-sm">
+          <span className="text-xs text-slate-400 mr-1">
+            {selectedIds.length > 0 ? `${selectedIds.length} selezionati` : "Seleziona pacchi per creare una rotta"}
+          </span>
+          <button disabled={!selectedIds.length} onClick={() => { setError(""); setShowCreateRoute(true); setOptimizeResult(null); }} className="btn btn-sm btn-primary disabled:opacity-40">
+            🗺️ Crea rotta{selectedIds.length > 0 ? ` (${selectedIds.length})` : ""}
+          </button>
+          <button disabled={selectedIds.length < 2} onClick={handleOptimize} className="btn btn-sm btn-secondary disabled:opacity-40" title="Ordina con nearest-neighbor TSP">
+            {optimizing ? <span className="loading loading-spinner loading-xs" /> : "⚡"} Ottimizza percorso
+          </button>
+          {optimizeResult && (
+            <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1 text-xs text-emerald-700">
+              ✅ Percorso ottimizzato
+              {optimizeResult.estimatedKm && <span className="font-mono font-bold">~{optimizeResult.estimatedKm} km</span>}
+              <button onClick={() => setOptimizeResult(null)} className="opacity-50 hover:opacity-100 ml-1">✕</button>
+            </div>
+          )}
+          <div className="flex-1" />
+          <button disabled={autoAssigning} onClick={handleAutoAssign} className="btn btn-sm btn-outline">
+            {autoAssigning ? <span className="loading loading-spinner loading-xs" /> : "🤖"} Auto-assegna
+          </button>
+          {autoResult && (
+            <span className={`text-xs font-medium ${autoResult.assigned > 0 ? "text-green-600" : "text-slate-400"}`}>
+              {autoResult.assigned > 0 ? `✅ ${autoResult.assigned} assegnati` : "📭 Nessuno da assegnare"}
+            </span>
+          )}
+        </div>
       </div>
 
+      {/* Parcel create/edit */}
       {(creatingParcel || editingParcel) && (
-        <ParcelModal
-          mode={creatingParcel ? "create" : "edit"}
-          parcel={editingParcel}
-          onClose={() => {
-            setCreatingParcel(false);
-            setEditingParcel(null);
-          }}
+        <ParcelModal mode={creatingParcel ? "create" : "edit"} parcel={editingParcel}
+          onClose={() => { setCreatingParcel(false); setEditingParcel(null); }}
           onSubmit={async (data) => {
             try {
-              if (creatingParcel) {
-                await createParcel(data);
-                setSuccess("Pacco creato con successo!");
-              } else {
-                await updateParcel(data.id, data);
-                setSuccess("Pacco aggiornato con successo!");
-              }
-              setTimeout(() => setSuccess(""), 3000);
+              if (creatingParcel) { await createParcel(data); flash("Pacco creato ✓"); }
+              else { await updateParcel(data.id, data); flash("Pacco aggiornato ✓"); }
               await fetchParcels();
-            } catch (err) {
-              console.error("Errore salvataggio pacco:", err);
-              setError("Errore durante il salvataggio.");
-            }
-          }}
-        />
+            } catch { setError("Errore salvataggio."); }
+          }} />
       )}
+      {viewingParcel && <ParcelDetailsModal parcel={viewingParcel} onClose={() => setViewingParcel(null)} />}
+      {importModalOpen && <CSVImportModal onClose={() => setImportModalOpen(false)} onImport={async () => { await fetchParcels(); setImportModalOpen(false); }} />}
 
-      {viewingParcel && (
-        <ParcelDetailsModal
-          parcel={viewingParcel}
-          onClose={() => setViewingParcel(null)}
-        />
-      )}
+      {/* Crea Rotta */}
+      {showCreateRoute && (
+        <div className="modal modal-open">
+          <div className="modal-box max-w-lg">
+            <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={() => { setShowCreateRoute(false); setOptimizeResult(null); }}>✕</button>
+            <h3 className="font-bold text-lg mb-1">🗺️ Crea nuova rotta</h3>
+            <p className="text-sm text-slate-500 mb-4">{selectedIds.length} pacco{selectedIds.length !== 1 ? "i" : ""} selezionato{selectedIds.length !== 1 ? "i" : ""}</p>
 
-      {importModalOpen && (
-        <CSVImportModal
-          onClose={() => setImportModalOpen(false)}
-          onImport={handleCSVImport} 
-        />
-      )}
+            {optimizeResult ? (
+              <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-sm">
+                <p className="font-semibold text-emerald-800 mb-2">⚡ Ordine ottimizzato (nearest-neighbor TSP)</p>
+                {optimizeResult.estimatedKm && <p className="text-xs text-emerald-600 mb-2">Distanza stimata: <strong>~{optimizeResult.estimatedKm} km</strong></p>}
+                <ol className="space-y-1 max-h-48 overflow-y-auto">
+                  {optimizeResult.order.map((item, i) => (
+                    <li key={item.id} className="flex items-center gap-2 text-xs">
+                      <span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-[10px] shrink-0">{i + 1}</span>
+                      <span className="font-mono text-slate-500 shrink-0">{item.code}</span>
+                      <span className="text-slate-700 truncate">{item.recipientName}</span>
+                      <span className="text-slate-400 shrink-0">{item.recipientCity} {item.recipientZip}</span>
+                    </li>
+                  ))}
+                </ol>
+                <button className="btn btn-xs btn-ghost mt-2 text-emerald-700" onClick={handleOptimize} disabled={optimizing}>
+                  {optimizing ? "⏳" : "↺"} Ricalcola
+                </button>
+              </div>
+            ) : selectedIds.length >= 2 ? (
+              <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm flex items-center gap-3">
+                <span className="text-xl">⚡</span>
+                <div className="flex-1">
+                  <p className="font-medium text-amber-800">Vuoi ottimizzare il percorso?</p>
+                  <p className="text-xs text-amber-600">L'algoritmo nearest-neighbor riduce i km percorsi.</p>
+                </div>
+                <button onClick={handleOptimize} disabled={optimizing} className="btn btn-xs btn-warning shrink-0">
+                  {optimizing ? <span className="loading loading-spinner loading-xs" /> : "Ottimizza"}
+                </button>
+              </div>
+            ) : null}
 
-      {/* Modal: Crea Rotta */}
-      {showCreateRouteModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded-lg shadow-lg max-w-lg w-full">
-            <h3 className="text-xl font-bold mb-1">🚚 Crea nuova rotta</h3>
-            <p className="text-sm text-gray-500 mb-4">{selectedParcels.length} pacco{selectedParcels.length !== 1 ? 'i' : ''} selezionato{selectedParcels.length !== 1 ? 'i' : ''}</p>
-            {error && <p className="text-red-600 mb-3 text-sm bg-red-50 p-2 rounded">{error}</p>}
-
-            <div className="mb-4">
-              <label className="block font-semibold mb-1">Nome rotta <span className="text-red-500">*</span></label>
-              <input
-                type="text"
-                value={routeName}
-                onChange={(e) => setRouteName(e.target.value)}
-                placeholder="es: RT-Milano-Centro-2026"
-                className="w-full border p-2 rounded focus:ring-2 focus:ring-blue-300 outline-none"
-                autoFocus
-              />
-              <p className="text-xs text-gray-400 mt-1">Identificativo univoco della rotta (stringa libera)</p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 mb-4">
+            <div className="space-y-3">
               <div>
-                <label className="block font-semibold mb-1 text-sm">Origine <span className="text-gray-400">(opz.)</span></label>
-                <input
-                  type="text"
-                  value={routeOrigin}
-                  onChange={(e) => setRouteOrigin(e.target.value)}
-                  placeholder="es: Magazzino Milano"
-                  className="w-full border p-2 rounded text-sm"
-                />
+                <label className="label"><span className="label-text text-xs font-medium">Nome rotta *</span></label>
+                <input className="input input-bordered input-sm w-full" value={routeName} onChange={e => setRouteName(e.target.value)} placeholder="es: RT-Milano-Nord-2026" autoFocus />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="label"><span className="label-text text-xs font-medium">Origine</span></label>
+                  <input className="input input-bordered input-sm w-full" value={routeOrigin} onChange={e => setRouteOrigin(e.target.value)} placeholder="es: Magazzino MI" />
+                </div>
+                <div>
+                  <label className="label"><span className="label-text text-xs font-medium">Destinazione</span></label>
+                  <input className="input input-bordered input-sm w-full" value={routeDest} onChange={e => setRouteDest(e.target.value)} placeholder="es: Milano Nord" />
+                </div>
               </div>
               <div>
-                <label className="block font-semibold mb-1 text-sm">Destinazione <span className="text-gray-400">(opz.)</span></label>
-                <input
-                  type="text"
-                  value={routeDestination}
-                  onChange={(e) => setRouteDestination(e.target.value)}
-                  placeholder="es: Milano Nord"
-                  className="w-full border p-2 rounded text-sm"
-                />
+                <label className="label"><span className="label-text text-xs font-medium">Driver (opzionale)</span></label>
+                <select className="select select-bordered select-sm w-full" value={driverInCreate} onChange={e => setDriverInCreate(e.target.value)}>
+                  <option value="">— Assegna dopo —</option>
+                  {drivers.map(d => <option key={d.id} value={d.id}>{d.name} {d.surname}</option>)}
+                </select>
               </div>
             </div>
-
-            <div className="mb-5">
-              <label className="block font-semibold mb-1">Assegna driver <span className="text-gray-400">(opz. — puoi farlo dopo)</span></label>
-              <select
-                value={driverInCreate}
-                onChange={(e) => setDriverInCreate(e.target.value)}
-                className="w-full border p-2 rounded"
-              >
-                <option value="">— Nessun driver per ora —</option>
-                {drivers.map(d => (
-                  <option key={d.id} value={d.id}>{d.name} {d.surname}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex gap-3">
-              <button
-                onClick={() => { setShowCreateRouteModal(false); setError(""); }}
-                className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded font-medium"
-              >
-                Annulla
-              </button>
-              <button
-                onClick={handleCreateRoute}
-                disabled={loading || !routeName.trim()}
-                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded font-semibold disabled:opacity-50"
-              >
-                {loading ? "⏳ Creazione..." : "✅ Crea rotta"}
+            <div className="modal-action gap-2">
+              <button className="btn btn-ghost btn-sm" onClick={() => { setShowCreateRoute(false); setOptimizeResult(null); }}>Annulla</button>
+              <button className="btn btn-primary btn-sm" disabled={loading || !routeName.trim()} onClick={handleCreateRoute}>
+                {loading ? <span className="loading loading-spinner loading-xs" /> : "✅ Crea rotta"}
               </button>
             </div>
           </div>
+          <div className="modal-backdrop" onClick={() => { setShowCreateRoute(false); setOptimizeResult(null); }} />
         </div>
       )}
 
-      {/* Modal: Assegna Driver */}
+      {/* Assegna Driver */}
       {showAssignModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded-lg shadow-lg max-w-md w-full">
-            <h3 className="text-xl font-bold mb-4">🚚 Assegna driver alla rotta</h3>
-            {error && <p className="text-red-600 mb-2">{error}</p>}
-            
-            <div className="mb-4">
-              <label className="block font-semibold mb-2">Seleziona driver</label>
-              <select
-                value={selectedDriver}
-                onChange={(e) => setSelectedDriver(e.target.value)}
-                className="w-full border p-2 rounded"
-              >
-                <option value="">-- Seleziona --</option>
-                {drivers.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} {d.surname} ({d.email})
-                  </option>
-                ))}
+        <div className="modal modal-open">
+          <div className="modal-box max-w-sm">
+            <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={() => { setShowAssignModal(false); setSelectedDriver(""); }}>✕</button>
+            <h3 className="font-bold text-lg mb-4">🚚 Assegna driver alla rotta</h3>
+            <div>
+              <label className="label"><span className="label-text font-medium">Driver</span></label>
+              <select className="select select-bordered w-full" value={selectedDriver} onChange={e => setSelectedDriver(e.target.value)}>
+                <option value="">— Seleziona —</option>
+                {drivers.map(d => <option key={d.id} value={d.id}>{d.name} {d.surname} ({d.email})</option>)}
               </select>
             </div>
-
-            <div className="flex gap-3">
-              <button
-                onClick={() => {
-                  setShowAssignModal(false);
-                  setSelectedDriver("");
-                  setError("");
-                }}
-                className="flex-1 bg-gray-400 text-white px-4 py-2 rounded"
-              >
-                Annulla
-              </button>
-              <button
-                onClick={handleAssignDriver}
-                disabled={loading}
-                className="flex-1 bg-green-600 text-white px-4 py-2 rounded disabled:opacity-50"
-              >
-                {loading ? "⏳ Assegnazione..." : "📤 Assegna"}
+            <div className="modal-action gap-2">
+              <button className="btn btn-ghost btn-sm" onClick={() => { setShowAssignModal(false); setSelectedDriver(""); }}>Dopo</button>
+              <button className="btn btn-primary btn-sm" disabled={loading || !selectedDriver} onClick={handleAssignDriver}>
+                {loading ? <span className="loading loading-spinner loading-xs" /> : "📤 Assegna"}
               </button>
             </div>
           </div>
+          <div className="modal-backdrop" onClick={() => { setShowAssignModal(false); setSelectedDriver(""); }} />
         </div>
       )}
 
-      {/* QR Code Modal */}
+      {/* QR modal */}
       {showQRParcel && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg shadow-lg p-6 max-w-sm w-full">
-            <h3 className="text-lg font-bold mb-4">📲 Etichetta QR</h3>
-            
+        <div className="modal modal-open">
+          <div className="modal-box max-w-sm">
+            <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={() => setShowQRParcel(null)}>✕</button>
+            <h3 className="font-bold text-lg mb-4">📲 Etichetta QR — {showQRParcel.code}</h3>
             <div className="flex flex-col items-center gap-4">
-              {/* QR Code */}
-              <div ref={qrRef} className="flex justify-center bg-gray-50 p-4 rounded">
-                <QRCode
-                  value={JSON.stringify({
-                    parcelId: showQRParcel.id,
-                    indirizzo: showQRParcel.recipientAddress,
-                    sequenza: "1"
-                  })}
-                  size={128}
-                  level="H"
-                  includeMargin={true}
-                />
+              <div ref={qrRef} className="bg-white p-4 border border-slate-200 rounded-lg">
+                <QRCode value={JSON.stringify({ parcelId: showQRParcel.id, indirizzo: showQRParcel.recipientAddress, sequenza: "1" })} size={140} level="H" includeMargin />
               </div>
-
-              {/* Parcel Info */}
-              <div className="w-full bg-gray-50 p-3 rounded text-sm">
-                <p><strong>Codice:</strong> {showQRParcel.code}</p>
-                <p><strong>Destinatario:</strong> {showQRParcel.recipientName}</p>
-                <p><strong>Indirizzo:</strong> {showQRParcel.recipientAddress}</p>
+              <div className="w-full bg-slate-50 rounded-lg p-3 text-sm space-y-1">
+                <div><span className="text-slate-400 text-xs">Codice</span><p className="font-mono font-bold">{showQRParcel.code}</p></div>
+                <div><span className="text-slate-400 text-xs">Destinatario</span><p className="font-medium">{showQRParcel.recipientName}</p></div>
+                <div><span className="text-slate-400 text-xs">Indirizzo</span><p>{showQRParcel.recipientAddress}, {showQRParcel.recipientCity}</p></div>
+                {showQRParcel.numeroTracking && <div><span className="text-slate-400 text-xs">Tracking</span><p className="font-mono text-xs">{showQRParcel.numeroTracking}</p></div>}
               </div>
-
-              {/* Action Buttons */}
-              <div className="flex gap-2 w-full flex-wrap">
-                <button
-                  onClick={() => {
-                    if (qrRef.current) {
-                      const canvas = qrRef.current.querySelector("canvas");
-                      const image = canvas.toDataURL("image/png");
-                      const link = document.createElement("a");
-                      link.href = image;
-                      link.download = `etichetta_qr_${showQRParcel.code}.png`;
-                      link.click();
-                    }
-                  }}
-                  className="flex-1 bg-blue-600 text-white px-3 py-2 rounded hover:bg-blue-700 transition text-sm font-medium"
-                >
-                  💾 Scarica QR
-                </button>
-                <button
-                  onClick={() => {
-                    const w = window.open(`${API_URL}/api/parcels/${showQRParcel.id}/label?token=${token}`, '_blank');
-                    w?.focus();
-                  }}
-                  className="flex-1 bg-indigo-600 text-white px-3 py-2 rounded hover:bg-indigo-700 transition text-sm font-medium"
-                >
-                  🖨️ Etichetta
-                </button>
-                <button
-                  onClick={() => setShowQRParcel(null)}
-                  className="flex-1 bg-gray-500 text-white px-3 py-2 rounded hover:bg-gray-600 transition text-sm font-medium"
-                >
-                  Chiudi
-                </button>
+              <div className="flex gap-2 w-full">
+                <button onClick={() => {
+                  const canvas = qrRef.current?.querySelector("canvas");
+                  if (canvas) { const a = document.createElement("a"); a.href = canvas.toDataURL("image/png"); a.download = `qr-${showQRParcel.code}.png`; a.click(); }
+                }} className="btn btn-sm btn-outline flex-1">💾 QR PNG</button>
+                <button onClick={() => window.open(`${API_URL}/api/parcels/${showQRParcel.id}/label?token=${token}`, "_blank")} className="btn btn-sm btn-primary flex-1">🖨️ Etichetta</button>
               </div>
             </div>
           </div>
+          <div className="modal-backdrop" onClick={() => setShowQRParcel(null)} />
         </div>
       )}
-
     </Layout>
   );
 }

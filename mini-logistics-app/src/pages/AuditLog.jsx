@@ -55,22 +55,22 @@ export default function AuditLog() {
 
   return (
     <Layout>
-      <div className="p-6 max-w-7xl mx-auto">
-        <div className="flex justify-between items-center mb-6">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">📋 Audit Log</h1>
-            <p className="text-gray-500 text-sm mt-1">Storico completo delle modifiche ({total} voci)</p>
-          </div>
-          <button onClick={() => { setOffset(0); fetchLogs(); }} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
-            🔄 Aggiorna
-          </button>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <h1 className="text-2xl font-bold">📋 Audit Log</h1>
+          <p className="text-slate-400 text-sm mt-0.5">Storico completo delle modifiche · {total} voci</p>
         </div>
+        <button onClick={() => { setOffset(0); fetchLogs(); }} className="btn btn-sm btn-outline">
+          🔄 Aggiorna
+        </button>
+      </div>
 
-        {/* Filters */}
-        <div className="bg-white rounded-lg shadow p-4 mb-6 flex flex-wrap gap-4">
+      {/* Filters */}
+      <div className="card bg-base-100 shadow mb-4">
+        <div className="card-body p-4 flex flex-wrap gap-4 flex-row items-end">
           <div>
-            <label className="block text-xs font-semibold text-gray-500 mb-1">Entità</label>
-            <select value={entityType} onChange={e => { setEntityType(e.target.value); setOffset(0); }} className="border border-gray-300 rounded px-3 py-1.5 text-sm">
+            <label className="label label-text text-xs font-semibold pb-1">Entità</label>
+            <select value={entityType} onChange={e => { setEntityType(e.target.value); setOffset(0); }} className="select select-bordered select-sm">
               <option value="">Tutte</option>
               <option value="parcel">📦 Pacchi</option>
               <option value="vehicle">🚛 Veicoli</option>
@@ -79,8 +79,8 @@ export default function AuditLog() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-gray-500 mb-1">Azione</label>
-            <select value={action} onChange={e => { setAction(e.target.value); setOffset(0); }} className="border border-gray-300 rounded px-3 py-1.5 text-sm">
+            <label className="label label-text text-xs font-semibold pb-1">Azione</label>
+            <select value={action} onChange={e => { setAction(e.target.value); setOffset(0); }} className="select select-bordered select-sm">
               <option value="">Tutte</option>
               <option value="status_change">Cambio stato</option>
               <option value="create">Creazione</option>
@@ -89,61 +89,52 @@ export default function AuditLog() {
             </select>
           </div>
         </div>
+      </div>
 
-        {/* Log table */}
-        {loading ? (
-          <div className="text-center py-12"><div className="animate-spin w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full mx-auto"/></div>
-        ) : logs.length === 0 ? (
-          <div className="text-center py-12 text-gray-500">Nessuna voce trovata</div>
-        ) : (
-          <div className="bg-white rounded-lg shadow overflow-hidden">
-            <table className="min-w-full divide-y divide-gray-200 text-sm">
-              <thead className="bg-gray-50">
+      {/* Table */}
+      {loading ? (
+        <div className="flex justify-center py-16"><span className="loading loading-spinner loading-lg text-primary" /></div>
+      ) : logs.length === 0 ? (
+        <div className="text-center py-16 text-slate-400"><div className="text-4xl mb-2">📭</div>Nessuna voce</div>
+      ) : (
+        <div className="card bg-base-100 shadow overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="table table-sm">
+              <thead>
                 <tr>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Data</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Entità</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Azione</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Da → A</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Eseguito da</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Note</th>
+                  <th>Data</th><th>Entità</th><th>Azione</th><th>Da → A</th><th>Eseguito da</th><th>Note</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
-                {logs.map(log => (
-                  <tr key={log.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">
-                      {new Date(log.createdAt).toLocaleString('it-IT')}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="font-medium">{ENTITY_ICONS[log.entityType] || '📌'} {log.entityType} #{log.entityId}</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${ACTION_COLORS[log.action] || 'bg-gray-100 text-gray-700'}`}>
-                        {ACTION_LABELS[log.action] || log.action}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-gray-600 max-w-xs">
-                      {log.oldValue && <span className="line-through text-red-500 mr-1">{formatVal(log.oldValue?.status || log.oldValue)}</span>}
-                      {log.newValue && <span className="text-green-600">{formatVal(log.newValue?.status || log.newValue)}</span>}
-                    </td>
-                    <td className="px-4 py-3 text-xs font-medium text-gray-700">{log.performedByName}</td>
-                    <td className="px-4 py-3 text-xs text-gray-500">{log.note || '—'}</td>
-                  </tr>
-                ))}
+              <tbody>
+                {logs.map(log => {
+                  const actionBadge = { status_change: "badge-info", create: "badge-success", update: "badge-warning", delete: "badge-error" };
+                  return (
+                    <tr key={log.id} className="hover">
+                      <td className="text-xs text-slate-400 whitespace-nowrap">{new Date(log.createdAt).toLocaleString('it-IT')}</td>
+                      <td className="text-sm font-medium">{ENTITY_ICONS[log.entityType] || '📌'} {log.entityType} <span className="font-mono text-xs text-slate-400">#{log.entityId}</span></td>
+                      <td><span className={`badge badge-sm ${actionBadge[log.action] || "badge-ghost"}`}>{ACTION_LABELS[log.action] || log.action}</span></td>
+                      <td className="text-xs max-w-[160px]">
+                        {log.oldValue && <span className="line-through text-error mr-1">{formatVal(log.oldValue?.status || log.oldValue)}</span>}
+                        {log.newValue && <span className="text-success">{formatVal(log.newValue?.status || log.newValue)}</span>}
+                      </td>
+                      <td className="text-xs font-medium">{log.performedByName}</td>
+                      <td className="text-xs text-slate-400">{log.note || '—'}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
-
-            {/* Pagination */}
-            <div className="flex justify-between items-center px-4 py-3 border-t bg-gray-50">
-              <p className="text-xs text-gray-500">Mostra {offset+1}–{Math.min(offset+LIMIT, total)} di {total}</p>
-              <div className="flex gap-2">
-                <button onClick={() => setOffset(Math.max(0, offset-LIMIT))} disabled={offset === 0} className="px-3 py-1 text-xs bg-white border rounded disabled:opacity-40">← Precedente</button>
-                <button onClick={() => setOffset(offset+LIMIT)} disabled={offset+LIMIT >= total} className="px-3 py-1 text-xs bg-white border rounded disabled:opacity-40">Successivo →</button>
-              </div>
+          </div>
+          {/* Pagination */}
+          <div className="flex justify-between items-center px-4 py-3 border-t border-base-200 bg-base-50">
+            <p className="text-xs text-slate-400">Mostra {offset+1}–{Math.min(offset+LIMIT, total)} di {total}</p>
+            <div className="join">
+              <button onClick={() => setOffset(Math.max(0, offset-LIMIT))} disabled={offset === 0} className="join-item btn btn-xs">←</button>
+              <button onClick={() => setOffset(offset+LIMIT)} disabled={offset+LIMIT >= total} className="join-item btn btn-xs">→</button>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </Layout>
   );
 }

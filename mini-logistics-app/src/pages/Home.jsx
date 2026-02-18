@@ -3,16 +3,47 @@ import { useEffect, useState } from "react";
 import Layout from "../components/Layout";
 import { API_URL } from "../utils/api";
 
-// Usa percorso pubblico /assets per evitare rotture dei link statici
-const allSections = [
-  { name: "📊 Dashboard", image: "/assets/dashboard.svg", link: "/dashboard" },
-  { name: "📈 Report", image: "/assets/report.svg", link: "/report" },
-  { name: "🚚 Mezzi", image: "/assets/vehicles.svg", link: "/vehicles" },
-  { name: "👥 Personale", image: "/assets/employees.svg", link: "/employees" },
-  { name: "🏢 Routes", image: "/assets/routes.svg", link: "/routes" },
-  { name: "📦 Magazzino", image: "/assets/warehouse.svg", link: "/warehouse" },
-  { name: "📚 Archivio", image: "/assets/archive.svg", link: "/archivio" },
-  { name: "👨‍💼 Admin Utenti", image: "/assets/users-admin.svg", link: "/users-admin" },
+const NAV_SECTIONS = [
+  {
+    icon: "📊", name: "Dashboard", link: "/dashboard",
+    desc: "KPI in tempo reale, grafici operativi e stato del magazzino",
+    from: "from-blue-500", to: "to-blue-700",
+  },
+  {
+    icon: "🚚", name: "Magazzino", link: "/warehouse",
+    desc: "Gestione pacchi, assegnazione rotte e stato delle spedizioni",
+    from: "from-emerald-500", to: "to-emerald-700",
+  },
+  {
+    icon: "🗺️", name: "Rotte", link: "/routes",
+    desc: "Creazione e monitoraggio percorsi di consegna e driver assegnati",
+    from: "from-violet-500", to: "to-violet-700",
+  },
+  {
+    icon: "🚌", name: "Veicoli", link: "/vehicles",
+    desc: "Flotta aziendale, rifornimenti, manutenzioni e documenti",
+    from: "from-sky-500", to: "to-sky-700",
+  },
+  {
+    icon: "👤", name: "Dipendenti", link: "/employees",
+    desc: "Anagrafica personale, contratti e documenti in scadenza",
+    from: "from-orange-500", to: "to-orange-700",
+  },
+  {
+    icon: "📚", name: "Archivio", link: "/archivio",
+    desc: "Storico completo di pacchi e spedizioni consegnate o annullate",
+    from: "from-slate-500", to: "to-slate-700",
+  },
+  {
+    icon: "📈", name: "Report", link: "/report",
+    desc: "Statistiche operative, export CSV e analisi prestazioni",
+    from: "from-pink-500", to: "to-pink-700",
+  },
+  {
+    icon: "🛡️", name: "Admin Utenti", link: "/admin-utenti",
+    desc: "Gestione account, ruoli e permessi di accesso al sistema",
+    from: "from-red-500", to: "to-red-700",
+  },
 ];
 
 export default function Home() {
@@ -21,46 +52,42 @@ export default function Home() {
   useEffect(() => {
     const token = localStorage.getItem("token");
     if (!token) return;
-
-    fetch(`${API_URL}/api/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((res) => res.json())
-      .then((data) => setUser(data))
-      .catch(() => localStorage.removeItem("token"));
+    fetch(`${API_URL}/api/me`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => r.ok ? r.json() : null)
+      .then(me => { if (me) setUser(me); })
+      .catch(() => {});
   }, []);
+
+  const role = user?.role?.name || localStorage.getItem("userRole") || "";
 
   return (
     <Layout>
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold text-slate-900">🏠 Home</h1>
-        {user && (
-          <p className="text-sm text-slate-600 mt-2">
-            Benvenuto <strong>{user.name || user.email}</strong> • Ruolo: <span className="badge badge-info">{user.role?.name || "User"}</span>
-          </p>
-        )}
+      {/* Welcome header */}
+      <div className="mb-8">
+        <h1 className="text-3xl font-bold">
+          Benvenuto{user ? `, ${user.name?.split(" ")[0] || user.email}` : ""}! 👋
+        </h1>
+        <p className="text-slate-400 text-sm mt-1">
+          {new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+          {role && <> · <span className="badge badge-info badge-sm ml-2">{role}</span></>}
+        </p>
+        <p className="text-slate-400 text-sm mt-2">Seleziona un'area per iniziare.</p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-        {allSections.map((s, i) => (
-          <Link 
-            to={s.link || "#"} 
-            key={i} 
-            className="card border border-slate-200 hover:shadow-lg transition group overflow-hidden"
+      {/* Navigation grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        {NAV_SECTIONS.map(s => (
+          <Link
+            key={s.link}
+            to={s.link}
+            className={`rounded-2xl bg-gradient-to-br ${s.from} ${s.to} text-white shadow-lg hover:shadow-2xl hover:-translate-y-1 active:translate-y-0 transition-all duration-150`}
           >
-            <div className="relative w-full h-48 bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center">
-              <img 
-                src={s.image} 
-                alt={s.name} 
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  e.target.style.display = 'none';
-                  e.target.parentElement.innerHTML = `<span class="text-5xl">${s.name.split(' ')[0]}</span>`;
-                }}
-              />
-            </div>
-            <div className="p-4 text-center">
-              <div className="font-bold text-slate-900 group-hover:text-slate-700 transition">{s.name}</div>
+            <div className="p-6 flex flex-col gap-3 h-full">
+              <span className="text-5xl leading-none">{s.icon}</span>
+              <div>
+                <h2 className="text-xl font-extrabold tracking-tight">{s.name}</h2>
+                <p className="text-sm opacity-80 mt-1 leading-snug">{s.desc}</p>
+              </div>
             </div>
           </Link>
         ))}

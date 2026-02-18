@@ -158,33 +158,34 @@ export default function Dashboard() {
     };
   }, []);
 
-  const StatCard = ({ title, value, icon, color }) => (
-    <div className={`bg-white rounded-xl shadow p-6 border-l-4 ${color}`}>
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-gray-500 text-sm">{title}</p>
-          <p className="text-3xl font-bold mt-1">{value}</p>
+  const STATUS_BADGE = {
+    PENDING: "badge-warning", ASSIGNED: "badge-info", PICKED_UP: "badge-info",
+    IN_TRANSIT: "badge-primary", DELIVERED: "badge-success", FAILED: "badge-error", RETURNED: "badge-ghost",
+  };
+
+  const KpiCard = ({ title, value, icon, accent, sub }) => (
+    <div className={`card bg-base-100 shadow border-l-4 ${accent}`}>
+      <div className="card-body p-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-xs text-slate-400 uppercase tracking-wide font-semibold">{title}</p>
+            <p className="text-4xl font-extrabold mt-1 tabular-nums">{value}</p>
+            {sub && <p className="text-xs text-slate-400 mt-1">{sub}</p>}
+          </div>
+          <span className="text-4xl opacity-30 select-none">{icon}</span>
         </div>
-        <span className="text-4xl opacity-50">{icon}</span>
       </div>
     </div>
   );
 
-  const statusColors = {
-    PENDING: "bg-gray-200 text-gray-800",
-    ASSIGNED: "bg-blue-200 text-blue-800",
-    PICKED_UP: "bg-yellow-200 text-yellow-800",
-    IN_TRANSIT: "bg-purple-200 text-purple-800",
-    DELIVERED: "bg-green-200 text-green-800",
-    FAILED: "bg-red-200 text-red-800",
-    RETURNED: "bg-orange-200 text-orange-800",
-  };
-
   if (loading) {
     return (
       <Layout>
-        <div className="flex justify-center items-center h-64">
-          <p className="text-xl text-gray-600">Caricamento dashboard...</p>
+        <div className="flex flex-col gap-4 pt-10">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[...Array(4)].map((_, i) => <div key={i} className="skeleton h-28 rounded-xl" />)}
+          </div>
+          <div className="skeleton h-64 rounded-xl" />
         </div>
       </Layout>
     );
@@ -192,217 +193,191 @@ export default function Dashboard() {
 
   return (
     <Layout>
-      <div className="p-6 bg-gray-50 min-h-screen">
-        <div className="flex justify-between items-center mb-6">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">📊 Dashboard</h1>
-            <p className="text-gray-600">Panoramica operativa in tempo reale</p>
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <h1 className="text-3xl font-bold">📊 Dashboard</h1>
+          <p className="text-slate-400 text-sm mt-0.5">Panoramica operativa in tempo reale</p>
+        </div>
+        <span className={`badge badge-lg gap-2 ${isLive ? "badge-success" : "badge-ghost"}`}>
+          <span className={`w-2 h-2 rounded-full ${isLive ? "bg-white animate-pulse" : "bg-slate-400"}`} />
+          {isLive ? "LIVE" : "OFFLINE"}
+        </span>
+      </div>
+
+      {/* Error */}
+      {error && <div className="alert alert-error mb-4 text-sm"><span>⚠️ {error}</span></div>}
+
+      {/* Real-time alert toasts */}
+      {alerts.length > 0 && (
+        <div className="mb-4 space-y-1">
+          {alerts.map(a => (
+            <div key={a.id} className="alert alert-info py-2 text-sm gap-2">
+              <span className="animate-pulse">🔔</span><span>{a.msg}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Document expiry banner */}
+      {expiryAlerts.length > 0 && (
+        <div className="alert alert-warning mb-4 flex-col items-start gap-1">
+          <div className="flex w-full justify-between">
+            <span className="font-bold text-sm">⚠️ Documenti in scadenza critica ({expiryAlerts.length})</span>
+            <a href="/scadenzario" className="text-xs underline">Vedi tutti →</a>
           </div>
-          <div className={`px-4 py-2 rounded-full font-semibold text-white flex items-center gap-2 ${isLive ? 'bg-green-500' : 'bg-gray-500'}`}>
-            <span className={`w-3 h-3 rounded-full ${isLive ? 'bg-white animate-pulse' : 'bg-white'}`}></span>
-            {isLive ? '🟢 LIVE' : '⚪ OFFLINE'}
+          {expiryAlerts.slice(0, 3).map(a => (
+            <div key={a.id} className="flex justify-between w-full text-xs">
+              <span>{a.expired ? "🔴" : "🟡"} <strong>{a.entity}</strong> — {a.docType}</span>
+              <span className="font-bold">{a.expired ? `Scaduto da ${Math.abs(a.daysLeft)}g` : `${a.daysLeft}g`}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <KpiCard title="Pacchi oggi"    value={stats.totalParcelsToday} icon="📦" accent="border-blue-500"   sub="creati nelle ultime 24h" />
+        <KpiCard title="Veicoli attivi" value={stats.activeVehicles}    icon="🚚" accent="border-green-500"  sub="in servizio ora" />
+        <KpiCard title="Rotte attive"   value={stats.activeRoutes}      icon="🗺️" accent="border-violet-500" sub="in corso oggi" />
+        <KpiCard title="% ritardi"      value={`${stats.delayPercentage ?? 0}%`} icon="⏱️" accent="border-orange-400" sub="consegne in ritardo" />
+      </div>
+
+      {/* Chart + Warehouse Stats */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+        <div className="card bg-base-100 shadow lg:col-span-2">
+          <div className="card-body p-5">
+            <h3 className="font-semibold text-sm uppercase tracking-wide text-slate-400 mb-3">📈 Consegne settimanali</h3>
+            {dailyDeliveries.length > 0 ? (
+              <ResponsiveContainer width="100%" height={220}>
+                <LineChart data={dailyDeliveries}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="day" tick={{ fontSize: 12 }} />
+                  <YAxis tick={{ fontSize: 12 }} />
+                  <Tooltip />
+                  <Legend />
+                  <Line type="monotone" dataKey="consegne" stroke="#22c55e" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="fallite"  stroke="#ef4444" strokeWidth={2} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-40 flex items-center justify-center text-slate-400 text-sm">Nessun dato disponibile</div>
+            )}
           </div>
         </div>
 
-        {/* Error Handling */}
-        {error && (
-          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-6">
-            {error}
-          </div>
-        )}
-
-        {/* Real-time Alerts */}
-        {alerts.length > 0 && (
-          <div className="mb-6 space-y-2">
-            {alerts.map(alert => (
-              <div key={alert.id} className="bg-blue-50 border-l-4 border-blue-500 p-3 rounded flex items-center gap-2">
-                <span className="text-lg animate-pulse">🔔</span>
-                <p className="text-blue-800">{alert.msg}</p>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* L3: Document Expiry Alerts */}
-        {expiryAlerts.length > 0 && (
-          <div className="mb-6 bg-orange-50 border border-orange-300 rounded-lg p-4">
-            <div className="flex justify-between items-center mb-2">
-              <h3 className="font-bold text-orange-800">⚠️ Documenti in scadenza critica ({expiryAlerts.length})</h3>
-              <a href="/scadenzario" className="text-xs text-orange-600 underline">Vedi tutti →</a>
-            </div>
-            <div className="space-y-1">
-              {expiryAlerts.slice(0, 3).map(a => (
-                <div key={a.id} className="flex justify-between text-sm">
-                  <span>{a.expired ? '🔴' : '🟡'} <strong>{a.entity}</strong> — {a.docType}</span>
-                  <span className={`text-xs font-bold ${a.expired ? 'text-red-600' : 'text-orange-600'}`}>
-                    {a.expired ? `Scaduto da ${Math.abs(a.daysLeft)}g` : `${a.daysLeft}g`}
-                  </span>
+        <div className="card bg-base-100 shadow">
+          <div className="card-body p-5">
+            <h3 className="font-semibold text-sm uppercase tracking-wide text-slate-400 mb-4">📦 Stato magazzino</h3>
+            <div className="space-y-3">
+              {[
+                { label: "In attesa",  val: warehouseStats.pending,  cls: "text-warning" },
+                { label: "Assegnati",  val: warehouseStats.assigned, cls: "text-info" },
+                { label: "In transito",val: warehouseStats.inTransit ?? 0, cls: "text-primary" },
+                { label: "Consegnati", val: warehouseStats.delivered ?? 0, cls: "text-success" },
+              ].map(r => (
+                <div key={r.label} className="flex justify-between items-center border-b border-base-200 pb-2 last:border-0">
+                  <span className="text-sm text-slate-500">{r.label}</span>
+                  <span className={`text-2xl font-extrabold tabular-nums ${r.cls}`}>{r.val}</span>
                 </div>
               ))}
-            </div>
-          </div>
-        )}
-
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <StatCard 
-            title="📦 Pacchi Oggi" 
-            value={stats.totalParcelsToday} 
-            icon="📦" 
-            color="border-blue-500" 
-          />
-          <StatCard 
-            title="🚚 Veicoli Attivi" 
-            value={stats.activeVehicles} 
-            icon="🚚" 
-            color="border-green-500" 
-          />
-          <StatCard 
-            title="🗺️ Rotte Attive" 
-            value={stats.activeRoutes} 
-            icon="🗺️" 
-            color="border-purple-500" 
-          />
-          <StatCard 
-            title="⏱️ Ritardi" 
-            value={`${stats.delayPercentage}%`} 
-            icon="⏱️" 
-            color="border-orange-500" 
-          />
-        </div>
-
-        {/* Charts */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-          {/* Consegne settimanali */}
-          <div className="bg-white rounded-xl shadow p-6">
-            <h3 className="text-lg font-semibold mb-4">📈 Consegne Settimanali</h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={dailyDeliveries}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="day" />
-                <YAxis />
-                <Tooltip />
-                <Legend />
-                <Line type="monotone" dataKey="consegne" stroke="#22c55e" strokeWidth={2} />
-                <Line type="monotone" dataKey="fallite" stroke="#ef4444" strokeWidth={2} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-
-          {/* Magazzino */}
-          <div className="bg-white rounded-xl shadow p-6">
-            <h3 className="text-lg font-semibold mb-4">📦 Stato Magazzino</h3>
-            <div className="space-y-4">
-              <div className="flex justify-between items-center">
-                <span className="text-gray-600">Pendenti</span>
-                <span className="text-2xl font-bold text-yellow-600">{warehouseStats.pending}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-gray-600">Assegnati</span>
-                <span className="text-2xl font-bold text-blue-600">{warehouseStats.assigned}</span>
-              </div>
-              <div className="border-t pt-4 flex justify-between items-center">
-                <span className="text-gray-600 font-semibold">Totale</span>
-                <span className="text-2xl font-bold text-green-600">{warehouseStats.total || 0}</span>
+              <div className="flex justify-between items-center pt-1">
+                <span className="text-sm font-bold">Totale</span>
+                <span className="text-2xl font-extrabold tabular-nums">{warehouseStats.total || 0}</span>
               </div>
             </div>
           </div>
         </div>
+      </div>
 
-        {/* Recent Data Cards */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Recent Routes */}
-          <div className="bg-white rounded-xl shadow p-6">
-            <h3 className="text-lg font-semibold mb-4">🗺️ Ultime Rotte Attive</h3>
-            <div className="space-y-3">
-              {recentRoutes.length === 0 ? (
-                <p className="text-gray-500 text-sm">Nessuna rotta attiva</p>
-              ) : (
-                recentRoutes.map((route) => (
-                  <div key={route.id} className="border-l-4 border-purple-500 pl-4 py-2">
-                    <p className="font-semibold text-sm">Rotta #{route.id}</p>
-                    <p className="text-xs text-gray-600">
-                      Driver: {route.assignedDriver?.name || "Non assegnato"}
-                    </p>
-                    <span className={`inline-block mt-1 px-2 py-1 rounded text-xs font-semibold ${statusColors[route.status] || "bg-gray-200"}`}>
-                      {route.status}
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* Recent Parcels */}
-          <div className="bg-white rounded-xl shadow p-6">
-            <h3 className="text-lg font-semibold mb-4">📦 Ultimi Pacchi</h3>
-            <div className="space-y-3">
-              {recentParcels.length === 0 ? (
-                <p className="text-gray-500 text-sm">Nessun pacco creato</p>
-              ) : (
-                recentParcels.map((parcel) => (
-                  <div key={parcel.id} className="border-l-4 border-blue-500 pl-4 py-2">
-                    <p className="font-semibold text-sm">#{parcel.id}</p>
-                    <p className="text-xs text-gray-600">{parcel.recipient}</p>
-                    <span className={`inline-block mt-1 px-2 py-1 rounded text-xs font-semibold ${statusColors[parcel.status] || "bg-gray-200"}`}>
-                      {parcel.status}
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* Active Vehicles */}
-          <div className="bg-white rounded-xl shadow p-6">
-            <h3 className="text-lg font-semibold mb-4">🚗 Veicoli Attivi</h3>
-            <div className="space-y-3">
-              {activeVehicles.length === 0 ? (
-                <p className="text-gray-500 text-sm">Nessun veicolo attivo</p>
-              ) : (
-                activeVehicles.map((vehicle) => (
-                  <div key={vehicle.plate} className="border-l-4 border-green-500 pl-4 py-2">
-                    <p className="font-semibold text-sm">{vehicle.plate}</p>
-                    <p className="text-xs text-gray-600">{vehicle.model}</p>
-                    <p className="text-xs text-green-600 font-semibold">📍 {vehicle.currentKm || 0} km</p>
-                  </div>
-                ))
-              )}
-            </div>
+      {/* Recent rows */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+        {/* Rotte recenti */}
+        <div className="card bg-base-100 shadow">
+          <div className="card-body p-5">
+            <h3 className="font-semibold text-sm uppercase tracking-wide text-slate-400 mb-3">🗺️ Ultime rotte</h3>
+            {recentRoutes.length === 0
+              ? <p className="text-slate-400 text-sm">Nessuna rotta</p>
+              : <ul className="space-y-2">
+                  {recentRoutes.map(r => (
+                    <li key={r.id} className="flex items-center justify-between gap-2 border-b border-base-200 pb-2 last:border-0">
+                      <div>
+                        <p className="text-sm font-semibold">Rotta #{r.id}</p>
+                        <p className="text-xs text-slate-400">{r.assignedDriver?.name || "—"}</p>
+                      </div>
+                      <span className={`badge badge-sm ${STATUS_BADGE[r.status] || "badge-ghost"}`}>{r.status}</span>
+                    </li>
+                  ))}
+                </ul>
+            }
           </div>
         </div>
 
-        {/* Recent Documents */}
-        {recentDocuments.length > 0 && (
-          <div className="mt-6 bg-white rounded-xl shadow p-6">
-            <h3 className="text-lg font-semibold mb-4">📄 Documenti Recenti</h3>
+        {/* Ultimi pacchi */}
+        <div className="card bg-base-100 shadow">
+          <div className="card-body p-5">
+            <h3 className="font-semibold text-sm uppercase tracking-wide text-slate-400 mb-3">📦 Ultimi pacchi</h3>
+            {recentParcels.length === 0
+              ? <p className="text-slate-400 text-sm">Nessun pacco</p>
+              : <ul className="space-y-2">
+                  {recentParcels.map(p => (
+                    <li key={p.id} className="flex items-center justify-between gap-2 border-b border-base-200 pb-2 last:border-0">
+                      <div>
+                        <p className="text-xs font-mono font-bold">{p.code || `#${p.id}`}</p>
+                        <p className="text-xs text-slate-400 truncate max-w-[120px]">{p.recipient || p.recipientName || "—"}</p>
+                      </div>
+                      <span className={`badge badge-sm ${STATUS_BADGE[p.status] || "badge-ghost"}`}>{p.status}</span>
+                    </li>
+                  ))}
+                </ul>
+            }
+          </div>
+        </div>
+
+        {/* Veicoli attivi */}
+        <div className="card bg-base-100 shadow">
+          <div className="card-body p-5">
+            <h3 className="font-semibold text-sm uppercase tracking-wide text-slate-400 mb-3">🚗 Veicoli attivi</h3>
+            {activeVehicles.length === 0
+              ? <p className="text-slate-400 text-sm">Nessun veicolo</p>
+              : <ul className="space-y-2">
+                  {activeVehicles.map(v => (
+                    <li key={v.plate} className="flex items-center justify-between gap-2 border-b border-base-200 pb-2 last:border-0">
+                      <div>
+                        <p className="text-sm font-bold font-mono">{v.plate}</p>
+                        <p className="text-xs text-slate-400">{v.model}</p>
+                      </div>
+                      <span className="text-xs text-success font-semibold">📍 {v.currentKm || 0} km</span>
+                    </li>
+                  ))}
+                </ul>
+            }
+          </div>
+        </div>
+      </div>
+
+      {/* Documenti recenti */}
+      {recentDocuments.length > 0 && (
+        <div className="card bg-base-100 shadow">
+          <div className="card-body p-5">
+            <h3 className="font-semibold text-sm uppercase tracking-wide text-slate-400 mb-3">📄 Documenti recenti</h3>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-100">
-                  <tr>
-                    <th className="px-4 py-2 text-left">Tipo</th>
-                    <th className="px-4 py-2 text-left">Veicolo/Dipendente</th>
-                    <th className="px-4 py-2 text-left">Scadenza</th>
-                  </tr>
-                </thead>
+              <table className="table table-sm">
+                <thead><tr><th>Tipo</th><th>Veicolo / Dipendente</th><th>Scadenza</th></tr></thead>
                 <tbody>
-                  {recentDocuments.map((doc, idx) => (
-                    <tr key={idx} className="border-b hover:bg-gray-50">
-                      <td className="px-4 py-2">{doc.documentType}</td>
-                      <td className="px-4 py-2">
-                        {doc.vehicle?.plate || doc.employee?.name || "N/A"}
-                      </td>
-                      <td className="px-4 py-2">
-                        {doc.expiryDate ? new Date(doc.expiryDate).toLocaleDateString("it-IT") : "N/A"}
-                      </td>
+                  {recentDocuments.map((doc, i) => (
+                    <tr key={i} className="hover">
+                      <td>{doc.documentType}</td>
+                      <td>{doc.vehicle?.plate || doc.employee?.name || "N/A"}</td>
+                      <td>{doc.expiryDate ? new Date(doc.expiryDate).toLocaleDateString("it-IT") : "—"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </Layout>
   );
 }
