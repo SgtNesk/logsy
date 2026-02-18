@@ -1,167 +1,190 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fetchAPI } from '../utils/api';
 import { initSocket, getSocket } from '../utils/socket';
+import BottomNav from '../components/BottomNav';
 
 const STATUS_LABELS = {
-  PENDING: 'In attesa', ASSIGNED: 'Assegnato', PICKED_UP: 'Ritirato',
-  IN_TRANSIT: 'In transito', DELIVERED: 'Consegnato', FAILED: 'Fallito', RETURNED: 'Reso',
+  PENDING:'In attesa', ASSIGNED:'Assegnato', PICKED_UP:'Ritirato',
+  IN_TRANSIT:'In transito', DELIVERED:'Consegnato', FAILED:'Fallito', RETURNED:'Reso',
 };
-const STATUS_COLORS = {
-  PENDING: 'bg-yellow-100 text-yellow-800',
-  ASSIGNED: 'bg-purple-100 text-purple-800',
-  PICKED_UP: 'bg-orange-100 text-orange-800',
-  IN_TRANSIT: 'bg-blue-100 text-blue-800',
-  DELIVERED: 'bg-green-100 text-green-800',
-  FAILED: 'bg-red-100 text-red-800',
-  RETURNED: 'bg-gray-100 text-gray-700',
+const STATUS_DOT = {
+  PENDING:'bg-yellow-400', ASSIGNED:'bg-violet-400', PICKED_UP:'bg-orange-400',
+  IN_TRANSIT:'bg-blue-400 animate-pulse', DELIVERED:'bg-green-400', FAILED:'bg-red-500', RETURNED:'bg-gray-500',
+};
+const ACTION_BTN = {
+  ASSIGNED:  { label:'📦 Ritiro dal magazzino', color:'bg-violet-600 hover:bg-violet-700' },
+  PICKED_UP: { label:'🚗 Inizia trasporto',      color:'bg-orange-600 hover:bg-orange-700' },
+  IN_TRANSIT:{ label:'✅ Consegna',              color:'bg-blue-600 hover:bg-blue-700'    },
 };
 
+const FILTERS = [
+  { key:'all',       label:'Tutte'      },
+  { key:'todo',      label:'Da fare'    },
+  { key:'done',      label:'Completate' },
+];
+
+function filterParcels(parcels, filter) {
+  if (filter === 'todo')  return parcels.filter(p => !['DELIVERED','RETURNED','FAILED'].includes(p.status));
+  if (filter === 'done')  return parcels.filter(p => ['DELIVERED','RETURNED','FAILED'].includes(p.status));
+  return parcels;
+}
+
 export default function DeliveryApp() {
-  const [parcels, setParcels] = useState([]);
-  const [location, setLocation] = useState(null);
-  const [onlineStatus, setOnlineStatus] = useState(navigator.onLine);
+  const [parcels, setParcels]     = useState([]);
+  const [loading, setLoading]     = useState(true);
+  const [filter, setFilter]       = useState('all');
+  const [onlineStatus, setOnline] = useState(navigator.onLine);
   const navigate = useNavigate();
+
+  const driverName = localStorage.getItem('userName') || 'Driver';
+
+  const fetchParcels = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetchAPI('/api/parcels/my-deliveries');
+      const d = await r.json();
+      setParcels(d.parcels || []);
+    } catch {}
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
     initSocket();
-    fetchMyParcels();
-    startLocationTracking();
-
-    // Listen for online/offline changes
-    const handleOnline = () => setOnlineStatus(true);
-    const handleOffline = () => setOnlineStatus(false);
-    window.addEventListener('online', handleOnline);
+    fetchParcels();
+    const handleOnline  = () => setOnline(true);
+    const handleOffline = () => setOnline(false);
+    window.addEventListener('online',  handleOnline);
     window.addEventListener('offline', handleOffline);
 
+    const socket = getSocket();
+    socket?.on('parcelUpdated', fetchParcels);
+
     return () => {
-      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('online',  handleOnline);
       window.removeEventListener('offline', handleOffline);
+      socket?.off('parcelUpdated', fetchParcels);
     };
   }, []);
 
-  const fetchMyParcels = async () => {
-    try {
-      const response = await fetchAPI('/api/parcels/my-deliveries');
-      const data = await response.json();
-      setParcels(data.parcels || []);
-    } catch (err) {
-      console.error('Error fetching parcels:', err);
-    }
-  };
-
-  const startLocationTracking = () => {
-    if ('geolocation' in navigator) {
-      navigator.geolocation.watchPosition(
-        (position) => {
-          const { latitude, longitude, accuracy } = position.coords;
-          setLocation({ latitude, longitude, accuracy });
-
-          // Send location to backend every 30 seconds
-          const socket = getSocket();
-          if (socket?.connected) {
-            socket.emit('locationUpdate', {
-              latitude,
-              longitude,
-              accuracy,
-              timestamp: new Date().toISOString()
-            });
-          }
-        },
-        (error) => console.warn('Location access denied:', error),
-        { enableHighAccuracy: true, maximumAge: 5000 }
-      );
-    }
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('userId');
-    navigate('/login');
-  };
+  const visible   = filterParcels(parcels, filter);
+  const completed = parcels.filter(p => p.status === 'DELIVERED').length;
+  const total     = parcels.length;
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
+    <div className="min-h-screen bg-surface-2 pb-safe">
       {/* Header */}
-      <header className="bg-gradient-to-r from-slate-900 to-slate-800 text-white sticky top-0 z-50 shadow-lg">
-        <div className="px-4 py-4 flex justify-between items-center">
+      <header className="bg-surface px-4 pt-10 pb-4 shadow-lg">
+        <div className="flex justify-between items-start">
           <div>
-            <h1 className="text-xl font-bold">My Deliveries</h1>
-            {location && (
-              <p className="text-xs text-slate-300">
-                📍 {location.latitude.toFixed(4)}, {location.longitude.toFixed(4)}
-              </p>
-            )}
+            <p className="text-slate-400 text-sm">Ciao, {driverName} 👋</p>
+            <h1 className="text-xl font-bold text-white mt-0.5">Le tue consegne</h1>
           </div>
-          <div className="flex items-center gap-3">
-            <div className={`w-3 h-3 rounded-full ${onlineStatus ? 'bg-green-400 animate-pulse' : 'bg-red-400'}`}></div>
-            <button
-              onClick={handleLogout}
-              className="text-sm bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded transition"
-            >
-              Exit
-            </button>
+          <div className="flex items-center gap-2 mt-1">
+            <div className={`w-2.5 h-2.5 rounded-full ${onlineStatus ? 'bg-green-400 animate-pulse-slow' : 'bg-red-500'}`} />
+            <span className="text-xs text-slate-400">{onlineStatus ? 'Online' : 'Offline'}</span>
           </div>
+        </div>
+
+        {/* Progress bar */}
+        <div className="mt-4">
+          <div className="flex justify-between text-xs text-slate-400 mb-1.5">
+            <span>{completed} consegnate</span>
+            <span>{total - completed} rimanenti</span>
+          </div>
+          <div className="w-full bg-surface-3 rounded-full h-2 overflow-hidden">
+            <div
+              className="bg-gradient-to-r from-green-500 to-emerald-400 h-full rounded-full transition-all duration-700"
+              style={{ width: `${total ? (completed / total) * 100 : 0}%` }}
+            />
+          </div>
+          <p className="text-right text-xs text-slate-500 mt-1">{total ? Math.round((completed/total)*100) : 0}% completato</p>
         </div>
       </header>
 
-      {/* Parcels List */}
-      <div className="px-4 py-6 space-y-4">
-        {parcels.length === 0 ? (
-          <div className="text-center py-12">
-            <p className="text-3xl mb-2">📭</p>
-            <p className="text-gray-500">No deliveries assigned</p>
+      {/* Filter tabs */}
+      <div className="flex gap-2 px-4 py-3 overflow-x-auto scrollbar-none">
+        {FILTERS.map(f => (
+          <button
+            key={f.key}
+            onClick={() => setFilter(f.key)}
+            className={`px-4 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition-all ${
+              filter === f.key
+                ? 'bg-primary text-white shadow-lg shadow-blue-500/30'
+                : 'bg-surface text-slate-400 hover:text-white'
+            }`}
+          >{f.label}</button>
+        ))}
+        <button onClick={fetchParcels} className="ml-auto px-3 py-1.5 rounded-full bg-surface text-slate-400 hover:text-white text-sm">
+          ↻
+        </button>
+      </div>
+
+      {/* List */}
+      <div className="px-4 space-y-3 pb-4">
+        {loading ? (
+          <div className="flex justify-center py-16">
+            <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="text-center py-16">
+            <p className="text-4xl mb-3">📭</p>
+            <p className="text-slate-400">Nessuna consegna {filter === 'todo' ? 'da fare' : filter === 'done' ? 'completata' : ''}</p>
           </div>
         ) : (
-          parcels.map((parcel) => (
-            <div
-              key={parcel.id}
-              onClick={() => navigate(`/delivery/${parcel.id}`)}
-              className={`bg-white rounded-lg shadow p-4 cursor-pointer transition ${
-                parcel.status === 'DELIVERED' ? 'opacity-60' : 'hover:shadow-lg'
-              }`}
-            >
-              <div className="flex justify-between items-start mb-2">
-                <h3 className="font-bold text-gray-800">#{parcel.code}</h3>
-                <span className={`text-xs px-2.5 py-1 rounded-full font-semibold ${STATUS_COLORS[parcel.status] || 'bg-gray-100 text-gray-800'}`}>
-                  {STATUS_LABELS[parcel.status] || parcel.status}
-                </span>
+          visible.map((parcel, idx) => {
+            const action = ACTION_BTN[parcel.status];
+            const done   = ['DELIVERED','RETURNED','FAILED'].includes(parcel.status);
+            return (
+              <div
+                key={parcel.id}
+                className={`bg-surface rounded-2xl overflow-hidden shadow-lg transition-all animate-fade-in ${done ? 'opacity-60' : ''}`}
+                style={{ animationDelay: `${idx * 40}ms` }}
+              >
+                <div
+                  className="p-4 cursor-pointer"
+                  onClick={() => navigate(`/delivery/${parcel.id}`)}
+                >
+                  <div className="flex justify-between items-start mb-2">
+                    <div className="flex items-center gap-2">
+                      <div className={`w-2 h-2 rounded-full mt-0.5 ${STATUS_DOT[parcel.status] || 'bg-gray-500'}`} />
+                      <span className="font-bold text-white text-sm">#{parcel.code}</span>
+                    </div>
+                    <span className="text-xs text-slate-400 bg-surface-3 px-2 py-0.5 rounded-full">
+                      {STATUS_LABELS[parcel.status]}
+                    </span>
+                  </div>
+
+                  <p className="font-semibold text-white">{parcel.recipientName}</p>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    📍 {parcel.recipientAddress}, {parcel.recipientCity}
+                  </p>
+                  {parcel.routeOrder && (
+                    <p className="text-xs text-slate-500 mt-0.5">Stop #{parcel.routeOrder}</p>
+                  )}
+                </div>
+
+                {action && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); navigate(`/delivery/${parcel.id}`); }}
+                    className={`w-full py-3 text-white text-sm font-bold transition-colors ${action.color} border-t border-black/20`}
+                  >
+                    {action.label}
+                  </button>
+                )}
               </div>
-
-              <p className="text-sm font-medium text-gray-700">{parcel.recipientName}</p>
-              <p className="text-xs text-gray-600 mt-1">{parcel.recipientAddress}, {parcel.recipientCity}</p>
-              <p className="text-xs text-gray-500 mt-2">📞 {parcel.recipientPhone}</p>
-
-              {parcel.status !== 'DELIVERED' && parcel.status !== 'RETURNED' && (
-                <button
-                  onClick={(e) => { e.stopPropagation(); navigate(`/delivery/${parcel.id}`); }}
-                  className="mt-3 w-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2 rounded transition">
-                  📦 Gestisci consegna
-                </button>
-              )}
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
-      {/* Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 flex justify-around">
-        <button className="flex-1 py-3 text-center hover:bg-gray-50 font-semibold text-blue-600">
-          📦 Deliveries
-        </button>
-        <button
-          onClick={() => navigate('/route')}
-          className="flex-1 py-3 text-center hover:bg-gray-50 font-semibold"
-        >
-          🗺️ Route
-        </button>
-      </nav>
-
       {!onlineStatus && (
-        <div className="fixed bottom-20 left-0 right-0 bg-orange-500 text-white px-4 py-2 text-center text-sm font-semibold">
-          📡 Offline - Changes will sync when online
+        <div className="fixed bottom-20 left-4 right-4 bg-orange-500/90 backdrop-blur text-white px-4 py-2 rounded-xl text-center text-sm font-semibold shadow-xl">
+          📡 Offline — le modifiche saranno sincronizzate
         </div>
       )}
+
+      <BottomNav />
     </div>
   );
 }

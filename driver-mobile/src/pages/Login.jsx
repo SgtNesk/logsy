@@ -31,6 +31,8 @@ export default function Login() {
       localStorage.setItem('token', data.token);
       localStorage.setItem('userId', data.user.id);
       localStorage.setItem('userRole', data.user.role?.name || 'driver');
+      localStorage.setItem('userName', data.user.name || '');
+      localStorage.setItem('userSurname', data.user.surname || '');
       
       navigate('/');
     } catch (err) {

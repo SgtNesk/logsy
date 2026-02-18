@@ -3,13 +3,18 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { fetchAPI, getAuthHeaders, API_URL } from '../utils/api';
 import { emitParcelUpdate } from '../utils/socket';
 
-const STATUS_FLOW = ['PENDING','ASSIGNED','PICKED_UP','IN_TRANSIT','DELIVERED'];
+const STATUS_FLOW   = ['PENDING','ASSIGNED','PICKED_UP','IN_TRANSIT','DELIVERED'];
 const STATUS_LABELS = {
   PENDING:'In attesa', ASSIGNED:'Assegnato', PICKED_UP:'Ritirato',
   IN_TRANSIT:'In transito', DELIVERED:'Consegnato', FAILED:'Fallito', RETURNED:'Reso',
 };
 const STATUS_NEXT = {
-  ASSIGNED:'PICKED_UP', PICKED_UP:'IN_TRANSIT', IN_TRANSIT:'DELIVERED',
+  ASSIGNED:'PICKED_UP', PICKED_UP:'IN_TRANSIT',
+};
+const ACTION_CONFIG = {
+  ASSIGNED:  { label:'📦 Ritiro pacco dal magazzino', color:'from-violet-600 to-violet-700', confirm: false },
+  PICKED_UP: { label:'🚗 Inizia consegna',            color:'from-orange-500 to-orange-600', confirm: false },
+  IN_TRANSIT:{ label:'✅ Conferma consegna',          color:'from-blue-600 to-blue-700',     confirm: true  },
 };
 
 export default function DeliveryStatus() {
@@ -18,16 +23,15 @@ export default function DeliveryStatus() {
 
   const [parcel, setParcel]       = useState(null);
   const [location, setLocation]   = useState(null);
-  const [photo, setPhoto]         = useState(null);     // base64 preview
-  const [photoFile, setPhotoFile] = useState(null);     // File object
+  const [photo, setPhoto]         = useState(null);
+  const [photoFile, setPhotoFile] = useState(null);
   const [notes, setNotes]         = useState('');
   const [loading, setLoading]     = useState(false);
   const [error, setError]         = useState('');
   const [step, setStep]           = useState('detail'); // detail | confirm | done
 
-  // Canvas signature
-  const canvasRef     = useRef(null);
-  const isDrawing     = useRef(false);
+  const canvasRef  = useRef(null);
+  const isDrawing  = useRef(false);
   const [hasSig, setHasSig] = useState(false);
 
   useEffect(() => { fetchParcel(); getLocation(); }, [id]);
@@ -35,7 +39,7 @@ export default function DeliveryStatus() {
   const fetchParcel = async () => {
     try {
       const r = await fetchAPI(`/api/parcels/${id}`);
-      if (!r.ok) throw new Error('Not found');
+      if (!r.ok) throw new Error();
       setParcel(await r.json());
     } catch { setError('Impossibile caricare il pacco.'); }
   };
@@ -49,7 +53,6 @@ export default function DeliveryStatus() {
     }
   };
 
-  // ── Intermediate status advance (ASSIGNED→PICKED_UP, PICKED_UP→IN_TRANSIT) ─
   const advanceStatus = async (newStatus) => {
     setLoading(true); setError('');
     try {
@@ -60,54 +63,33 @@ export default function DeliveryStatus() {
         headers: { ...getAuthHeaders(), 'Content-Type':'application/json', 'X-CSRF-Token': csrfToken },
         body: JSON.stringify({ status: newStatus }),
       });
-      if (!r.ok) { const d = await r.json(); throw new Error(d.error||'Errore'); }
+      if (!r.ok) { const d = await r.json(); throw new Error(d.error || 'Errore'); }
       await fetchParcel();
       emitParcelUpdate(id, newStatus, location);
     } catch (e) { setError(e.message); }
     setLoading(false);
   };
 
-  // ── Canvas signature ──────────────────────────────────────────────────────
+  // Canvas
   const initCanvas = useCallback((node) => {
     if (!node) return;
     canvasRef.current = node;
     const ctx = node.getContext('2d');
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 2.5;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, node.width, node.height);
   }, []);
 
   const getPos = (e, canvas) => {
     const rect = canvas.getBoundingClientRect();
     const src  = e.touches ? e.touches[0] : e;
-    return { x: src.clientX - rect.left, y: src.clientY - rect.top };
+    return { x: (src.clientX - rect.left) * (canvas.width / rect.width), y: (src.clientY - rect.top) * (canvas.height / rect.height) };
   };
+  const startDraw = (e) => { e.preventDefault(); isDrawing.current = true; const ctx = canvasRef.current.getContext('2d'); const {x,y} = getPos(e, canvasRef.current); ctx.beginPath(); ctx.moveTo(x,y); };
+  const draw      = (e) => { if (!isDrawing.current) return; e.preventDefault(); const ctx = canvasRef.current.getContext('2d'); const {x,y} = getPos(e, canvasRef.current); ctx.lineTo(x,y); ctx.stroke(); setHasSig(true); };
+  const endDraw   = () => { isDrawing.current = false; };
+  const clearSig  = () => { const c = canvasRef.current; const ctx = c.getContext('2d'); ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, c.width, c.height); setHasSig(false); };
 
-  const startDraw = (e) => {
-    e.preventDefault();
-    isDrawing.current = true;
-    const ctx = canvasRef.current.getContext('2d');
-    const {x,y} = getPos(e, canvasRef.current);
-    ctx.beginPath(); ctx.moveTo(x,y);
-  };
-  const draw = (e) => {
-    if (!isDrawing.current) return;
-    e.preventDefault();
-    const ctx = canvasRef.current.getContext('2d');
-    const {x,y} = getPos(e, canvasRef.current);
-    ctx.lineTo(x,y); ctx.stroke();
-    setHasSig(true);
-  };
-  const endDraw = () => { isDrawing.current = false; };
-
-  const clearSig = () => {
-    const canvas = canvasRef.current;
-    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
-    setHasSig(false);
-  };
-
-  // ── Photo capture ─────────────────────────────────────────────────────────
   const capturePhoto = () => {
     const input = document.createElement('input');
     input.type = 'file'; input.accept = 'image/*'; input.capture = 'environment';
@@ -122,237 +104,254 @@ export default function DeliveryStatus() {
     input.click();
   };
 
-  // ── Submit mark-delivered ─────────────────────────────────────────────────
   const submitDelivery = async () => {
     if (!hasSig || !photo) { setError('Firma e foto obbligatorie.'); return; }
     setLoading(true); setError('');
     try {
-      // Convert canvas signature to Blob
-      const sigBlob = await new Promise(resolve =>
-        canvasRef.current.toBlob(resolve, 'image/png')
-      );
-
+      const sigBlob = await new Promise(resolve => canvasRef.current.toBlob(resolve, 'image/png'));
       const form = new FormData();
       form.append('photo', photoFile, photoFile.name);
       form.append('signature', sigBlob, 'signature.png');
-      if (notes) form.append('notes', notes);
+      if (notes)    form.append('notes', notes);
       if (location) form.append('location', JSON.stringify(location));
 
       const token = localStorage.getItem('token');
-      const r = await fetch(
-        `${API_URL}/api/parcels/${id}/mark-delivered`,
-        { method:'PUT', headers:{ Authorization:`Bearer ${token}` }, body: form }
-      );
-
-      if (!r.ok) { const d = await r.json(); throw new Error(d.error||'Errore'); }
-
+      const r = await fetch(`${API_URL}/api/parcels/${id}/mark-delivered`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      });
+      if (!r.ok) { const d = await r.json(); throw new Error(d.error || 'Errore'); }
       emitParcelUpdate(id, 'DELIVERED', location);
       setStep('done');
     } catch (e) { setError(e.message); }
     setLoading(false);
   };
 
-  // ─────────────────────────────────────────────────────────────────────────
-  if (error && !parcel) return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <div className="bg-red-50 border border-red-200 rounded-lg p-6 text-center">
-        <p className="text-red-600 font-semibold">❌ {error}</p>
-        <button onClick={() => navigate('/')} className="mt-4 text-blue-600 underline">← Torna indietro</button>
-      </div>
-    </div>
-  );
-
-  if (!parcel) return (
-    <div className="min-h-screen flex items-center justify-center">
-      <div className="animate-spin w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full"/>
-    </div>
-  );
-
+  // ── DONE ─────────────────────────────────────────────────────────────────
   if (step === 'done') return (
-    <div className="min-h-screen flex items-center justify-center bg-green-50">
-      <div className="text-center p-8">
-        <div className="text-6xl mb-4">✅</div>
-        <h2 className="text-2xl font-bold text-green-800 mb-2">Consegna Confermata!</h2>
-        <p className="text-green-700 mb-6">Pacco {parcel.code} consegnato con successo.</p>
-        <button onClick={() => navigate('/')} className="bg-green-600 text-white px-6 py-3 rounded-lg font-semibold">
+    <div className="min-h-screen flex items-center justify-center bg-surface-2">
+      <div className="text-center p-8 animate-fade-in">
+        <div className="text-7xl mb-4">✅</div>
+        <h2 className="text-2xl font-bold text-white mb-2">Consegnato!</h2>
+        <p className="text-slate-400 mb-8">#{parcel?.code} consegnato con successo</p>
+        <button onClick={() => navigate('/')} className="bg-green-600 hover:bg-green-700 text-white px-8 py-3 rounded-2xl font-bold text-lg">
           ← Torna alle consegne
         </button>
       </div>
     </div>
   );
 
-  const nextStatus = STATUS_NEXT[parcel.status];
+  // ── LOADING / ERROR ───────────────────────────────────────────────────────
+  if (error && !parcel) return (
+    <div className="min-h-screen flex items-center justify-center bg-surface-2 p-4">
+      <div className="text-center">
+        <p className="text-5xl mb-4">💔</p>
+        <p className="text-red-400 font-semibold mb-4">{error}</p>
+        <button onClick={() => navigate('/')} className="text-primary underline">← Torna indietro</button>
+      </div>
+    </div>
+  );
 
-  return (
-    <div className="min-h-screen bg-gray-50 pb-32">
-      {/* Header */}
-      <header className="bg-gradient-to-r from-slate-900 to-slate-800 text-white sticky top-0 z-50 shadow-lg">
-        <div className="px-4 py-4 flex items-center gap-3">
-          <button onClick={() => navigate('/')} className="text-2xl">←</button>
-          <div className="flex-1">
-            <h1 className="font-bold">Pacco #{parcel.code}</h1>
-            <p className="text-xs text-slate-300">{parcel.recipientName}</p>
-          </div>
-          <span className={`text-xs px-2.5 py-1 rounded-full font-semibold ${
-            parcel.status === 'DELIVERED' ? 'bg-green-500 text-white' :
-            parcel.status === 'IN_TRANSIT' ? 'bg-blue-500 text-white' :
-            'bg-yellow-500 text-white'
-          }`}>{STATUS_LABELS[parcel.status] || parcel.status}</span>
-        </div>
+  if (!parcel) return (
+    <div className="min-h-screen flex items-center justify-center bg-surface-2">
+      <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+
+  const actionCfg = ACTION_CONFIG[parcel.status];
+  const nextStatus = STATUS_NEXT[parcel.status];
+  const stepIdx = STATUS_FLOW.indexOf(parcel.status);
+
+  // ── CONFIRM (IN_TRANSIT → DELIVERED) ─────────────────────────────────────
+  if (step === 'confirm') return (
+    <div className="min-h-screen bg-surface-2 pb-8">
+      <header className="bg-surface px-4 pt-10 pb-4 flex items-center gap-3 shadow-lg">
+        <button onClick={() => setStep('detail')} className="text-2xl text-slate-300">←</button>
+        <h1 className="font-bold text-white">Conferma consegna</h1>
+        <span className="ml-auto text-xs text-slate-400">#{parcel.code}</span>
       </header>
 
-      <div className="px-4 py-6 space-y-5">
-        {/* Error banner */}
-        {error && (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-red-700 text-sm">{error}</div>
-        )}
+      <div className="px-4 py-6 space-y-4">
+        {error && <div className="bg-red-900/50 border border-red-700 rounded-xl p-3 text-red-300 text-sm">{error}</div>}
 
-        {/* Status timeline */}
-        <div className="bg-white rounded-lg shadow p-4">
-          <h3 className="font-bold text-gray-800 mb-3 text-sm uppercase tracking-wide">Stato avanzamento</h3>
-          <div className="flex items-center gap-1">
+        {/* Photo */}
+        <div className="bg-surface rounded-2xl p-4">
+          <h3 className="font-bold text-white mb-3">📸 Foto prova</h3>
+          {photo ? (
+            <div>
+              <img src={photo} alt="prova" className="w-full rounded-xl mb-3 max-h-52 object-cover" />
+              <button onClick={capturePhoto} className="w-full py-2 bg-surface-3 text-slate-300 rounded-xl text-sm">🔄 Rifai foto</button>
+            </div>
+          ) : (
+            <button onClick={capturePhoto} className="w-full py-4 bg-surface-3 hover:bg-slate-600 text-white rounded-xl font-semibold transition">
+              📸 Scatta foto
+            </button>
+          )}
+        </div>
+
+        {/* Signature */}
+        <div className="bg-surface rounded-2xl p-4">
+          <div className="flex justify-between items-center mb-2">
+            <h3 className="font-bold text-white">✍️ Firma del destinatario</h3>
+            <button onClick={clearSig} className="text-xs text-red-400">Cancella</button>
+          </div>
+          <p className="text-xs text-slate-500 mb-2">Firma con il dito nell'area sottostante</p>
+          <canvas
+            ref={initCanvas}
+            width={640} height={180}
+            className="w-full rounded-xl border border-surface-3 touch-none"
+            onMouseDown={startDraw} onMouseMove={draw} onMouseUp={endDraw} onMouseLeave={endDraw}
+            onTouchStart={startDraw} onTouchMove={draw} onTouchEnd={endDraw}
+          />
+          <p className={`text-xs mt-1 text-center ${hasSig ? 'text-green-400' : 'text-slate-500'}`}>
+            {hasSig ? '✅ Firma acquisita' : '↑ Firma nell\'area'}
+          </p>
+        </div>
+
+        {/* Notes */}
+        <div className="bg-surface rounded-2xl p-4">
+          <h3 className="font-bold text-white mb-2">📝 Note (opzionale)</h3>
+          <textarea
+            value={notes} onChange={e => setNotes(e.target.value)}
+            placeholder="Es. Lasciato al portiere…"
+            className="w-full bg-surface-3 text-white placeholder-slate-500 px-3 py-2 rounded-xl text-sm border border-transparent focus:border-primary outline-none"
+            rows="3"
+          />
+        </div>
+
+        <button
+          onClick={submitDelivery}
+          disabled={loading || !hasSig || !photo}
+          className="w-full bg-gradient-to-r from-green-600 to-emerald-600 disabled:from-slate-700 disabled:to-slate-700 text-white font-bold py-4 rounded-2xl text-lg transition-all disabled:text-slate-500"
+        >
+          {loading ? '⏳ Invio in corso…' : '✅ Conferma consegna'}
+        </button>
+        {(!photo || !hasSig) && (
+          <p className="text-center text-xs text-slate-500">
+            {!photo && '📸 Foto richiesta · '}{!hasSig && '✍️ Firma richiesta'}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+
+  // ── DETAIL (default) ──────────────────────────────────────────────────────
+  return (
+    <div className="min-h-screen bg-surface-2 pb-32">
+      <header className="bg-surface px-4 pt-10 pb-4 flex items-center gap-3 shadow-lg">
+        <button onClick={() => navigate('/')} className="text-2xl text-slate-300">←</button>
+        <div className="flex-1">
+          <h1 className="font-bold text-white">#{parcel.code}</h1>
+          <p className="text-xs text-slate-400">{parcel.recipientName}</p>
+        </div>
+        <span className={`text-xs px-3 py-1 rounded-full font-semibold ${
+          parcel.status === 'DELIVERED' ? 'bg-green-900 text-green-300' :
+          parcel.status === 'IN_TRANSIT' ? 'bg-blue-900 text-blue-300' :
+          parcel.status === 'FAILED' ? 'bg-red-900 text-red-300' :
+          'bg-surface-3 text-slate-300'
+        }`}>{STATUS_LABELS[parcel.status]}</span>
+      </header>
+
+      <div className="px-4 py-5 space-y-4">
+        {error && <div className="bg-red-900/50 border border-red-700 rounded-xl p-3 text-red-300 text-sm">{error}</div>}
+
+        {/* Progress stepper */}
+        <div className="bg-surface rounded-2xl p-4">
+          <div className="flex items-center">
             {STATUS_FLOW.map((s, i) => (
               <div key={s} className="flex items-center flex-1">
-                <div className={`w-full h-1.5 rounded-full ${
-                  STATUS_FLOW.indexOf(parcel.status) >= i ? 'bg-blue-500' : 'bg-gray-200'
-                }`}/>
-                {i < STATUS_FLOW.length - 1 && null}
+                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
+                  stepIdx >= i ? 'bg-primary text-white' : 'bg-surface-3 text-slate-500'
+                }`}>{stepIdx > i ? '✓' : i + 1}</div>
+                {i < STATUS_FLOW.length - 1 && (
+                  <div className={`flex-1 h-0.5 transition-all ${stepIdx > i ? 'bg-primary' : 'bg-surface-3'}`} />
+                )}
               </div>
             ))}
           </div>
           <div className="flex justify-between mt-1">
-            {STATUS_FLOW.map(s => (
-              <span key={s} className={`text-xs ${parcel.status === s ? 'text-blue-600 font-bold' : 'text-gray-400'}`}>
+            {STATUS_FLOW.map((s, i) => (
+              <span key={s} className={`text-[9px] ${parcel.status === s ? 'text-primary font-bold' : 'text-slate-600'}`}>
                 {STATUS_LABELS[s]?.split(' ')[0]}
               </span>
             ))}
           </div>
         </div>
 
-        {/* Parcel details */}
-        <div className="bg-white rounded-lg shadow p-4">
-          <h2 className="font-bold text-gray-800 mb-3">📦 Dettagli consegna</h2>
-          <div className="space-y-2 text-sm text-gray-700">
-            <p><span className="font-medium">Destinatario:</span> {parcel.recipientName}</p>
-            <p><span className="font-medium">Indirizzo:</span> {parcel.recipientAddress}, {parcel.recipientCity}</p>
-            <p><span className="font-medium">Telefono:</span> <a href={`tel:${parcel.recipientPhone}`} className="text-blue-600">{parcel.recipientPhone}</a></p>
-            <p><span className="font-medium">Descrizione:</span> {parcel.description}</p>
-            <p><span className="font-medium">Peso:</span> {parcel.weight} kg</p>
-          </div>
+        {/* Parcel info */}
+        <div className="bg-surface rounded-2xl p-4 space-y-2.5">
+          <h2 className="font-bold text-white">📦 Dettagli consegna</h2>
+          {[
+            ['Destinatario', parcel.recipientName],
+            ['Indirizzo', `${parcel.recipientAddress}, ${parcel.recipientCity} ${parcel.recipientZip}`],
+            ['Telefono', parcel.recipientPhone],
+            ['Descrizione', parcel.description],
+            ['Peso', `${parcel.weight} kg`],
+          ].map(([k, v]) => v && (
+            <div key={k} className="flex justify-between gap-4">
+              <span className="text-slate-500 text-sm shrink-0">{k}</span>
+              {k === 'Telefono' ? (
+                <a href={`tel:${v}`} className="text-primary text-sm font-medium text-right">{v}</a>
+              ) : (
+                <span className="text-white text-sm text-right">{v}</span>
+              )}
+            </div>
+          ))}
         </div>
+
+        {/* Maps link */}
+        {parcel.recipientAddress && (
+          <a
+            href={`https://www.google.com/maps/search/${encodeURIComponent(`${parcel.recipientAddress}, ${parcel.recipientCity}`)}`}
+            target="_blank" rel="noopener noreferrer"
+            className="flex items-center justify-center gap-2 w-full py-3 bg-surface rounded-2xl text-slate-300 hover:text-white transition font-medium text-sm"
+          >
+            🗺️ Apri in Google Maps
+          </a>
+        )}
 
         {/* Location */}
         {location && (
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm">
-            <p className="font-semibold text-blue-800">📍 Posizione attuale</p>
-            <p className="text-blue-700 font-mono text-xs mt-1">
-              {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)} (±{location.accuracy?.toFixed(0)}m)
-            </p>
+          <div className="bg-surface-3 rounded-xl px-4 py-3 flex items-center gap-3">
+            <span className="text-lg">📍</span>
+            <div>
+              <p className="text-xs text-slate-400 font-mono">{location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}</p>
+              <p className="text-xs text-slate-500">Precisione ±{location.accuracy?.toFixed(0)}m</p>
+            </div>
           </div>
         )}
 
-        {/* Intermediate status advance */}
-        {nextStatus && parcel.status !== 'IN_TRANSIT' && (
-          <button
-            onClick={() => advanceStatus(nextStatus)}
-            disabled={loading}
-            className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white font-bold py-3 rounded-lg transition"
-          >
-            {loading ? '⏳ Aggiornando...' : `▶ Avanza a "${STATUS_LABELS[nextStatus]}"`}
-          </button>
-        )}
-
-        {/* Delivery confirmation (only when IN_TRANSIT) */}
-        {parcel.status === 'IN_TRANSIT' && (
-          <>
-            {/* Photo */}
-            <div className="bg-white rounded-lg shadow p-4">
-              <h3 className="font-bold text-gray-800 mb-3">📸 Foto prova consegna</h3>
-              {photo ? (
-                <div>
-                  <img src={photo} alt="prova" className="w-full rounded-lg mb-3 max-h-48 object-cover border"/>
-                  <button onClick={capturePhoto} className="w-full text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 py-2 rounded transition">
-                    🔄 Rifai foto
-                  </button>
-                </div>
-              ) : (
-                <button onClick={capturePhoto} className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg font-semibold">
-                  📸 Scatta foto
-                </button>
-              )}
-            </div>
-
-            {/* Signature pad */}
-            <div className="bg-white rounded-lg shadow p-4">
-              <div className="flex justify-between items-center mb-2">
-                <h3 className="font-bold text-gray-800">✍️ Firma digitale</h3>
-                <button onClick={clearSig} className="text-xs text-red-500 hover:text-red-700">Cancella</button>
-              </div>
-              <p className="text-xs text-gray-500 mb-2">Firma con il dito nell'area sottostante</p>
-              <canvas
-                ref={initCanvas}
-                width={340} height={120}
-                className="w-full border-2 border-dashed border-gray-300 rounded-lg bg-gray-50 touch-none"
-                onMouseDown={startDraw} onMouseMove={draw} onMouseUp={endDraw} onMouseLeave={endDraw}
-                onTouchStart={startDraw} onTouchMove={draw} onTouchEnd={endDraw}
-              />
-              {hasSig && <p className="text-xs text-green-600 mt-1 text-center">✅ Firma acquisita</p>}
-              {!hasSig && <p className="text-xs text-gray-400 mt-1 text-center">⬆ Firma nell'area</p>}
-            </div>
-
-            {/* Notes */}
-            <div className="bg-white rounded-lg shadow p-4">
-              <h3 className="font-bold text-gray-800 mb-2">📝 Note (opzionale)</h3>
-              <textarea
-                value={notes}
-                onChange={e => setNotes(e.target.value)}
-                placeholder="Es. Lasciato al portiere, consegna al vicino, ecc."
-                className="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 text-sm"
-                rows="3"
-              />
-            </div>
-
-            {/* Submit */}
-            <button
-              onClick={submitDelivery}
-              disabled={loading || !hasSig || !photo}
-              className="w-full bg-green-600 hover:bg-green-700 disabled:bg-gray-300 text-white font-bold py-4 rounded-lg transition text-lg"
-            >
-              {loading ? '⏳ Invio in corso...' : '✅ Conferma consegna'}
-            </button>
-
-            {(!hasSig || !photo) && (
-              <p className="text-xs text-center text-gray-500">
-                {!photo && '📸 Foto richiesta · '}{!hasSig && '✍️ Firma richiesta'}
-              </p>
-            )}
-          </>
-        )}
-
-        {/* Already delivered */}
+        {/* DELIVERED */}
         {parcel.status === 'DELIVERED' && (
-          <div className="bg-green-50 border border-green-200 rounded-lg p-6 text-center">
+          <div className="bg-green-900/30 border border-green-700 rounded-2xl p-5 text-center">
             <div className="text-4xl mb-2">✅</div>
-            <p className="font-bold text-green-800">Pacco già consegnato</p>
+            <p className="font-bold text-green-300">Pacco consegnato</p>
             {parcel.deliveredAt && (
-              <p className="text-sm text-green-700 mt-1">
-                {new Date(parcel.deliveredAt).toLocaleString('it-IT')}
-              </p>
+              <p className="text-xs text-green-400/70 mt-1">{new Date(parcel.deliveredAt).toLocaleString('it-IT')}</p>
             )}
             {parcel.proofPhotoUrl && (
-              <img src={parcel.proofPhotoUrl} alt="prova" className="w-full rounded-lg mt-3 max-h-32 object-cover"/>
+              <img src={parcel.proofPhotoUrl} alt="prova" className="w-full rounded-xl mt-3 max-h-32 object-cover" />
             )}
           </div>
         )}
-
-        {/* Failed / Returned */}
-        {['FAILED','RETURNED'].includes(parcel.status) && (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-center">
-            <p className="font-bold text-red-800">⚠️ Consegna {STATUS_LABELS[parcel.status]}</p>
-          </div>
-        )}
-
       </div>
+
+      {/* Sticky action button */}
+      {actionCfg && (
+        <div className="fixed bottom-0 left-0 right-0 p-4 bg-surface-2/90 backdrop-blur border-t border-surface-3">
+          <button
+            onClick={() => {
+              if (actionCfg.confirm) setStep('confirm');
+              else advanceStatus(nextStatus);
+            }}
+            disabled={loading}
+            className={`w-full py-4 rounded-2xl font-bold text-lg text-white bg-gradient-to-r ${actionCfg.color} disabled:from-slate-700 disabled:to-slate-700 transition-all shadow-xl`}
+          >
+            {loading ? '⏳ Aggiornamento…' : actionCfg.label}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
