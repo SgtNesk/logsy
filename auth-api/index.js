@@ -29,6 +29,9 @@ const notificationsRoutes = require('./routes/notifications');
 const reportsRoutes = require('./routes/reports');
 const auditRoutes = require('./routes/audit');
 const docExpiryRoutes = require('./routes/docExpiry');
+const shipmentsRoutes = require('./routes/shipments');
+const webhooksRoutes = require('./routes/webhooks');
+const trackingRoutes = require('./routes/tracking');
 
 const app = express();
 const httpServer = createServer(app);
@@ -114,6 +117,9 @@ app.use('/api/notifications', rateLimiters.api, notificationsRoutes);
 app.use('/api/reports', rateLimiters.api, cacheMiddleware(300), reportsRoutes);
 app.use('/api/audit', rateLimiters.api, auditRoutes);
 app.use('/api/doc-expiry', rateLimiters.api, docExpiryRoutes);
+app.use('/api/shipments', rateLimiters.api, shipmentsRoutes);
+app.use('/api/webhooks', rateLimiters.api, webhooksRoutes);
+app.use('/tracking', trackingRoutes); // pubblico, nessun rate limit aggressivo
 
 // Static files
 app.use('/uploads', express.static('uploads'));

@@ -26,6 +26,8 @@ import Fines from './pages/Fines';
 import AuditLog from './pages/AuditLog';
 import Scadenzario from './pages/Scadenzario';
 import Tracking from './pages/Tracking';
+import Shipments from './pages/Shipments';
+import TrackingPage from './pages/TrackingPage';
 
 function App() {
   // Fetch CSRF token and initialize Socket.io on app load
@@ -92,12 +94,18 @@ function App() {
             {/* L3 — Audit & Scadenzario */}
             <Route path="/audit" element={<AuditLog />} />
             <Route path="/scadenzario" element={<Scadenzario />} />
+
+            {/* L9 — Shipping module */}
+            <Route path="/shipments" element={<Shipments />} />
           </Route>
 
           {/* Fallback */}
           {/* L7: Public tracking — no auth required */}
           <Route path="/tracking" element={<Tracking />} />
           <Route path="/tracking/:code" element={<Tracking />} />
+
+          {/* L9: Public shipment tracking page */}
+          <Route path="/track/:tracking" element={<TrackingPage />} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

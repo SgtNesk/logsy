@@ -35,6 +35,7 @@ const SIDEBAR_GROUPS = [
     icon: "📦",
     items: [
       { label: "Magazzino", icon: "🏭", href: "/warehouse" },
+      { label: "Spedizioni", icon: "📦", href: "/shipments" },
       { label: "Rotte", icon: "🗺️", href: "/routes" },
       { label: "Archivio", icon: "📚", href: "/archivio" },
     ],

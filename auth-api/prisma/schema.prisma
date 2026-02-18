@@ -18,6 +18,35 @@ enum ParcelStatus {
   RETURNED
 }
 
+// 🚚 Corrieri supportati
+enum Corriere {
+  LOGSY
+  AMAZON
+  DHL
+  GLS
+  BRT
+  SDA
+  POSTE_ITALIANE
+  FEDEX
+  UPS
+  TNT
+  BARTOLINI
+}
+
+// ⚖️ Unità di peso
+enum UnitaPeso {
+  KG
+  G
+  LB
+  OZ
+}
+
+// 📐 Unità dimensioni
+enum UnitaDimensioni {
+  CM
+  IN
+}
+
 model Role {
   id          Int             @id @default(autoincrement())
   name        String          @unique
@@ -150,23 +179,56 @@ model Parcel {
 
   status            ParcelStatus  @default(PENDING)
   createdAt         DateTime @default(now())
-  deliveredAt       DateTime? 
+  deliveredAt       DateTime?
   trackingNotes     String?
   routeOrder        Int?     // 📍 Ordine nel percorso della rotta
 
+  // 🔢 Tracking & identificazione spedizione
+  numeroTracking        String?   @unique  // formato corriere (IT0040000000040IT)
+  ordineId              String?            // riferimento ordine esterno (ORD-000040)
+  qrPayload             String?            // payload QR al momento generazione (audit trail)
+
+  // 📦 Dettagli pacco
+  tipoContenuto         String?
+  valoreDichiarato      Float?   @default(0)
+  unitaPeso             UnitaPeso @default(KG)
+  unitaDimensioni       UnitaDimensioni @default(CM)
+
+  // 🚚 Servizio spedizione
+  corriere              Corriere @default(LOGSY)
+  servizioSpedizione    String?            // es. "EXPRESS", "STANDARD", "ECONOMY"
+  deliveryExperience    String?            // Amazon: "DELIVERY_CONFIRMATION", "SIGNATURE", ecc.
+  carrierPickup         Boolean  @default(false)
+
+  // 📅 Date spedizione
+  dataRitiroPrevista    DateTime?
+  dataConsegnaStimata   DateTime?
+
+  // ✅ Opzioni
+  firmaRichiesta        Boolean  @default(false)
+  istruzioniSpeciali    String?
+  assicurazione         Boolean  @default(false)
+  etichettaResoPrepagata Boolean @default(false)
+
+  // 👤 Mittente (campi aggiuntivi)
   senderName        String
+  senderEmail       String?
   senderPhone       String
   senderAddress     String
   senderCity        String
   senderProvince    String
   senderZip         String
+  senderPaese       String   @default("IT")
 
+  // 📬 Destinatario (campi aggiuntivi)
   recipientName     String
+  recipientEmail    String?
   recipientPhone    String
   recipientAddress  String
   recipientCity     String
   recipientProvince String
   recipientZip      String
+  recipientPaese    String   @default("IT")
 
   waybill           Waybill? @relation(fields: [waybillId], references: [id])
   waybillId         Int?
@@ -177,6 +239,10 @@ model Parcel {
   signatureUrl      String?   // URL firma digitale (immagine)
   proofPhotoUrl     String?   // URL foto prova consegna
   deliveryLocation  Json?     // { latitude, longitude, accuracy, timestamp }
+
+  @@index([numeroTracking])
+  @@index([status])
+  @@index([corriere])
 }
 
 model VehicleDocument {
@@ -240,4 +306,39 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@index([performedBy])
+}
+
+// 🔔 Webhook — notifiche push a sistemi esterni su cambio stato
+model Webhook {
+  id          Int      @id @default(autoincrement())
+  url         String
+  secret      String   // usato per firmare payload HMAC-SHA256
+  events      String[] // ["parcel.status_changed", "parcel.delivered", "parcel.created"]
+  active      Boolean  @default(true)
+  description String?
+  createdAt   DateTime @default(now())
+  lastTriggeredAt DateTime?
+  failCount   Int      @default(0)
+
+  deliveries  WebhookDelivery[]
+
+  @@index([active])
+}
+
+// 📬 Registro invii webhook
+model WebhookDelivery {
+  id          Int      @id @default(autoincrement())
+  webhook     Webhook  @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  webhookId   Int
+  event       String
+  payload     Json
+  statusCode  Int?
+  response    String?
+  success     Boolean
+  sentAt      DateTime @default(now())
+  duration    Int?     // ms
+
+  @@index([webhookId])
+  @@index([success])
+  @@index([sentAt])
 }

@@ -12,6 +12,7 @@ const { logger } = require('../middleware/logger');
 const { sendNotification, notifyAdmins } = require('../services/notificationService');
 const { logAction } = require('../services/auditService');
 const { emailParcelCreated, emailParcelStatusChanged } = require('../services/emailService');
+const { dispatch, EVENTS } = require('../services/webhookService');
 
 const prisma = new PrismaClient();
 
@@ -206,6 +207,11 @@ router.patch("/:id/status", authenticateToken, csrfProtection, validateId, async
     if (['IN_TRANSIT','DELIVERED','FAILED'].includes(status) && parcel.recipientEmail) {
       emailParcelStatusChanged(parcel, status, parcel.recipientEmail).catch(() => {});
     }
+
+    // Webhook dispatch
+    dispatch(EVENTS.PARCEL_STATUS_CHANGED, { ...updatedParcel, oldStatus: currentStatus }).catch(() => {});
+    if (status === 'DELIVERED') dispatch(EVENTS.PARCEL_DELIVERED, updatedParcel).catch(() => {});
+    if (status === 'FAILED') dispatch(EVENTS.PARCEL_FAILED, updatedParcel).catch(() => {});
 
     res.json(updatedParcel);
   } catch (err) {
