@@ -60,9 +60,8 @@ async function sendEmail({ to, subject, html, text }) {
 
   const t = getTransporter();
   if (!t) {
-    // Dev fallback: structured console log
+    // Dev fallback: structured logger only
     logger.info('📧 [EMAIL DEV] Would send email', { to: safeTo, subject: safeSubject });
-    console.log(`\n📧 EMAIL →  To: ${safeTo}\n   Subject: ${safeSubject}\n   ${text?.slice(0, 200) || ''}\n`);
     return;
   }
 

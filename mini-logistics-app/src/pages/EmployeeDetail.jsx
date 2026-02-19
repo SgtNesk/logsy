@@ -38,7 +38,6 @@ export default function EmployeeDetail() {
         });
         if (!response.ok) throw new Error("Errore caricamento dipendente");
         const data = await response.json();
-        console.log("Employee data:", data);
         setEmployee(data);
         setAssignedVehicles(data.vehicles || []);
         
@@ -51,9 +50,7 @@ export default function EmployeeDetail() {
             const docsData = await docsRes.json();
             setDocuments(docsData);
           }
-        } catch (err) {
-          console.log("Documentazione non disponibile");
-        }
+        } catch (err) {}
 
         // Carica storico rotte del dipendente
         try {
@@ -64,9 +61,7 @@ export default function EmployeeDetail() {
             const routesJson = await routesRes.json();
             setRouteHistory(routesJson.data || []);
           }
-        } catch (err) {
-          console.log("Storico rotte non disponibile");
-        }
+        } catch (err) {}
       } catch (err) {
         console.error("Errore:", err);
       } finally {

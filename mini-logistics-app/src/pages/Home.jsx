@@ -20,7 +20,7 @@ const NAV_SECTIONS = [
     from: "from-sky-500", to: "to-sky-700",
   },
   {
-    icon: "�️", name: "Rotte", link: "/routes",
+    icon: "🗺️", name: "Rotte", link: "/routes",
     desc: "Creazione e monitoraggio percorsi di consegna e driver assegnati",
     from: "from-violet-500", to: "to-violet-700",
   },

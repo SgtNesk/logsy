@@ -9,7 +9,9 @@ if ("serviceWorker" in navigator) {
     navigator.serviceWorker
       .register("/sw.js")
       .then((registration) => {
-        console.log("✅ Service Worker registered:", registration);
+        if (import.meta.env.DEV) {
+          console.log("✅ Service Worker registered:", registration);
+        }
       })
       .catch((error) => {
         console.warn("⚠️ Service Worker registration failed:", error);
@@ -20,7 +22,9 @@ if ("serviceWorker" in navigator) {
 // Request notification permission on app load
 if ("Notification" in window && Notification.permission === "default") {
   Notification.requestPermission().then(() => {
-    console.log("📬 Notification permission:", Notification.permission);
+    if (import.meta.env.DEV) {
+      console.log("📬 Notification permission:", Notification.permission);
+    }
   });
 }
 

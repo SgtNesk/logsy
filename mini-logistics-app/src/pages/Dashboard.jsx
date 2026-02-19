@@ -123,7 +123,6 @@ export default function Dashboard() {
 
     // Listen for parcel status changes
     socket?.on('parcelStatusChanged', (data) => {
-      console.log('📦 Real-time update:', data);
       setRecentParcels(prev => {
         const updated = [...prev];
         const idx = updated.findIndex(p => p.id === data.parcelId);
@@ -143,7 +142,6 @@ export default function Dashboard() {
     });
 
     socket?.on('dashboardUpdate', (data) => {
-      console.log('🔄 Dashboard update:', data);
       setStats(prev => ({ ...prev, ...data }));
     });
 

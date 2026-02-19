@@ -20,7 +20,6 @@ export default function Routes() {
     try {
       setLoading(true);
       const data = await fetchRoutes();
-      console.log("Routes data:", data);
       setRoutes(data);
     } catch (err) {
       console.error("Errore fetch rotte:", err);

@@ -35,15 +35,14 @@ function App() {
   useEffect(() => {
     fetchCSRFToken();
     initSocket();
-    
-    // Listen for real-time parcel status changes
-    document.addEventListener('parcelStatusChanged', (event) => {
-      console.log('📦 Parcel status updated:', event.detail);
-      // Dispatch custom event that can be listened to by detail pages/dashboard
-    });
-    
+
+    const onParcelStatusChanged = () => {
+      // event relay hook reserved for future cross-page sync
+    };
+    document.addEventListener('parcelStatusChanged', onParcelStatusChanged);
+
     return () => {
-      document.removeEventListener('parcelStatusChanged', () => {});
+      document.removeEventListener('parcelStatusChanged', onParcelStatusChanged);
     };
   }, []);
 

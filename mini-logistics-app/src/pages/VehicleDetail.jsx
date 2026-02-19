@@ -38,7 +38,6 @@ export default function VehicleDetail() {
         });
         if (!response.ok) throw new Error("Errore caricamento veicolo");
         const data = await response.json();
-        console.log("Vehicle data:", data);
         setVehicle(data);
         
         // Fetch documenti veicolo
@@ -50,9 +49,7 @@ export default function VehicleDetail() {
             const docsData = await docsResponse.json();
             setDocuments(docsData);
           }
-        } catch (docErr) {
-          console.log("Nessun documento disponibile per questo veicolo");
-        }
+        } catch (docErr) {}
 
         // Fetch rifornimenti e manutenzioni
         try {
@@ -62,9 +59,7 @@ export default function VehicleDetail() {
           ]);
           if (refRes.ok) { const r = await refRes.json(); setRefuels(r.data || []); }
           if (maintRes.ok) { const m = await maintRes.json(); setMaintenanceList(m.data || []); }
-        } catch (e) {
-          console.log("Errore caricamento refuels/maintenance");
-        }
+        } catch (e) {}
       } catch (err) {
         console.error("Errore:", err);
       } finally {
