@@ -20,7 +20,7 @@ export default function Routes() {
     try {
       setLoading(true);
       const data = await fetchRoutes();
-      setRoutes(data);
+      setRoutes(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Errore fetch rotte:", err);
       setError("Errore nel recupero delle rotte.");

@@ -11,7 +11,9 @@ export async function fetchRoutes() {
     throw new Error(error?.error || "Errore recupero rotte");
   }
 
-  return await res.json();
+  const json = await res.json();
+  // API returns paginated { data, total, page, limit }
+  return Array.isArray(json) ? json : (json.data ?? []);
 }
 
 // 🗑️ Elimina una rotta
