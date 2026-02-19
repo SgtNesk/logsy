@@ -1,33 +1,42 @@
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client');
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
 const { validateId } = require('../middleware/validation');
 const { csrfProtection } = require('../middleware/csrf');
 const { logger } = require('../middleware/logger');
 
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
-// 📋 GET /api/fines - Lista tutte le multe (opzionale filtro per veicolo e stato pagamento)
+const MAX_PAGE_SIZE = 200;
+const DEFAULT_PAGE_SIZE = 100;
+
+// 📋 GET /api/fines - Lista tutte le multe (paginazione + filtro veicolo/pagamento)
 router.get('/', authenticateToken, async (req, res) => {
   try {
     const { vehicleId, paid } = req.query;
-    
+    const page = Math.max(parseInt(req.query.page || '1', 10), 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit || `${DEFAULT_PAGE_SIZE}`, 10), 1), MAX_PAGE_SIZE);
+
     const where = {};
     if (vehicleId) where.vehicleId = parseInt(vehicleId);
     if (paid !== undefined) where.paid = paid === 'true';
-    
-    const fines = await prisma.fine.findMany({
-      where,
-      include: {
-        vehicle: {
-          select: { id: true, plate: true, model: true }
-        }
-      },
-      orderBy: { date: 'desc' }
-    });
 
-    res.json(fines);
+    const [total, fines] = await prisma.$transaction([
+      prisma.fine.count({ where }),
+      prisma.fine.findMany({
+        where,
+        include: {
+          vehicle: {
+            select: { id: true, plate: true, model: true }
+          }
+        },
+        orderBy: { date: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+
+    res.json({ data: fines, total, page, limit });
   } catch (error) {
     logger.error('Error fetching fines', { error: error.message, stack: error.stack });
     res.status(500).json({ error: 'Errore nel recupero multe' });
@@ -67,17 +76,27 @@ router.post('/', authenticateToken, requireAdmin, csrfProtection, async (req, re
       return res.status(400).json({ error: 'Campi obbligatori mancanti' });
     }
 
+    const parsedVehicleId = parseInt(vehicleId);
+    const parsedAmount = parseFloat(amount);
+
+    if (!Number.isFinite(parsedVehicleId) || parsedVehicleId <= 0) {
+      return res.status(400).json({ error: 'vehicleId non valido' });
+    }
+    if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
+      return res.status(400).json({ error: 'amount deve essere un numero valido >= 0' });
+    }
+
     // Verifica veicolo esiste
-    const vehicle = await prisma.vehicle.findUnique({ where: { id: parseInt(vehicleId) } });
+    const vehicle = await prisma.vehicle.findUnique({ where: { id: parsedVehicleId } });
     if (!vehicle) {
       return res.status(404).json({ error: 'Veicolo non trovato' });
     }
 
     const fine = await prisma.fine.create({
       data: {
-        vehicleId: parseInt(vehicleId),
+        vehicleId: parsedVehicleId,
         date: new Date(date),
-        amount: parseFloat(amount),
+        amount: parsedAmount,
         reason,
         paid: paid === true || paid === 'true'
       },
@@ -103,7 +122,11 @@ router.patch('/:id', authenticateToken, requireAdmin, csrfProtection, validateId
     
     const updateData = {};
     if (date) updateData.date = new Date(date);
-    if (amount) updateData.amount = parseFloat(amount);
+    if (amount !== undefined) {
+      const v = parseFloat(amount);
+      if (!Number.isFinite(v) || v < 0) return res.status(400).json({ error: 'amount deve essere un numero valido >= 0' });
+      updateData.amount = v;
+    }
     if (reason) updateData.reason = reason;
     if (paid !== undefined) updateData.paid = paid === true || paid === 'true';
 

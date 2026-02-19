@@ -13,6 +13,12 @@ COPY . .
 # Regenerate Prisma client to ensure it matches the final schema
 RUN npx prisma generate
 
+# Create uploads directory owned by node user
+RUN mkdir -p /app/uploads && chown -R node:node /app
+
+# Run as non-root user (node user is built into node:alpine images)
+USER node
+
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \

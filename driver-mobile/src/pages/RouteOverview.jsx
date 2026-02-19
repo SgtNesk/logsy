@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { fetchAPI } from '../utils/api';
+import { useParcels } from '../context/ParcelsContext';
 import BottomNav from '../components/BottomNav';
 
 const STATUS_LABELS = {
@@ -14,16 +14,8 @@ const STATUS_DOT = {
 };
 
 export default function RouteOverview() {
-  const [parcels, setParcels] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { parcels, loading } = useParcels();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    fetchAPI('/api/parcels/my-deliveries')
-      .then(r => r.json())
-      .then(d => { setParcels(d.parcels || []); setLoading(false); })
-      .catch(() => setLoading(false));
-  }, []);
 
   const completed = parcels.filter(p => p.status === 'DELIVERED').length;
   const remaining = parcels.length - completed;

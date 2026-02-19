@@ -138,3 +138,86 @@ docker exec -it auth_api sh
 npx prisma migrate deploy
 npx prisma db seed
 exit
+
+==========================================
+## 📋 Day 3 — Paginazione, Filtri, Accesso, Driver-Mobile (19 fix)
+
+### Fase 1 — Backend: Paginazione su 5 endpoint GET
+File modificati: `vehicles.js`, `routes.js`, `refuels.js`, `maintenance.js`, `fines.js`
+
+**Pattern applicato:** `page` (default 1), `limit` (default 100, max 200),
+risposta envelope `{ data: [...], total, page, limit }`,
+query atomica con `prisma.$transaction([count, findMany])`.
+
+- `GET /api/vehicles` — paginazione + ordinamento
+- `GET /api/routes` — paginazione + filtri server-side `driverId`, `vehicleId`, `status`
+- `GET /api/refuels` — paginazione
+- `GET /api/maintenance` — paginazione  
+- `GET /api/fines` — paginazione
+
+### Fase 2 — Backend: Controllo accesso /by-plate
+- `GET /api/vehicles/by-plate/:plate` ora verifica `role === admin || id === assignedUserId`
+  (prima era aperto a qualsiasi utente autenticato → information disclosure)
+
+### Fase 3 — Frontend mini-logistics-app: Unwrap envelope (12 fix)
+File modificati: `Vehicles.jsx`, `Refuels.jsx`, `Maintenance.jsx`, `Fines.jsx`,
+`UsersAdmin.jsx`, `VehicleDetail.jsx`, `EmployeeDetail.jsx`, `MyDeliveries.jsx`, `utils/route.js`
+
+- Ogni `setXxx(data)` → `setXxx(data.data || [])`
+- `EmployeeDetail.jsx`: usato `?driverId=${id}` server-side (prima scaricava TUTTE le route e filtrava in JS)
+- `utils/route.js fetchRoutes()`: `return json.data || json` per retrocompatibilità
+
+### Fase 4 — Driver-mobile: Deep Review & Fix (7 fix)
+
+**[SECURITY]** Credenziali hardcoded rimosse da `Login.jsx` (erano `marco@logsy.it / Driver@123` come default nel form)
+**[SECURITY]** `submitDelivery()` — aggiunto `X-CSRF-Token` + `credentials: 'include'` (prima il PUT mark-delivered falliva con 403)
+**[SECURITY]** `Login.jsx` — aggiunto `credentials: 'include'` al fetch login
+**[BUG]** `submitDelivery()` — aggiunto gestione 401 (redirect a /login se token scaduto)
+**[BUG]** `DeliveryStatus.jsx` L552 — className syntax error: `font-mono={k === 'Codice'}` era dentro stringa statica, convertito in template literal
+**[BUG]** `BottomNav.jsx` — aggiunto `relative` al pulsante padre per posizionamento `absolute` dell'indicatore attivo
+**[BUG]** `index.html` — `<body class="bg-gray-50">` conflitto con tema dark, sostituito con `style="background:#0f172a"`
+
+### Note per Day 4
+(a) `fetchAPI()` in `api.js` (driver-mobile) non gestisce automaticamente CSRF per mutations — centralizzare
+(b) Ogni pagina driver-mobile fa fetch indipendente di `/api/parcels/my-deliveries` — valutare React Context/store
+(c) `MapView.jsx` geocoding sequenziale con delay 1.1s per parcel — molto lento con tanti pacchi  
+(d) Package.json driver-mobile contiene `axios` e `react-leaflet` come dipendenze mai usate → rimuovere
+(e) Mancano i file icona PWA (`logsy-icon.svg`, `logsy-icon-192.png`) referenziati da manifest.json e sw.js
+(f) `index.css` driver-mobile: stili duplicati Tailwind @layer base vs CSS raw (flash tema chiaro/scuro)
+
+==========================================
+## 📋 Day 4 — Hardening & consolidamento pre-briefing
+
+### Driver-mobile (consolidamento)
+- `fetchAPI` centralizzata con auto-CSRF su metodi mutativi + retry singolo su `403` (refresh token CSRF)
+- Context condiviso `ParcelsProvider` (stale-while-revalidate 30s) per evitare fetch duplicati su 5 pagine
+- CSS base consolidata per eliminare flash tema chiaro/scuro
+- Dipendenze rimosse: `axios`, `react-leaflet`
+- PWA: aggiunta icona `logsy-icon-192.png` in `manifest.json`
+
+### Backend hardening (security)
+- `shipments.js`: aggiunto `csrfProtection` su `POST /`, `POST /import/csv`, `PUT /:codice`
+- `parcels.js`: eliminato mass assignment su `POST /bulk` con allowlist (`BULK_ALLOWED_FIELDS`)
+- `parcels.js`: aggiunto `csrfProtection` su `PUT /:id/mark-delivered`
+- `docExpiry.js`: aggiunto `csrfProtection` su `POST /check`
+- `vehicles.js`: `assigned_user` limitato con `select` (no campi sensibili/hash)
+- `users.js`: `/drivers` protetta con `requireAdminOrDispatcher` + `vehicles` ridotte via `select`
+- Leak `err.message` sostituiti con messaggio generico e logging server-side in:
+  - `routes/users.js`
+  - `routes/shipments.js`
+  - `routes/vehicleDocuments.js`
+  - `routes/employeeDocuments.js`
+- `middleware/csrf.js`: introdotti TTL (`CSRF_TTL_MS`) e cap dimensionale (`CSRF_MAX_SESSIONS`) con pruning
+- `index.js`: CORS prod-safe (localhost solo fuori produzione) + global error handler Express
+
+### Verifica runtime Day 4
+- Rebuild immagini: `auth_api`, `frontend`, `driver-mobile`
+- Restart stack completo con workaround `docker-compose down && up -d`
+- Smoke test:
+  - API health `200 OK`
+  - CSRF enforcement `POST /api/shipments` senza token → `403`
+  - stessa rotta con CSRF valido → `400` di validazione (comportamento corretto)
+
+### Rimanenze note (non bloccanti)
+- Possibile hardening ulteriore: role-scoping su alcune liste driver (`parcels/routes/refuels/fines/maintenance`) se richiesto dal briefing
+- Possibile rifinitura validazioni input su endpoint `employees` (POST / metrics PATCH)

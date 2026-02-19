@@ -3,13 +3,13 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-const { PrismaClient } = require('@prisma/client');
 const { createServer } = require('http');
 const { Server } = require('socket.io');
 const { authenticateToken } = require('./middleware/auth');
 const { requestLogger, logger } = require('./middleware/logger');
 const { initRedis, cacheMiddleware } = require('./middleware/cache');
 const rateLimiters = require('./middleware/rateLimiters');
+const cookieParser = require('cookie-parser');
 
 // Import rotte
 const authRoutes = require('./routes/auth');
@@ -35,16 +35,22 @@ const trackingRoutes = require('./routes/tracking');
 
 const app = express();
 const httpServer = createServer(app);
-const prisma = new PrismaClient();
+const prisma = require('./lib/prisma');
 const PORT = process.env.PORT || 3000;
 
 const allowedOrigins = [
-  process.env.FRONTEND_URL || 'http://localhost:8080',
-  'http://localhost:8080',
-  'http://localhost:3001',
-  'http://localhost:5173',
-  'http://localhost:5174',
-];
+  process.env.FRONTEND_URL,
+  process.env.DRIVER_MOBILE_URL,
+].filter(Boolean);
+
+if (process.env.NODE_ENV !== 'production') {
+  allowedOrigins.push(
+    'http://localhost:8080',
+    'http://localhost:3001',
+    'http://localhost:5173',
+    'http://localhost:5174'
+  );
+}
 
 const corsOptions = {
   origin: function(origin, callback) {
@@ -101,6 +107,9 @@ const apiLimiter = rateLimit({
 
 app.use(apiLimiter);
 
+// Cookie parser — must come before routes that read req.cookies
+app.use(cookieParser());
+
 // Body parser
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
@@ -128,10 +137,10 @@ app.use('/api/audit', rateLimiters.api, auditRoutes);
 app.use('/api/doc-expiry', rateLimiters.api, docExpiryRoutes);
 app.use('/api/shipments', rateLimiters.api, shipmentsRoutes);
 app.use('/api/webhooks', rateLimiters.api, webhooksRoutes);
-app.use('/tracking', trackingRoutes); // pubblico, nessun rate limit aggressivo
+app.use('/tracking', rateLimiters.tracking, trackingRoutes); // pubblico, con rate limit anti-enumerazione
 
-// Static files
-app.use('/uploads', express.static('uploads'));
+// Static files — require authentication (downloads go through /api/*-docs/download routes)
+app.use('/uploads', authenticateToken, express.static('uploads'));
 
 // /api/me
 app.get('/api/me', authenticateToken, async (req, res) => {
@@ -213,34 +222,77 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
+// Global error handler
+app.use((err, req, res, next) => {
+  logger.error('Unhandled server error', {
+    error: err.message,
+    stack: err.stack,
+    path: req.originalUrl,
+    method: req.method,
+  });
+
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  res.status(err.status || 500).json({ error: 'Errore interno al server' });
+});
+
+const jwt = require('jsonwebtoken');
+
+// Socket.io — JWT authentication middleware
+io.use((socket, next) => {
+  const token = socket.handshake.auth?.token;
+  if (!token) {
+    return next(new Error('Authentication token required'));
+  }
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    socket.user = decoded;
+    next();
+  } catch (err) {
+    logger.warn('Socket.io auth failed', { error: err.message });
+    next(new Error('Invalid or expired token'));
+  }
+});
+
 // Socket.io real-time events
 io.on('connection', (socket) => {
-  logger.info('Client connected:', { socketId: socket.id });
+  const userId = socket.user.id;
+  logger.info('Client connected:', { socketId: socket.id, userId });
 
-  // Join personal user room for targeted notifications
-  socket.on('authenticate', (userId) => {
-    if (userId) {
-      socket.join(`user:${userId}`);
-      socket.join('fleet'); // also in fleet room
-      logger.info('Socket authenticated', { socketId: socket.id, userId });
+  // Auto-join personal room based on verified JWT identity
+  socket.join(`user:${userId}`);
+  socket.join('fleet');
+
+  socket.on('joinFleet', (data) => {
+    // Validate data before broadcasting
+    if (data && typeof data === 'object') {
+      io.to('fleet').emit('fleetUpdate', { userId, ...data });
     }
   });
 
-  socket.on('joinFleet', (data) => {
-    socket.join('fleet');
-    io.to('fleet').emit('fleetUpdate', data);
-  });
-
+  // parcelStatusUpdate — only admin/dispatcher can emit; drivers use the REST endpoint
   socket.on('parcelStatusUpdate', (data) => {
-    io.emit('parcelStatusChanged', data);
+    const role = socket.user?.role?.toLowerCase();
+    if (role !== 'admin' && role !== 'dispatcher') {
+      return socket.emit('error', { message: 'Not authorized to update parcel status via socket' });
+    }
+    if (!data || typeof data !== 'object' || !data.parcelId) {
+      return socket.emit('error', { message: 'Invalid parcelStatusUpdate payload' });
+    }
+    io.emit('parcelStatusChanged', { ...data, changedBy: userId });
   });
 
   socket.on('locationUpdate', (data) => {
-    io.to('fleet').emit('driverLocation', { socketId: socket.id, ...data });
+    // Only emit if data has valid coordinates
+    if (data && typeof data === 'object' && typeof data.latitude === 'number' && typeof data.longitude === 'number') {
+      io.to('fleet').emit('driverLocation', { socketId: socket.id, userId, latitude: data.latitude, longitude: data.longitude, timestamp: new Date().toISOString() });
+    }
   });
 
   socket.on('disconnect', () => {
-    logger.info('Client disconnected:', { socketId: socket.id });
+    logger.info('Client disconnected:', { socketId: socket.id, userId });
   });
 });
 

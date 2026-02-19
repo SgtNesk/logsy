@@ -1,11 +1,11 @@
 const express = require('express');
-const { PrismaClient } = require('@prisma/client');
 const { authenticateToken } = require('../middleware/auth');
+const { csrfProtection } = require('../middleware/csrf');
 const { logger } = require('../middleware/logger');
 const { body, validationResult } = require('express-validator');
 
 const router = express.Router();
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 // Get all notifications for current user
 router.get('/', authenticateToken, async (req, res) => {
@@ -47,7 +47,7 @@ router.get('/count/unread', authenticateToken, async (req, res) => {
 });
 
 // Mark notification as read
-router.put('/:id/read', authenticateToken, async (req, res) => {
+router.put('/:id/read', authenticateToken, csrfProtection, async (req, res) => {
   try {
     const id = parseInt(req.params.id);
     const userId = req.user.id;
@@ -65,7 +65,7 @@ router.put('/:id/read', authenticateToken, async (req, res) => {
 });
 
 // Mark all notifications as read
-router.put('/read/all', authenticateToken, async (req, res) => {
+router.put('/read/all', authenticateToken, csrfProtection, async (req, res) => {
   try {
     const userId = req.user.id;
 
@@ -82,7 +82,7 @@ router.put('/read/all', authenticateToken, async (req, res) => {
 });
 
 // Delete notification
-router.delete('/:id', authenticateToken, async (req, res) => {
+router.delete('/:id', authenticateToken, csrfProtection, async (req, res) => {
   try {
     const id = parseInt(req.params.id);
     const userId = req.user.id;
@@ -98,10 +98,11 @@ router.delete('/:id', authenticateToken, async (req, res) => {
   }
 });
 
-// Send notification (admin only)
+// Send notification (admin/dispatcher only)
 router.post(
   '/',
   authenticateToken,
+  csrfProtection,
   body('title').notEmpty().withMessage('Title is required'),
   body('message').notEmpty().withMessage('Message is required'),
   body('type')
@@ -116,8 +117,9 @@ router.post(
     }
 
     try {
-      // Check admin role
-      if (req.user.role !== 'admin' && req.user.role !== 'dispatcher') {
+      // Check admin role (case-insensitive)
+      const userRole = req.user.role?.toLowerCase();
+      if (userRole !== 'admin' && userRole !== 'dispatcher') {
         return res.status(403).json({ error: 'Unauthorized' });
       }
 

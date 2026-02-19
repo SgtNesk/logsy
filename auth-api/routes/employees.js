@@ -1,12 +1,11 @@
 const express = require('express');
-const { PrismaClient } = require('@prisma/client');
 const { authenticateToken } = require('../middleware/auth');
 const { validateId, validateSearch } = require('../middleware/validation');
 const { csrfProtection } = require('../middleware/csrf');
 const { logger } = require('../middleware/logger');
 
 const router = express.Router();
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 // 🔐 Middleware protezione: admin o self
 const protectEmployee = async (req, res, next) => {
@@ -42,7 +41,8 @@ router.get('/', authenticateToken, validateSearch, async (req, res) => {
 
     // Build where clause
     const where = {
-      roleId: { in: [2, 3] } // DRIVER (2) e OPERATOR/DISPATCHER (3)
+      roleId: { in: [2, 3] }, // DRIVER (2) e OPERATOR/DISPATCHER (3)
+      is_deleted: false        // Never show soft-deleted employees
     };
 
     if (role && role !== 'all') {
@@ -111,8 +111,16 @@ router.get('/me', authenticateToken, async (req, res) => {
   try {
     const employee = await prisma.user.findUnique({
       where: { id: req.user.id },
-      include: {
-        role: true,
+      select: {
+        id: true,
+        name: true,
+        surname: true,
+        email: true,
+        phone: true,
+        status: true,
+        roleId: true,
+        metrics: true,
+        role: { select: { id: true, name: true } },
         vehicles: {
           select: {
             id: true,
@@ -155,8 +163,17 @@ router.get('/:id', authenticateToken, validateId, protectEmployee, async (req, r
   try {
     const employee = await prisma.user.findUnique({
       where: { id: parseInt(req.params.id) },
-      include: {
-        role: true,
+      select: {
+        id: true,
+        name: true,
+        surname: true,
+        email: true,
+        phone: true,
+        status: true,
+        roleId: true,
+        metrics: true,
+        is_deleted: true,
+        role: { select: { id: true, name: true } },
         vehicles: {
           select: {
             id: true,
@@ -208,7 +225,8 @@ router.patch('/:id/metrics', authenticateToken, csrfProtection, validateId, asyn
 
     const updated = await prisma.user.update({
       where: { id: parseInt(req.params.id) },
-      data: { metrics }
+      data: { metrics },
+      select: { id: true, name: true, surname: true, email: true, metrics: true }
     });
 
     res.json(updated);
@@ -311,7 +329,11 @@ router.patch('/:id', authenticateToken, csrfProtection, validateId, async (req, 
     const employee = await prisma.user.update({
       where: { id: targetId },
       data: updateData,
-      include: { role: true }
+      select: {
+        id: true, name: true, surname: true, email: true,
+        phone: true, status: true, roleId: true,
+        role: { select: { id: true, name: true } }
+      }
     });
 
     logger.info('Employee updated', { employeeId: targetId, updatedBy: req.user.id });

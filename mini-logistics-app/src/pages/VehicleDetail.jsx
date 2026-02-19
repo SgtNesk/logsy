@@ -60,8 +60,8 @@ export default function VehicleDetail() {
             fetch(`${API_URL}/api/refuels?vehicleId=${data.id}`, { headers: { Authorization: `Bearer ${token}` } }),
             fetch(`${API_URL}/api/maintenance?vehicleId=${data.id}`, { headers: { Authorization: `Bearer ${token}` } }),
           ]);
-          if (refRes.ok) setRefuels(await refRes.json());
-          if (maintRes.ok) setMaintenanceList(await maintRes.json());
+          if (refRes.ok) { const r = await refRes.json(); setRefuels(r.data || []); }
+          if (maintRes.ok) { const m = await maintRes.json(); setMaintenanceList(m.data || []); }
         } catch (e) {
           console.log("Errore caricamento refuels/maintenance");
         }
@@ -83,6 +83,7 @@ export default function VehicleDetail() {
     try {
       setUploading(true);
       const token = localStorage.getItem("token");
+      const csrf = await ensureCsrfToken();
       const formData = new FormData();
       formData.append("file", file);
       formData.append("type", file.name.split(".").pop().toUpperCase());
@@ -90,7 +91,7 @@ export default function VehicleDetail() {
 
       const response = await fetch(`${API_URL}/api/vehicle-docs/${vehicle.id}`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, 'X-CSRF-Token': csrf },
         body: formData,
       });
 

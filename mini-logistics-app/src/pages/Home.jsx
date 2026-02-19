@@ -20,9 +20,9 @@ const NAV_SECTIONS = [
     from: "from-sky-500", to: "to-sky-700",
   },
   {
-    icon: "👤", name: "Dipendenti", link: "/employees",
-    desc: "Anagrafica personale, contratti e documenti in scadenza",
-    from: "from-orange-500", to: "to-orange-700",
+    icon: "�️", name: "Rotte", link: "/routes",
+    desc: "Creazione e monitoraggio percorsi di consegna e driver assegnati",
+    from: "from-violet-500", to: "to-violet-700",
   },
   {
     icon: "📚", name: "Archivio", link: "/archivio",
@@ -30,9 +30,9 @@ const NAV_SECTIONS = [
     from: "from-slate-500", to: "to-slate-700",
   },
   {
-    icon: "🗺️", name: "Rotte", link: "/routes",
-    desc: "Creazione e monitoraggio percorsi di consegna e driver assegnati",
-    from: "from-violet-500", to: "to-violet-700",
+    icon: "👤", name: "Dipendenti", link: "/employees",
+    desc: "Anagrafica personale, contratti e documenti in scadenza",
+    from: "from-orange-500", to: "to-orange-700",
   },
   {
     icon: "📈", name: "Report", link: "/report",

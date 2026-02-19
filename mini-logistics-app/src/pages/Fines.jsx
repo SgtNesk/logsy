@@ -32,7 +32,7 @@ export default function Fines() {
 
       if (!response.ok) throw new Error("Errore fetch multe");
       const data = await response.json();
-      setFines(data);
+      setFines(data.data || []);
     } catch (err) {
       console.error("Errore:", err);
     } finally {
@@ -47,7 +47,7 @@ export default function Fines() {
       });
       if (response.ok) {
         const data = await response.json();
-        setVehicles(data);
+        setVehicles(data.data || []);
       }
     } catch (err) {
       console.error("Errore:", err);

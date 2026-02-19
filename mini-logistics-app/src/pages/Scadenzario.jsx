@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getAuthHeaders } from '../utils/api';
+import { API_URL, getAuthHeaders } from '../utils/api';
 import Layout from '../components/Layout';
 
 const TYPE_ICONS = { vehicle: '🚛', employee: '👤' };
@@ -17,7 +17,7 @@ export default function Scadenzario() {
   const fetchAlerts = async () => {
     setLoading(true);
     try {
-      const r = await fetch(`/api/doc-expiry?days=${days}`, { headers: getAuthHeaders() });
+      const r = await fetch(`${API_URL}/api/doc-expiry?days=${days}`, { headers: getAuthHeaders() });
       if (!r.ok) throw new Error('Errore');
       const d = await r.json();
       setAlerts(d.alerts || []);
@@ -29,7 +29,7 @@ export default function Scadenzario() {
   const triggerCheck = async () => {
     setChecking(true); setCheckMsg('');
     try {
-      const r = await fetch('/api/doc-expiry/check', { method: 'POST', headers: getAuthHeaders() });
+      const r = await fetch(`${API_URL}/api/doc-expiry/check`, { method: 'POST', headers: getAuthHeaders() });
       const d = await r.json();
       setCheckMsg(`✅ Notifiche inviate: ${d.notified}`);
       await fetchAlerts();

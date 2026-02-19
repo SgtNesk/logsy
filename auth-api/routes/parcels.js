@@ -4,7 +4,7 @@ const router = express.Router();
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
-const { PrismaClient, ParcelStatus } = require("@prisma/client");
+const { ParcelStatus } = require("@prisma/client");
 const { authenticateToken } = require("../middleware/auth");
 const { validateId } = require("../middleware/validation");
 const { csrfProtection } = require('../middleware/csrf');
@@ -14,7 +14,8 @@ const { logAction } = require('../services/auditService');
 const { emailParcelCreated, emailParcelStatusChanged } = require('../services/emailService');
 const { dispatch, EVENTS } = require('../services/webhookService');
 
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
+const crypto = require('crypto');
 
 const MAX_PAGE_SIZE = 50;
 const SORT_FIELDS = new Set([
@@ -27,8 +28,22 @@ const SORT_FIELDS = new Set([
   "code"
 ]);
 
+const BULK_ALLOWED_FIELDS = [
+  'description', 'recipientName', 'recipientPhone', 'recipientAddress',
+  'recipientCity', 'recipientProvince', 'recipientZip', 'recipientPaese',
+  'recipientEmail', 'senderName', 'senderPhone', 'senderAddress',
+  'senderCity', 'senderProvince', 'senderZip', 'senderPaese', 'senderEmail',
+  'dimensions', 'trackingNotes', 'corriere', 'servizioSpedizione',
+  'deliveryExperience', 'tipoContenuto', 'unitaPeso', 'unitaDimensioni',
+  'istruzioniSpeciali', 'firmaRichiesta', 'assicurazione',
+  'etichettaResoPrepagata', 'carrierPickup', 'dataRitiroPrevista',
+  'dataConsegnaStimata', 'numeroTracking', 'ordineId'
+];
+
 const generateParcelCode = () => {
-  return "PKG-" + Array.from({ length: 12 }, () => "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[Math.floor(Math.random() * 36)]).join("");
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  const bytes = crypto.randomBytes(12);
+  return 'PKG-' + Array.from(bytes, b => chars[b % chars.length]).join('');
 };
 
 const buildSearchWhere = (search) => {
@@ -47,6 +62,24 @@ const buildSearchWhere = (search) => {
 };
 
 // ─── Multer setup for delivery proof ──────────────────────────────────────
+const ALLOWED_IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
+const IMAGE_MAGIC = {
+  'ffd8ff': 'image/jpeg',
+  '89504e47': 'image/png',
+  '47494638': 'image/gif',
+  '52494646': 'image/webp', // RIFF header (WebP)
+};
+
+/** Validate that file content matches an image magic number */
+function validateImageMagic(filePath) {
+  const fd = fs.openSync(filePath, 'r');
+  const buf = Buffer.alloc(8);
+  fs.readSync(fd, buf, 0, 8, 0);
+  fs.closeSync(fd);
+  const hex = buf.toString('hex', 0, 4);
+  return Object.keys(IMAGE_MAGIC).some(magic => hex.startsWith(magic));
+}
+
 const deliveryStorage = multer.diskStorage({
   destination: (req, file, cb) => {
     const dir = path.join(__dirname, '../uploads/deliveries');
@@ -54,16 +87,22 @@ const deliveryStorage = multer.diskStorage({
     cb(null, dir);
   },
   filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname) || '.jpg';
+    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
     cb(null, `delivery_${req.params.id}_${Date.now()}${ext}`);
   },
 });
 const uploadDelivery = multer({
   storage: deliveryStorage,
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB max per image
   fileFilter: (req, file, cb) => {
-    if (file.mimetype.startsWith('image/')) cb(null, true);
-    else cb(new Error('Only images allowed'), false);
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (!ALLOWED_IMAGE_EXT.has(ext)) {
+      return cb(new Error('Estensione file non permessa. Solo: jpg, png, webp, gif'), false);
+    }
+    if (!file.mimetype.startsWith('image/')) {
+      return cb(new Error('Solo immagini permesse'), false);
+    }
+    cb(null, true);
   },
 });
 
@@ -192,8 +231,13 @@ router.get("/:id", authenticateToken, validateId, async (req, res) => {
 router.post("/", authenticateToken, csrfProtection, async (req, res) => {
   try {
     const code = generateParcelCode();
+    // Whitelist allowed fields to prevent mass assignment
+    const safeData = {};
+    for (const key of PARCEL_UPDATABLE_FIELDS) {
+      if (req.body[key] !== undefined) safeData[key] = req.body[key];
+    }
     const newParcel = await prisma.parcel.create({
-      data: { ...req.body, code, weight: parseFloat(req.body.weight||"0"), quantity: parseInt(req.body.quantity||"1"), status:"PENDING" },
+      data: { ...safeData, code, weight: parseFloat(req.body.weight||"0"), quantity: parseInt(req.body.quantity||"1"), status:"PENDING" },
     });
     const who = `${req.user.name||''} ${req.user.surname||''}`.trim() || req.user.email;
     await logAction({ entityType:'parcel', entityId:newParcel.id, action:'create', newValue:{code:newParcel.code,status:'PENDING'}, performedBy:req.user.id, performedByName:who, parcelId:newParcel.id });
@@ -235,8 +279,13 @@ router.post("/bulk", authenticateToken, csrfProtection, async (req, res) => {
         seenTracking.add(numeroTracking);
       }
 
+      const safeItem = BULK_ALLOWED_FIELDS.reduce((acc, key) => {
+        if (item[key] !== undefined) acc[key] = item[key];
+        return acc;
+      }, {});
+
       data.push({
-        ...item,
+        ...safeItem,
         code: generateParcelCode(),
         weight: item.weight ? parseFloat(item.weight) || 0 : 0,
         quantity: item.quantity ? parseInt(item.quantity) || 1 : 1,
@@ -259,12 +308,32 @@ router.post("/bulk", authenticateToken, csrfProtection, async (req, res) => {
 });
 
 // ─── PUT (full update) ────────────────────────────────────────────────────
+// Allowlist of fields that can be updated via PUT
+const PARCEL_UPDATABLE_FIELDS = [
+  'description', 'recipientName', 'recipientPhone', 'recipientAddress',
+  'recipientCity', 'recipientProvince', 'recipientZip', 'recipientPaese',
+  'recipientEmail', 'senderName', 'senderPhone', 'senderAddress',
+  'senderCity', 'senderProvince', 'senderZip', 'senderPaese', 'senderEmail',
+  'weight', 'quantity', 'dimensions', 'trackingNotes', 'routeOrder',
+  'corriere', 'servizioSpedizione', 'deliveryExperience',
+  'tipoContenuto', 'valoreDichiarato', 'unitaPeso', 'unitaDimensioni',
+  'istruzioniSpeciali', 'firmaRichiesta', 'assicurazione',
+  'etichettaResoPrepagata', 'carrierPickup',
+  'dataRitiroPrevista', 'dataConsegnaStimata',
+];
+
 router.put("/:id", authenticateToken, csrfProtection, validateId, async (req, res) => {
   const id = parseInt(req.params.id);
   try {
-    const updated = await prisma.parcel.update({ where:{ id }, data:req.body });
+    // Only allow whitelisted fields — prevents mass assignment
+    const safeData = {};
+    for (const key of PARCEL_UPDATABLE_FIELDS) {
+      if (req.body[key] !== undefined) safeData[key] = req.body[key];
+    }
+
+    const updated = await prisma.parcel.update({ where:{ id }, data:safeData });
     const who = `${req.user.name||''} ${req.user.surname||''}`.trim() || req.user.email;
-    await logAction({ entityType:'parcel', entityId:id, action:'update', newValue:req.body, performedBy:req.user.id, performedByName:who, parcelId:id });
+    await logAction({ entityType:'parcel', entityId:id, action:'update', newValue:safeData, performedBy:req.user.id, performedByName:who, parcelId:id });
     res.json(updated);
   } catch (err) {
     logger.error("Errore aggiornamento pacco", { error: err.message });
@@ -336,7 +405,7 @@ router.patch("/:id/status", authenticateToken, csrfProtection, validateId, async
 });
 
 // ─── PUT /mark-delivered — driver confirms delivery (photo + signature) ───
-router.put("/:id/mark-delivered", authenticateToken, validateId, uploadDelivery.fields([
+router.put("/:id/mark-delivered", authenticateToken, csrfProtection, validateId, uploadDelivery.fields([
   { name:'photo', maxCount:1 }, { name:'signature', maxCount:1 },
 ]), async (req, res) => {
   try {
@@ -360,6 +429,19 @@ router.put("/:id/mark-delivered", authenticateToken, validateId, uploadDelivery.
     try { locationParsed = location ? JSON.parse(location) : null; } catch {}
 
     const base = process.env.BASE_URL || 'http://localhost:3000';
+
+    // Validate uploaded files are real images (magic bytes)
+    const uploadedFiles = [...(req.files?.photo || []), ...(req.files?.signature || [])];
+    for (const file of uploadedFiles) {
+      if (!validateImageMagic(file.path)) {
+        // Delete invalid files
+        for (const f of uploadedFiles) {
+          try { fs.unlinkSync(f.path); } catch {}
+        }
+        return res.status(400).json({ error: 'Il file caricato non è un\'immagine valida' });
+      }
+    }
+
     const photoUrl = req.files?.photo?.[0] ? `${base}/uploads/deliveries/${req.files.photo[0].filename}` : null;
     const signatureUrl = req.files?.signature?.[0] ? `${base}/uploads/deliveries/${req.files.signature[0].filename}` : null;
 
@@ -393,7 +475,7 @@ router.post("/auto-assign", authenticateToken, csrfProtection, requireAdmin, asy
   try {
     const pendingParcels = await prisma.parcel.findMany({ where:{ status:'PENDING', waybillId:null } });
     const activeRoutes = await prisma.route.findMany({
-      where:{ status:{ in:['planned','active','in_progress'] } },
+      where:{ status:{ in:['planned','assigned','in_transit'] } },
       include:{ waybills:{ include:{ parcels:true } } },
     });
 

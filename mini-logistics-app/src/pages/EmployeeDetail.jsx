@@ -57,13 +57,12 @@ export default function EmployeeDetail() {
 
         // Carica storico rotte del dipendente
         try {
-          const routesRes = await fetch(`${API_URL}/api/routes`, {
+          const routesRes = await fetch(`${API_URL}/api/routes?driverId=${id}`, {
             headers: { Authorization: `Bearer ${token}` },
           });
           if (routesRes.ok) {
-            const allRoutes = await routesRes.json();
-            const driverRoutes = allRoutes.filter(r => r.driverId === parseInt(id));
-            setRouteHistory(driverRoutes);
+            const routesJson = await routesRes.json();
+            setRouteHistory(routesJson.data || []);
           }
         } catch (err) {
           console.log("Storico rotte non disponibile");
@@ -85,6 +84,7 @@ export default function EmployeeDetail() {
     try {
       setUploading(true);
       const token = localStorage.getItem("token");
+      const csrf = await ensureCsrfToken();
       const formData = new FormData();
       formData.append("file", file);
       formData.append("userId", id);
@@ -92,7 +92,7 @@ export default function EmployeeDetail() {
 
       const response = await fetch(`${API_URL}/api/employee-docs`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, 'X-CSRF-Token': csrf },
         body: formData,
       });
 
@@ -375,11 +375,11 @@ export default function EmployeeDetail() {
                       <div className="grid grid-cols-2 gap-4 text-sm">
                         <div>
                           <span className="text-slate-600">Chilometri</span>
-                          <p className="font-semibold text-slate-900">{vehicle.mileage}</p>
+                          <p className="font-semibold text-slate-900">{vehicle.total_km?.toLocaleString() || 0} km</p>
                         </div>
                         <div>
-                          <span className="text-slate-600">Assegnato</span>
-                          <p className="font-semibold text-slate-900">Dal 2023</p>
+                          <span className="text-slate-600">Stato</span>
+                          <p className="font-semibold text-slate-900">{vehicle.status || '—'}</p>
                         </div>
                       </div>
                     </div>

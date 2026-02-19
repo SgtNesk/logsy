@@ -70,7 +70,7 @@ export default function UsersAdmin() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Errore durante il fetch veicoli");
-      setVehicles(data);
+      setVehicles(data.data || []);
     } catch (err) {
       console.error("Errore fetch veicoli:", err);
     }

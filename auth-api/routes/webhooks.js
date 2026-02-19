@@ -11,11 +11,12 @@
 const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
-const { PrismaClient } = require('@prisma/client');
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
-const { dispatch } = require('../services/webhookService');
+const { csrfProtection } = require('../middleware/csrf');
+const { dispatch, validateWebhookUrl } = require('../services/webhookService');
+const { logger } = require('../middleware/logger');
 
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 const SUPPORTED_EVENTS = [
   'parcel.created', 'parcel.status_changed', 'parcel.delivered',
@@ -30,10 +31,14 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // POST /api/webhooks
-router.post('/', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/', authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   const { url, events, description, secret } = req.body;
   if (!url) return res.status(400).json({ error: 'url obbligatorio' });
-  try { new URL(url); } catch { return res.status(400).json({ error: 'url non valido' }); }
+
+  // SSRF check
+  try { await validateWebhookUrl(url); } catch (e) {
+    return res.status(400).json({ error: e.message });
+  }
 
   const invalidEvents = (events || []).filter((e) => !SUPPORTED_EVENTS.includes(e));
   if (invalidEvents.length > 0)
@@ -51,9 +56,15 @@ router.post('/', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // PUT /api/webhooks/:id
-router.put('/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.put('/:id', authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   const id = parseInt(req.params.id);
   const { url, events, description, active } = req.body;
+  // SSRF check on URL update
+  if (url) {
+    try { await validateWebhookUrl(url); } catch (e) {
+      return res.status(400).json({ error: e.message });
+    }
+  }
   try {
     const updated = await prisma.webhook.update({
       where: { id },
@@ -66,7 +77,7 @@ router.put('/:id', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // DELETE /api/webhooks/:id
-router.delete('/:id', authenticateToken, requireAdmin, async (req, res) => {
+router.delete('/:id', authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
     await prisma.webhook.delete({ where: { id: parseInt(req.params.id) } });
     res.json({ message: 'Webhook eliminato' });
@@ -86,7 +97,7 @@ router.get('/:id/logs', authenticateToken, requireAdmin, async (req, res) => {
 });
 
 // POST /api/webhooks/:id/test
-router.post('/:id/test', authenticateToken, requireAdmin, async (req, res) => {
+router.post('/:id/test', authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
     const hook = await prisma.webhook.findUnique({ where: { id: parseInt(req.params.id) } });
     if (!hook) return res.status(404).json({ error: 'Webhook non trovato' });
@@ -95,7 +106,8 @@ router.post('/:id/test', authenticateToken, requireAdmin, async (req, res) => {
     dispatch('parcel.test', payload).catch(() => {});
     res.json({ message: 'Test inviato (asincrono)' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    logger.error('Webhook test error', { error: err.message });
+    res.status(500).json({ error: 'Errore interno' });
   }
 });
 

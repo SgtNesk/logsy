@@ -4,31 +4,34 @@ services:
   db:
     image: postgres:15-alpine
     container_name: logsy_db
-    ports:
-      - "5433:5432"
+    # DB NOT exposed to host — access only via internal Docker network
+    expose:
+      - "5432"
     environment:
       POSTGRES_DB: logistics
-      POSTGRES_USER: logistics_user
-      POSTGRES_PASSWORD: strongpass
+      POSTGRES_USER: ${POSTGRES_USER:-logistics_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  # Adminer ONLY in development — remove or protect in production
   adminer:
     image: adminer
     container_name: logsy_adminer
+    profiles: ["dev"]
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
     depends_on:
       - db
 
   mini_redis_cache:
     image: redis:7-alpine
     container_name: logsy_redis
-    ports:
-      - "6379:6379"
+    expose:
+      - "6379"
     volumes:
       - redis_data:/data
-    command: redis-server --appendonly yes
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-changeme_redis}
     networks:
       - default
 
@@ -38,10 +41,10 @@ services:
     ports:
       - "3000:3000"
     environment:
-      DATABASE_URL: postgresql://logistics_user:strongpass@db:5432/logistics
-      JWT_SECRET: logsy_secret_key_2026
+      DATABASE_URL: postgresql://${POSTGRES_USER:-logistics_user}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/logistics
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       PORT: 3000
-      REDIS_URL: redis://mini_redis_cache:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD:-changeme_redis}@mini_redis_cache:6379
     volumes:
       - ./auth-api/uploads:/app/uploads
     depends_on:
@@ -62,7 +65,7 @@ services:
     ports:
       - "3001:80"
     environment:
-      VITE_API_URL: http://api:3000
+      VITE_API_URL: http://auth_api:3000
     depends_on:
       - auth_api
 

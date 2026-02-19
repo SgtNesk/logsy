@@ -31,7 +31,7 @@ export default function Employees() {
       if (roleFilter) params.append("role", roleFilter);
       if (statusFilter) params.append("status", statusFilter);
 
-      const response = await fetch(`${API_URL}/api/users?${params}`, {
+      const response = await fetch(`${API_URL}/api/employees?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
 

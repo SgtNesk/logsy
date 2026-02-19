@@ -92,9 +92,9 @@ export default function Warehouse() {
 
   const fetchDrivers = async () => {
     try {
-      const res  = await fetch(`${API_URL}/api/users`, { headers: { Authorization: `Bearer ${token}` } });
+      const res  = await fetch(`${API_URL}/api/users/drivers`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await res.json();
-      if (res.ok) setDrivers(data.filter(u => u.role?.name?.toLowerCase() === "driver"));
+      if (res.ok) setDrivers(Array.isArray(data) ? data : []);
     } catch {}
   };
 

@@ -1,17 +1,17 @@
 const express = require('express');
-const { authenticateToken } = require('../middleware/auth');
-const { PrismaClient } = require('@prisma/client');
+const { authenticateToken, requireAdminOrDispatcher } = require('../middleware/auth');
 const { logger } = require('../middleware/logger');
 
 const router = express.Router();
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 /**
  * GET /api/reports/summary
  * KPI aggregati per il periodo selezionato
+ * Solo admin e dispatcher possono accedere
  * Query params: from, to
  */
-router.get('/summary', authenticateToken, async (req, res) => {
+router.get('/summary', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
     const from = req.query.from ? new Date(req.query.from) : new Date(Date.now() - 7 * 86400000);
     const to = req.query.to ? new Date(req.query.to + 'T23:59:59') : new Date();
@@ -50,7 +50,7 @@ router.get('/summary', authenticateToken, async (req, res) => {
  * GET /api/reports/deliveries-per-day
  * Consegne e ritardi per giorno nel periodo
  */
-router.get('/deliveries-per-day', authenticateToken, async (req, res) => {
+router.get('/deliveries-per-day', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
     const from = req.query.from ? new Date(req.query.from) : new Date(Date.now() - 7 * 86400000);
     const to = req.query.to ? new Date(req.query.to + 'T23:59:59') : new Date();
@@ -87,7 +87,7 @@ router.get('/deliveries-per-day', authenticateToken, async (req, res) => {
  * GET /api/reports/driver-performance
  * Performance dei driver nel periodo
  */
-router.get('/driver-performance', authenticateToken, async (req, res) => {
+router.get('/driver-performance', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
     const from = req.query.from ? new Date(req.query.from) : new Date(Date.now() - 30 * 86400000);
     const to = req.query.to ? new Date(req.query.to + 'T23:59:59') : new Date();
@@ -142,7 +142,7 @@ router.get('/driver-performance', authenticateToken, async (req, res) => {
  * GET /api/reports/vehicle-km
  * Km e carburante per veicolo
  */
-router.get('/vehicle-km', authenticateToken, async (req, res) => {
+router.get('/vehicle-km', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
     const from = req.query.from ? new Date(req.query.from) : new Date(Date.now() - 30 * 86400000);
     const to = req.query.to ? new Date(req.query.to + 'T23:59:59') : new Date();
@@ -175,7 +175,7 @@ router.get('/vehicle-km', authenticateToken, async (req, res) => {
  * GET /api/reports/fuel-per-day
  * Consumo carburante giornaliero
  */
-router.get('/fuel-per-day', authenticateToken, async (req, res) => {
+router.get('/fuel-per-day', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
     const from = req.query.from ? new Date(req.query.from) : new Date(Date.now() - 7 * 86400000);
     const to = req.query.to ? new Date(req.query.to + 'T23:59:59') : new Date();

@@ -1,29 +1,39 @@
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client');
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
 const { validateId } = require('../middleware/validation');
 const { csrfProtection } = require('../middleware/csrf');
 const { logger } = require('../middleware/logger');
 
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
-// 📋 GET /api/maintenance - Lista tutte le manutenzioni (opzionale filtro per veicolo)
+const MAX_PAGE_SIZE = 200;
+const DEFAULT_PAGE_SIZE = 100;
+
+// 📋 GET /api/maintenance - Lista tutte le manutenzioni (paginazione + filtro veicolo)
 router.get('/', authenticateToken, async (req, res) => {
   try {
     const { vehicleId } = req.query;
-    
-    const maintenances = await prisma.maintenance.findMany({
-      where: vehicleId ? { vehicleId: parseInt(vehicleId) } : {},
-      include: {
-        vehicle: {
-          select: { id: true, plate: true, model: true }
-        }
-      },
-      orderBy: { date: 'desc' }
-    });
+    const page = Math.max(parseInt(req.query.page || '1', 10), 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit || `${DEFAULT_PAGE_SIZE}`, 10), 1), MAX_PAGE_SIZE);
+    const where = vehicleId ? { vehicleId: parseInt(vehicleId) } : {};
 
-    res.json(maintenances);
+    const [total, maintenances] = await prisma.$transaction([
+      prisma.maintenance.count({ where }),
+      prisma.maintenance.findMany({
+        where,
+        include: {
+          vehicle: {
+            select: { id: true, plate: true, model: true }
+          }
+        },
+        orderBy: { date: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+
+    res.json({ data: maintenances, total, page, limit });
   } catch (error) {
     logger.error('Error fetching maintenances', { error: error.message, stack: error.stack });
     res.status(500).json({ error: 'Errore nel recupero manutenzioni' });
@@ -63,18 +73,28 @@ router.post('/', authenticateToken, requireAdmin, csrfProtection, async (req, re
       return res.status(400).json({ error: 'Campi obbligatori mancanti' });
     }
 
+    const parsedVehicleId = parseInt(vehicleId);
+    const parsedCost = parseFloat(cost);
+
+    if (!Number.isFinite(parsedVehicleId) || parsedVehicleId <= 0) {
+      return res.status(400).json({ error: 'vehicleId non valido' });
+    }
+    if (!Number.isFinite(parsedCost) || parsedCost < 0) {
+      return res.status(400).json({ error: 'cost deve essere un numero valido >= 0' });
+    }
+
     // Verifica veicolo esiste
-    const vehicle = await prisma.vehicle.findUnique({ where: { id: parseInt(vehicleId) } });
+    const vehicle = await prisma.vehicle.findUnique({ where: { id: parsedVehicleId } });
     if (!vehicle) {
       return res.status(404).json({ error: 'Veicolo non trovato' });
     }
 
     const maintenance = await prisma.maintenance.create({
       data: {
-        vehicleId: parseInt(vehicleId),
+        vehicleId: parsedVehicleId,
         date: new Date(date),
         description,
-        cost: parseFloat(cost),
+        cost: parsedCost,
         workshop
       },
       include: {
@@ -100,7 +120,11 @@ router.patch('/:id', authenticateToken, requireAdmin, csrfProtection, validateId
     const updateData = {};
     if (date) updateData.date = new Date(date);
     if (description) updateData.description = description;
-    if (cost) updateData.cost = parseFloat(cost);
+    if (cost !== undefined) {
+      const v = parseFloat(cost);
+      if (!Number.isFinite(v) || v < 0) return res.status(400).json({ error: 'cost deve essere un numero valido >= 0' });
+      updateData.cost = v;
+    }
     if (workshop) updateData.workshop = workshop;
 
     const maintenance = await prisma.maintenance.update({

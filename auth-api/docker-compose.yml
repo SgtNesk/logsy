@@ -4,8 +4,8 @@ auth-api:
   ports:
     - "3000:3000"
   environment:
-    - DATABASE_URL=postgresql://logistics_user:strongpass@db:5433/logistics
-    - JWT_SECRET=supersecretjwt
+    - DATABASE_URL=postgresql://${POSTGRES_USER:-logistics_user}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/logistics
+    - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in .env}
   depends_on:
     - postgres
   networks:

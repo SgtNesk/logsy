@@ -1,10 +1,9 @@
 // services/notificationService.js
 // Centralized service: creates DB notification + emits Socket.io event
 
-const { PrismaClient } = require('@prisma/client');
 const { logger } = require('../middleware/logger');
 
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 /**
  * Create a notification in DB and push via Socket.io to the target user's room.

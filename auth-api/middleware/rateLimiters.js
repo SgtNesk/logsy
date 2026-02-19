@@ -65,6 +65,16 @@ const endpointLimiters = {
     legacyHeaders: false,
     message: 'Too many password change attempts, please try again tomorrow',
     keyGenerator: (req) => req.user?.id || req.ip
+  }),
+
+  // Rate limit for public tracking endpoint (anti-enumeration)
+  tracking: rateLimit({
+    windowMs: 60 * 1000, // 1 minute
+    max: isDevelopment ? 60 : 15, // 15 req/min in production
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: 'Troppe richieste di tracking, riprova tra poco',
+    keyGenerator: (req) => req.ip || req.connection.remoteAddress
   })
 };
 

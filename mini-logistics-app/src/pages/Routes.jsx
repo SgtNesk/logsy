@@ -130,9 +130,9 @@ export default function Routes() {
                   </span>
                 </td>
                 <td>
-                  {route.vehicle?.user ? (
+                  {route.driver ? (
                     <span className="text-sm">
-                      {route.vehicle.user.name} {route.vehicle.user.surname}
+                      {route.driver.name} {route.driver.surname}
                     </span>
                   ) : (
                     <span className="text-gray-400 text-sm">Non assegnato</span>

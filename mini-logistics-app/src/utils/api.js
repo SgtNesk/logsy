@@ -65,7 +65,7 @@ export const fetchWithAuth = async (endpoint, options = {}) => {
     ...options.headers
   };
   
-  const response = await fetch(url, { ...options, headers });
+  const response = await fetch(url, { ...options, headers, credentials: 'include' });
   
   if (response.status === 401) {
     localStorage.removeItem('token');
@@ -74,12 +74,13 @@ export const fetchWithAuth = async (endpoint, options = {}) => {
     throw new Error('Unauthorized');
   }
   
-  // If CSRF token is invalid, try to refresh it once
+  // If CSRF token is invalid, refresh and retry once
   if (response.status === 403) {
     const errorData = await response.json().catch(() => ({}));
-    if (errorData.error === 'CSRF token invalido') {
+    if (errorData.error === 'CSRF token validation failed') {
       await fetchCSRFToken();
-      // Optionally retry the request once with new token
+      const retryHeaders = { ...getAuthHeaders(), ...options.headers };
+      return fetch(url, { ...options, headers: retryHeaders, credentials: 'include' });
     }
   }
   

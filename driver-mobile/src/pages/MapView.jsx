@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { fetchAPI } from '../utils/api';
+import { useParcels } from '../context/ParcelsContext';
 import BottomNav from '../components/BottomNav';
 
 // Leaflet CSS
@@ -45,7 +45,7 @@ function driverIcon() {
 }
 
 export default function MapView() {
-  const [parcels, setParcels] = useState([]);
+  const { parcels } = useParcels();
   const [position, setPosition] = useState(null);
   const [selected, setSelected] = useState(null);
   const [geoCoords, setGeoCoords] = useState({}); // parcel.code → [lat, lng]
@@ -78,10 +78,6 @@ export default function MapView() {
   }, []);
 
   useEffect(() => {
-    fetchAPI('/api/parcels/my-deliveries')
-      .then(r => r.json())
-      .then(d => setParcels(d.parcels || []));
-
     if ('geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
         p => setPosition([p.coords.latitude, p.coords.longitude]),

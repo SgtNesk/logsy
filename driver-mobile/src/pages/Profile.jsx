@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { fetchAPI } from '../utils/api';
+import { useParcels } from '../context/ParcelsContext';
 import BottomNav from '../components/BottomNav';
 
 function StatCard({ value, label, colorClass }) {
@@ -13,8 +13,7 @@ function StatCard({ value, label, colorClass }) {
 }
 
 export default function Profile() {
-  const [parcels, setParcels] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { parcels, loading } = useParcels();
   const navigate = useNavigate();
 
   const name    = localStorage.getItem('userName') || '';

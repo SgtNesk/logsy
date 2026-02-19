@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { fetchAPI, getAuthHeaders, API_URL } from '../utils/api';
+import { fetchAPI, getAuthHeaders, API_URL, getCsrf } from '../utils/api';
 import { emitParcelUpdate } from '../utils/socket';
+import { useParcels } from '../context/ParcelsContext';
 
 const STATUS_FLOW   = ['PENDING','ASSIGNED','PICKED_UP','IN_TRANSIT','DELIVERED'];
 const STATUS_LABELS = {
@@ -93,8 +94,9 @@ export default function DeliveryStatus() {
   const { id } = useParams();
   const navigate = useNavigate();
 
+  const { parcels: allParcels, fetchParcels: ctxFetch } = useParcels();
+
   const [parcel, setParcel]     = useState(null);
-  const [allParcels, setAll]    = useState([]);
   const [location, setLocation] = useState(null);
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState('');
@@ -119,7 +121,7 @@ export default function DeliveryStatus() {
   // Status override
   const [statusOverride, setStatusOverride] = useState('DELIVERED');
 
-  useEffect(() => { fetchParcel(); fetchAll(); getLocation(); }, [id]);
+  useEffect(() => { fetchParcel(); getLocation(); }, [id]);
   useEffect(() => { if (step === 'scan_check') setTimeout(() => scanRef.current?.focus(), 200); }, [step]);
 
   const fetchParcel = async () => {
@@ -130,14 +132,6 @@ export default function DeliveryStatus() {
     } catch { setError('Impossibile caricare il pacco.'); }
   };
 
-  const fetchAll = async () => {
-    try {
-      const r = await fetchAPI('/api/parcels/my-deliveries');
-      const d = await r.json();
-      setAll(d.parcels || []);
-    } catch {}
-  };
-
   const getLocation = () => {
     navigator.geolocation?.getCurrentPosition(
       p => setLocation({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
@@ -145,19 +139,11 @@ export default function DeliveryStatus() {
     );
   };
 
-  const getCsrf = async () => {
-    const r = await fetchAPI('/api/auth/csrf-token');
-    const { csrfToken } = await r.json();
-    return csrfToken;
-  };
-
   const advanceStatus = async (newStatus) => {
     setLoading(true); setError('');
     try {
-      const csrf = await getCsrf();
       const r = await fetchAPI(`/api/parcels/${id}/status`, {
         method: 'PATCH',
-        headers: { ...getAuthHeaders(), 'Content-Type':'application/json', 'X-CSRF-Token': csrf },
         body: JSON.stringify({ status: newStatus }),
       });
       if (!r.ok) { const d = await r.json(); throw new Error(d.error || 'Errore'); }
@@ -218,11 +204,30 @@ export default function DeliveryStatus() {
       if (location) form.append('location', JSON.stringify(location));
 
       const token = localStorage.getItem('token');
+      const csrf = await getCsrf();
       const r = await fetch(`${API_URL}/api/parcels/${id}/mark-delivered`, {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, 'X-CSRF-Token': csrf },
+        credentials: 'include',
         body: form,
       });
+      if (r.status === 401) { localStorage.removeItem('token'); window.location.href = '/login'; return; }
+      if (r.status === 403) {
+        // CSRF expired — retry once
+        const { refreshCsrf } = await import('../utils/api.js');
+        const newCsrf = await refreshCsrf();
+        const retry = await fetch(`${API_URL}/api/parcels/${id}/mark-delivered`, {
+          method: 'PUT',
+          headers: { Authorization: `Bearer ${token}`, 'X-CSRF-Token': newCsrf },
+          credentials: 'include',
+          body: form,
+        });
+        if (retry.status === 401) { localStorage.removeItem('token'); window.location.href = '/login'; return; }
+        if (!retry.ok) { const d = await retry.json(); throw new Error(d.error || 'Errore'); }
+        emitParcelUpdate(id, 'DELIVERED', location);
+        setStep('done');
+        return;
+      }
       if (!r.ok) { const d = await r.json(); throw new Error(d.error || 'Errore'); }
       emitParcelUpdate(id, 'DELIVERED', location);
       setStep('done');
@@ -542,7 +547,7 @@ export default function DeliveryStatus() {
               {k === 'Telefono' ? (
                 <a href={`tel:${v}`} className="text-primary text-sm font-medium text-right">{v}</a>
               ) : (
-                <span className="text-white text-sm text-right font-mono={k === 'Codice' || k === 'Tracking'}">{v}</span>
+                <span className={`text-white text-sm text-right ${(k === 'Codice' || k === 'Tracking') ? 'font-mono' : ''}`}>{v}</span>
               )}
             </div>
           ))}

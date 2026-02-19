@@ -1,17 +1,17 @@
 // routes/docExpiry.js — Document expiry alerts
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requireAdminOrDispatcher } = require('../middleware/auth');
+const { csrfProtection } = require('../middleware/csrf');
 const { logger } = require('../middleware/logger');
 const { sendNotification, notifyAdmins } = require('../services/notificationService');
 
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 // GET /api/doc-expiry — list docs expiring within N days (default 30)
-router.get('/', authenticateToken, async (req, res) => {
+router.get('/', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
-    const days = parseInt(req.query.days || '30');
+    const days = Math.min(Math.max(parseInt(req.query.days || '30') || 30, 1), 365);
     const now = new Date();
     const threshold = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
 
@@ -62,8 +62,8 @@ router.get('/', authenticateToken, async (req, res) => {
   }
 });
 
-// POST /api/doc-expiry/check — trigger expiry check & send notifications
-router.post('/check', authenticateToken, async (req, res) => {
+// POST /api/doc-expiry/check — trigger expiry check & send notifications (admin only)
+router.post('/check', authenticateToken, csrfProtection, requireAdminOrDispatcher, async (req, res) => {
   try {
     const now = new Date();
     const thresholds = [7, 15, 30]; // days

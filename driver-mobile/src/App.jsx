@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Outlet } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import Login from './pages/Login';
 import DeliveryApp from './pages/DeliveryApp';
@@ -7,6 +7,11 @@ import RouteOverview from './pages/RouteOverview';
 import MapView from './pages/MapView';
 import Profile from './pages/Profile';
 import RequireAuth from './components/RequireAuth';
+import { ParcelsProvider } from './context/ParcelsContext';
+
+function ParcelsLayout() {
+  return <ParcelsProvider><Outlet /></ParcelsProvider>;
+}
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -33,11 +38,13 @@ export default function App() {
         <Route path="/login" element={<Login />} />
 
         <Route element={<RequireAuth />}>
-          <Route path="/"        element={<DeliveryApp />} />
-          <Route path="/delivery/:id" element={<DeliveryStatus />} />
-          <Route path="/route"   element={<RouteOverview />} />
-          <Route path="/map"     element={<MapView />} />
-          <Route path="/profile" element={<Profile />} />
+          <Route element={<ParcelsLayout />}>
+            <Route path="/"             element={<DeliveryApp />} />
+            <Route path="/delivery/:id" element={<DeliveryStatus />} />
+            <Route path="/route"        element={<RouteOverview />} />
+            <Route path="/map"          element={<MapView />} />
+            <Route path="/profile"      element={<Profile />} />
+          </Route>
         </Route>
       </Routes>
     </Router>

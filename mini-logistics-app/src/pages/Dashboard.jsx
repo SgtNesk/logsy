@@ -303,7 +303,7 @@ export default function Dashboard() {
                     <li key={r.id} className="flex items-center justify-between gap-2 border-b border-base-200 pb-2 last:border-0">
                       <div>
                         <p className="text-sm font-semibold">Rotta #{r.id}</p>
-                        <p className="text-xs text-slate-400">{r.assignedDriver?.name || "—"}</p>
+                        <p className="text-xs text-slate-400">{r.driver?.name || "—"}</p>
                       </div>
                       <span className={`badge badge-sm ${STATUS_BADGE[r.status] || "badge-ghost"}`}>{r.status}</span>
                     </li>
@@ -347,7 +347,7 @@ export default function Dashboard() {
                         <p className="text-sm font-bold font-mono">{v.plate}</p>
                         <p className="text-xs text-slate-400">{v.model}</p>
                       </div>
-                      <span className="text-xs text-success font-semibold">📍 {v.currentKm || 0} km</span>
+                      <span className="text-xs text-success font-semibold">📍 {v.total_km?.toLocaleString() || 0} km</span>
                     </li>
                   ))}
                 </ul>
@@ -367,9 +367,9 @@ export default function Dashboard() {
                 <tbody>
                   {recentDocuments.map((doc, i) => (
                     <tr key={i} className="hover">
-                      <td>{doc.documentType}</td>
-                      <td>{doc.vehicle?.plate || doc.employee?.name || "N/A"}</td>
-                      <td>{doc.expiryDate ? new Date(doc.expiryDate).toLocaleDateString("it-IT") : "—"}</td>
+                      <td>{doc.type || doc.name}</td>
+                      <td>{doc.vehicle?.plate || doc.user?.name || "N/A"}</td>
+                      <td>{doc.expiresAt ? new Date(doc.expiresAt).toLocaleDateString("it-IT") : "—"}</td>
                     </tr>
                   ))}
                 </tbody>

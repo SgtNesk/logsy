@@ -32,24 +32,46 @@ function getTransporter() {
 const FROM = process.env.SMTP_FROM || 'Logsy <noreply@logsy.it>';
 const APP_URL = process.env.APP_URL || 'http://localhost:8080';
 
+// ─── Sanitisation helpers ────────────────────────────────────────────────────
+
+/** Strip CR/LF to prevent SMTP header injection */
+function sanitizeHeader(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\r\n]+/g, ' ').trim();
+}
+
+/** Validate email address format (basic) */
+function isValidEmail(email) {
+  return typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
 // ─── Core send ───────────────────────────────────────────────────────────────
 async function sendEmail({ to, subject, html, text }) {
   if (!to) return;
 
+  // Sanitize inputs against header injection
+  const safeTo = sanitizeHeader(to);
+  const safeSubject = sanitizeHeader(subject);
+
+  if (!isValidEmail(safeTo)) {
+    logger.warn('📧 Invalid email address, skipping', { to: safeTo });
+    return;
+  }
+
   const t = getTransporter();
   if (!t) {
     // Dev fallback: structured console log
-    logger.info('📧 [EMAIL DEV] Would send email', { to, subject });
-    console.log(`\n📧 EMAIL →  To: ${to}\n   Subject: ${subject}\n   ${text?.slice(0, 200) || ''}\n`);
+    logger.info('📧 [EMAIL DEV] Would send email', { to: safeTo, subject: safeSubject });
+    console.log(`\n📧 EMAIL →  To: ${safeTo}\n   Subject: ${safeSubject}\n   ${text?.slice(0, 200) || ''}\n`);
     return;
   }
 
   try {
-    await t.sendMail({ from: FROM, to, subject, html, text });
-    logger.info('📧 Email sent', { to, subject });
+    await t.sendMail({ from: FROM, to: safeTo, subject: safeSubject, html, text });
+    logger.info('📧 Email sent', { to: safeTo, subject: safeSubject });
   } catch (err) {
     // Never throw — email is non-blocking
-    logger.error('📧 Email send failed', { to, subject, error: err.message });
+    logger.error('📧 Email send failed', { to: safeTo, subject: safeSubject, error: err.message });
   }
 }
 

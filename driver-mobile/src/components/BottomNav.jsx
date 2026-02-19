@@ -20,7 +20,7 @@ export default function BottomNav() {
             <button
               key={path}
               onClick={() => navigate(path)}
-              className={`flex-1 flex flex-col items-center py-2 gap-0.5 transition-colors ${
+              className={`flex-1 flex flex-col items-center py-2 gap-0.5 transition-colors relative ${
                 active ? 'text-primary' : 'text-slate-500 hover:text-slate-300'
               }`}
             >

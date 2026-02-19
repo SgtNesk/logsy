@@ -7,11 +7,13 @@ let socket = null;
 export const initSocket = () => {
   if (socket?.connected) return socket;
 
+  const token = localStorage.getItem('token');
   socket = io(API_URL || window.location.origin, {
     reconnection: true,
     reconnectionDelay: 1000,
     reconnectionDelayMax: 5000,
     reconnectionAttempts: 5,
+    auth: { token },
   });
 
   socket.on('connect', () => {

@@ -6,6 +6,7 @@ import { API_URL } from "../utils/api";
 const STATUS_LABELS = {
   PENDING: "In attesa",
   ASSIGNED: "Assegnato",
+  PICKED_UP: "Ritirato",
   IN_TRANSIT: "In transito",
   DELIVERED: "Consegnato",
   FAILED: "Non consegnato",
@@ -15,13 +16,14 @@ const STATUS_LABELS = {
 const STATUS_COLOR = {
   PENDING: "bg-yellow-100 text-yellow-800 border-yellow-200",
   ASSIGNED: "bg-blue-100 text-blue-800 border-blue-200",
+  PICKED_UP: "bg-cyan-100 text-cyan-800 border-cyan-200",
   IN_TRANSIT: "bg-indigo-100 text-indigo-800 border-indigo-200",
   DELIVERED: "bg-green-100 text-green-800 border-green-200",
   FAILED: "bg-red-100 text-red-800 border-red-200",
   RETURNED: "bg-gray-100 text-gray-800 border-gray-200",
 };
 
-const STEPS = ["PENDING", "ASSIGNED", "IN_TRANSIT", "DELIVERED"];
+const STEPS = ["PENDING", "ASSIGNED", "PICKED_UP", "IN_TRANSIT", "DELIVERED"];
 
 function StepBar({ status }) {
   const idx = STEPS.indexOf(status);
@@ -80,7 +82,9 @@ export default function Tracking() {
     setError("");
     setParcel(null);
     try {
-      const res = await fetch(`${API_URL ?? ""}/api/parcels/public/tracking/${encodeURIComponent(q)}`);
+      const res = await fetch(`${API_URL ?? ""}/tracking/${encodeURIComponent(q)}`, {
+        headers: { Accept: 'application/json' },
+      });
       if (res.status === 404) {
         setError("Nessun pacco trovato con questo codice.");
         return;

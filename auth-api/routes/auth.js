@@ -3,8 +3,7 @@ const router = express.Router();
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 const { validateLogin, validateRegister } = require('../middleware/validation');
 const { logger, auditLog } = require('../middleware/logger');
@@ -28,13 +27,14 @@ router.post('/login', rateLimiters.login, validateLogin, async (req, res) => {
 
     if (!user) {
       logger.warn(`Login failed: user not found`, { email });
-      return res.status(401).json({ message: 'User not found' });
+      // Generic message to prevent user enumeration
+      return res.status(401).json({ message: 'Credenziali non valide' });
     }
 
     const match = await bcrypt.compare(password, user.password);
     if (!match) {
       logger.warn(`Login failed: invalid password`, { email });
-      return res.status(401).json({ message: 'Invalid password' });
+      return res.status(401).json({ message: 'Credenziali non valide' });
     }
 
     // payload minimale, e sicuro
@@ -50,8 +50,18 @@ router.post('/login', rateLimiters.login, validateLogin, async (req, res) => {
     );
     
     auditLog('USER_LOGIN', user.id, { email, roleId: user.roleId });
+
+    // Set JWT as httpOnly cookie (primary auth channel)
+    res.cookie('token', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 60 * 60 * 1000, // 1h — matches JWT expiry
+      path: '/'
+    });
+
     res.json({
-      token,
+      token, // still returned for Socket.io handshake
       user: {
         id: user.id,
         email: user.email,
@@ -67,8 +77,13 @@ router.post('/login', rateLimiters.login, validateLogin, async (req, res) => {
 });
 
 // REGISTRAZIONE
+// Default role ID for self-registration (Driver). Admin can promote users later.
+const DEFAULT_ROLE_ID = 2; // Driver
+
 router.post('/register', rateLimiters.register, validateRegister, async (req, res) => {
-  const { name, surname, email, password, roleId } = req.body; 
+  const { name, surname, email, password } = req.body;
+  // roleId is NEVER accepted from the client — always forced to Driver
+  const roleId = DEFAULT_ROLE_ID;
   try {
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
@@ -92,6 +107,12 @@ router.post('/register', rateLimiters.register, validateRegister, async (req, re
     logger.error("Registration error:", { error: err.message, stack: err.stack });
     res.status(500).json({ error: 'Errore interno al server' });
   }
+});
+
+// LOGOUT — clear httpOnly cookie
+router.post('/logout', (req, res) => {
+  res.clearCookie('token', { httpOnly: true, sameSite: 'strict', path: '/' });
+  res.json({ message: 'Logout effettuato' });
 });
 
 module.exports = router;

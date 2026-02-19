@@ -11,14 +11,52 @@ export const getAuthHeaders = () => {
   };
 };
 
+// Fetch CSRF token (cached per-session, refreshed when expired)
+let _csrfPromise = null;
+export const getCsrf = async () => {
+  if (!_csrfPromise) {
+    _csrfPromise = fetch(`${API_URL}/api/auth/csrf-token`, {
+      credentials: 'include',
+      headers: { ...(localStorage.getItem('token') && { Authorization: `Bearer ${localStorage.getItem('token')}` }) }
+    })
+      .then(r => r.json())
+      .then(d => d.csrfToken)
+      .catch(() => { _csrfPromise = null; return ''; });
+  }
+  return _csrfPromise;
+};
+// Force a fresh CSRF token (e.g. after a 403)
+export const refreshCsrf = () => { _csrfPromise = null; return getCsrf(); };
+
+const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
 export const fetchAPI = async (endpoint, options = {}) => {
   const url = `${API_URL}${endpoint}`;
+  const method = (options.method || 'GET').toUpperCase();
+
   const headers = {
     ...getAuthHeaders(),
     ...options.headers
   };
 
-  const response = await fetch(url, { ...options, headers });
+  // Auto-attach CSRF for mutating requests
+  if (MUTATING.has(method) && !headers['X-CSRF-Token']) {
+    headers['X-CSRF-Token'] = await getCsrf();
+  }
+
+  const response = await fetch(url, { ...options, headers, credentials: 'include' });
+
+  // 403 may mean CSRF expired → refresh and retry once
+  if (response.status === 403 && MUTATING.has(method)) {
+    const newCsrf = await refreshCsrf();
+    headers['X-CSRF-Token'] = newCsrf;
+    const retry = await fetch(url, { ...options, headers, credentials: 'include' });
+    if (retry.status === 401) {
+      localStorage.removeItem('token');
+      window.location.href = '/login';
+    }
+    return retry;
+  }
 
   if (response.status === 401) {
     localStorage.removeItem('token');

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { fetchAPI } from '../utils/api';
+import { useParcels } from '../context/ParcelsContext';
 import { initSocket, getSocket } from '../utils/socket';
 import BottomNav from '../components/BottomNav';
 
@@ -29,10 +29,18 @@ function filterParcels(parcels, filter) {
 }
 
 export default function DeliveryApp() {
-  const [parcels, setParcels]     = useState([]);
-  const [loading, setLoading]     = useState(true);
+  const { parcels: rawParcels, loading: ctxLoading, fetchParcels: ctxFetch } = useParcels();
   const [filter, setFilter]       = useState('todo');
   const [onlineStatus, setOnline] = useState(navigator.onLine);
+
+  // Sort parcels by status priority then route order
+  const parcels = [...rawParcels].sort((a, b) => {
+    const pa = STATUS_PRIORITY[a.status] ?? 9;
+    const pb = STATUS_PRIORITY[b.status] ?? 9;
+    if (pa !== pb) return pa - pb;
+    return (a.routeOrder ?? 99) - (b.routeOrder ?? 99);
+  });
+  const loading = ctxLoading;
 
   // ── QR scanner ──────────────────────────────────────────────────────────
   const [scanMode, setScanMode]   = useState(false);
@@ -43,36 +51,17 @@ export default function DeliveryApp() {
   const navigate    = useNavigate();
   const driverName  = localStorage.getItem('userName') || 'Driver';
 
-  const fetchParcels = useCallback(async () => {
-    setLoading(true);
-    try {
-      const r = await fetchAPI('/api/parcels/my-deliveries');
-      const d = await r.json();
-      const list = d.parcels || [];
-      list.sort((a, b) => {
-        const pa = STATUS_PRIORITY[a.status] ?? 9;
-        const pb = STATUS_PRIORITY[b.status] ?? 9;
-        if (pa !== pb) return pa - pb;
-        return (a.routeOrder ?? 99) - (b.routeOrder ?? 99);
-      });
-      setParcels(list);
-    } catch {}
-    setLoading(false);
-  }, []);
+  const fetchParcels = useCallback(() => ctxFetch(true), [ctxFetch]);
 
   useEffect(() => {
     initSocket();
-    fetchParcels();
     const onOnline  = () => setOnline(true);
     const onOffline = () => setOnline(false);
     window.addEventListener('online',  onOnline);
     window.addEventListener('offline', onOffline);
-    const socket = getSocket();
-    socket?.on('parcelUpdated', fetchParcels);
     return () => {
       window.removeEventListener('online',  onOnline);
       window.removeEventListener('offline', onOffline);
-      socket?.off('parcelUpdated', fetchParcels);
     };
   }, []);
 

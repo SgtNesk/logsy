@@ -2,6 +2,7 @@ node_modules
 npm-debug.log*
 .env
 .env.*
+.env.example
 .git
 .gitignore
 uploads/
@@ -11,3 +12,12 @@ coverage/
 .nyc_output
 logs/
 *.log
+Dockerfile
+docker-compose*.yml
+.dockerignore
+tests/
+__tests__/
+*.test.js
+*.spec.js
+.vscode/
+.idea/

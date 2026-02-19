@@ -4,14 +4,18 @@ const { authenticateToken, requireAdmin } = require('../middleware/auth');
 const { validateId, validatePlate, validateSearch, validateVehicle } = require('../middleware/validation');
 const { logger, auditLog } = require('../middleware/logger');
 const { csrfProtection } = require('../middleware/csrf');
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
-// 🚗 GET /api/vehicles - Lista veicoli con filtri
+const MAX_PAGE_SIZE = 200;
+const DEFAULT_PAGE_SIZE = 100;
+
+// 🚗 GET /api/vehicles - Lista veicoli con filtri e paginazione
 router.get('/', authenticateToken, async (req, res) => {
   try {
     const { status, search, sortBy = 'plate', sortOrder = 'asc' } = req.query;
-    
+    const page = Math.max(parseInt(req.query.page || '1', 10), 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit || `${DEFAULT_PAGE_SIZE}`, 10), 1), MAX_PAGE_SIZE);
+
     // Build filter
     const where = {};
     if (status) where.status = status;
@@ -27,18 +31,23 @@ router.get('/', authenticateToken, async (req, res) => {
       orderBy.plate = sortOrder.toLowerCase();
     }
 
-    const vehicles = await prisma.vehicle.findMany({
-      where,
-      orderBy,
-      include: {
-        assigned_user: {
-          select: { id: true, name: true, surname: true }
-        },
-        documents: true
-      }
-    });
+    const [total, vehicles] = await prisma.$transaction([
+      prisma.vehicle.count({ where }),
+      prisma.vehicle.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+        include: {
+          assigned_user: {
+            select: { id: true, name: true, surname: true }
+          },
+          documents: true
+        }
+      }),
+    ]);
 
-    res.json(vehicles);
+    res.json({ data: vehicles, total, page, limit });
   } catch (err) {
     logger.error('Errore lista veicoli', { error: err.message, stack: err.stack });
     res.status(500).json({ error: 'Errore nel recupero veicoli' });
@@ -114,17 +123,30 @@ router.get('/by-plate/:plate', authenticateToken, validatePlate, async (req, res
     const vehicle = await prisma.vehicle.findUnique({
       where: { plate },
       include: {
-        assigned_user: true,
+        assigned_user: {
+          select: {
+            id: true,
+            name: true,
+            surname: true,
+            email: true,
+          }
+        },
         documents: { orderBy: { createdAt: 'desc' } },
-        refuels: true,
-        maintenances: true,
-        fines: true,
-        routes: true
+        refuels: { orderBy: { date: 'desc' }, take: 10 },
+        maintenances: { orderBy: { date: 'desc' }, take: 10 },
+        fines: { orderBy: { date: 'desc' }, take: 10 },
+        routes: { take: 5 }
       }
     });
 
     if (!vehicle) {
       return res.status(404).json({ error: "Veicolo non trovato" });
+    }
+
+    // Access control: admin or assigned user only
+    if (req.user.role.toLowerCase() !== 'admin' && req.user.id !== vehicle.assignedUserId) {
+      logger.warn('Unauthorized vehicle plate access attempt', { userId: req.user.id, plate });
+      return res.status(403).json({ error: 'Accesso negato' });
     }
 
     res.json(vehicle);
@@ -137,7 +159,7 @@ router.get('/by-plate/:plate', authenticateToken, validatePlate, async (req, res
 // 🚗 POST /api/vehicles - Crea nuovo veicolo
 router.post('/', authenticateToken, requireAdmin, csrfProtection, validateVehicle, async (req, res) => {
   try {
-    const { plate, model, year, status = 'available', total_km = 0 } = req.body;
+    const { plate, model, year, status = 'attivo', total_km = 0 } = req.body;
 
     // Check if vehicle already exists
     const existing = await prisma.vehicle.findUnique({ where: { plate } });

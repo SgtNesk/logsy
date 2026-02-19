@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getAuthHeaders } from '../utils/api';
+import { getAuthHeaders, API_URL } from '../utils/api';
 import Layout from '../components/Layout';
 
 const ACTION_LABELS = {
@@ -36,7 +36,7 @@ export default function AuditLog() {
       if (entityType) params.set('entityType', entityType);
       if (action) params.set('action', action);
 
-      const r = await fetch(`/api/audit?${params}`, { headers: getAuthHeaders() });
+      const r = await fetch(`${API_URL}/api/audit?${params}`, { headers: getAuthHeaders() });
       if (!r.ok) throw new Error('Errore');
       const d = await r.json();
       setLogs(d.logs || []);

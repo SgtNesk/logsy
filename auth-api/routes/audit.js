@@ -1,11 +1,10 @@
 // routes/audit.js — Audit log API
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client');
 const { authenticateToken } = require('../middleware/auth');
 const { logger } = require('../middleware/logger');
 
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 function requireAdmin(req, res, next) {
   if (req.user?.role?.toLowerCase() !== 'admin')
@@ -39,8 +38,8 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
   }
 });
 
-// GET /api/audit/parcel/:id — audit trail for a specific parcel
-router.get('/parcel/:id', authenticateToken, async (req, res) => {
+// GET /api/audit/parcel/:id — audit trail for a specific parcel (admin only)
+router.get('/parcel/:id', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const parcelId = parseInt(req.params.id);
     const logs = await prisma.auditLog.findMany({

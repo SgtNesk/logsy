@@ -1,12 +1,11 @@
 const express = require("express");
 const router = express.Router();
-const { PrismaClient } = require("@prisma/client");
 const { authenticateToken } = require("../middleware/auth");
 const { csrfProtection } = require('../middleware/csrf');
 const { logger } = require('../middleware/logger');
 const { emailDriverAssigned } = require('../services/emailService');
 
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 // Admin check middleware
 function requireAdmin(req, res, next) {
@@ -226,23 +225,40 @@ router.patch("/:id/assign", authenticateToken, requireAdmin, csrfProtection, asy
   }
 });
 
-// ✅ GET /api/routes - Lista tutte le rotte (con filtri)
+const MAX_PAGE_SIZE = 200;
+const DEFAULT_PAGE_SIZE = 100;
+
+// ✅ GET /api/routes - Lista tutte le rotte (con filtri e paginazione)
 router.get("/", authenticateToken, async (req, res) => {
   try {
-    const routes = await prisma.route.findMany({
-      include: {
-        driver: { select: { id: true, name: true, surname: true } },
-        vehicle: true,
-        waybills: {
-          include: {
-            parcels: true
-          }
-        }
-      },
-      orderBy: { departure_time: "desc" }
-    });
+    const page = Math.max(parseInt(req.query.page || '1', 10), 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit || `${DEFAULT_PAGE_SIZE}`, 10), 1), MAX_PAGE_SIZE);
 
-    res.json(routes);
+    const where = {};
+    if (req.query.status) where.status = req.query.status;
+    if (req.query.driverId) where.driverId = parseInt(req.query.driverId);
+    if (req.query.vehicleId) where.vehicleId = parseInt(req.query.vehicleId);
+
+    const [total, routes] = await prisma.$transaction([
+      prisma.route.count({ where }),
+      prisma.route.findMany({
+        where,
+        include: {
+          driver: { select: { id: true, name: true, surname: true } },
+          vehicle: true,
+          waybills: {
+            include: {
+              parcels: true
+            }
+          }
+        },
+        orderBy: { departure_time: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+
+    res.json({ data: routes, total, page, limit });
   } catch (err) {
     logger.error("Errore recupero rotte", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore recupero rotte" });
@@ -261,6 +277,23 @@ router.patch("/:id", authenticateToken, requireAdmin, csrfProtection, async (req
     const validStatuses = ['planned', 'assigned', 'in_transit', 'completed', 'cancelled'];
     if (status && !validStatuses.includes(status)) {
       return res.status(400).json({ error: `Status non valido. Validi: ${validStatuses.join(', ')}` });
+    }
+
+    // Enforce valid status transitions
+    const ROUTE_TRANSITIONS = {
+      planned:    ['assigned', 'cancelled'],
+      assigned:   ['in_transit', 'cancelled'],
+      in_transit: ['completed', 'cancelled'],
+      completed:  [], // terminal
+      cancelled:  ['planned'], // can reopen to planned only
+    };
+    if (status && status !== existing.status) {
+      const allowed = ROUTE_TRANSITIONS[existing.status] || [];
+      if (!allowed.includes(status)) {
+        return res.status(400).json({
+          error: `Transizione non valida: ${existing.status} \u2192 ${status}. Transizioni ammesse: ${allowed.join(', ') || 'nessuna (stato terminale)'}`,
+        });
+      }
     }
 
     const updatedRoute = await prisma.route.update({

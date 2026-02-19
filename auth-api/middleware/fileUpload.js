@@ -2,6 +2,48 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 
+// ─── Upload quota tracking (per-user, per day) ──────────────────────────────
+const MAX_DAILY_UPLOADS = 50;          // max files per user per day
+const MAX_DAILY_BYTES   = 100 * 1024 * 1024; // 100 MB per user per day
+const uploadQuota = new Map(); // key: "userId:YYYY-MM-DD" → { count, bytes }
+
+function getQuotaKey(userId) {
+  const day = new Date().toISOString().slice(0, 10);
+  return `${userId}:${day}`;
+}
+
+/** Express middleware — reject if user exceeded daily upload quota */
+function checkUploadQuota(req, res, next) {
+  if (!req.user?.id) return res.status(401).json({ error: 'Auth required' });
+  const key = getQuotaKey(req.user.id);
+  const q  = uploadQuota.get(key) || { count: 0, bytes: 0 };
+
+  if (q.count >= MAX_DAILY_UPLOADS) {
+    return res.status(429).json({ error: `Limite giornaliero upload raggiunto (${MAX_DAILY_UPLOADS} file)` });
+  }
+  if (q.bytes >= MAX_DAILY_BYTES) {
+    return res.status(429).json({ error: 'Limite giornaliero di spazio upload raggiunto (100 MB)' });
+  }
+  next();
+}
+
+/** Call AFTER a successful upload to record usage */
+function recordUpload(userId, fileSize) {
+  const key = getQuotaKey(userId);
+  const q   = uploadQuota.get(key) || { count: 0, bytes: 0 };
+  q.count += 1;
+  q.bytes += fileSize || 0;
+  uploadQuota.set(key, q);
+
+  // Lazy prune: drop entries from previous days every 100 writes
+  if (uploadQuota.size > 200) {
+    const today = new Date().toISOString().slice(0, 10);
+    for (const k of uploadQuota.keys()) {
+      if (!k.endsWith(today)) uploadQuota.delete(k);
+    }
+  }
+}
+
 // Whitelist file extensions
 const ALLOWED_FILE_TYPES = {
   images: ['.jpg', '.jpeg', '.png', '.gif', '.webp'],
@@ -179,5 +221,7 @@ module.exports = {
   uploadImage,
   handleMulterError,
   validateFileContent,
-  generateSecureFilename
+  generateSecureFilename,
+  checkUploadQuota,
+  recordUpload
 };

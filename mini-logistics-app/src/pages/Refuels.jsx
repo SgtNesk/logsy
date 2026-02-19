@@ -27,7 +27,7 @@ export default function Refuels() {
 
       if (!response.ok) throw new Error("Errore fetch rifornimenti");
       const data = await response.json();
-      setRefuels(data);
+      setRefuels(data.data || []);
     } catch (err) {
       console.error("Errore:", err);
     } finally {
@@ -42,7 +42,7 @@ export default function Refuels() {
       });
       if (response.ok) {
         const data = await response.json();
-        setVehicles(data);
+        setVehicles(data.data || []);
       }
     } catch (err) {
       console.error("Errore:", err);

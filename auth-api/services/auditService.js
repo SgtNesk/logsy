@@ -1,10 +1,9 @@
 // services/auditService.js
 // Persistent audit log service - records every meaningful action to DB
 
-const { PrismaClient } = require('@prisma/client');
 const { logger } = require('../middleware/logger');
 
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 /**
  * Record an audit log entry in the database.

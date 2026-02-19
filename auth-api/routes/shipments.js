@@ -13,12 +13,13 @@
  */
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client');
 const QRCode = require('qrcode');
 const PDFDocument = require('pdfkit');
 const { parse } = require('csv-parse');
 const { stringify } = require('csv-stringify/sync');
 const { authenticateToken } = require('../middleware/auth');
+const { csrfProtection } = require('../middleware/csrf');
+const { logger } = require('../middleware/logger');
 const { dispatch, EVENTS } = require('../services/webhookService');
 const { emailParcelCreated } = require('../services/emailService');
 const {
@@ -28,7 +29,7 @@ const {
   buildQrPayload,
 } = require('../services/trackingUtils');
 
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 // ─── Validazione ───────────────────────────────────────────────────────────────
 function validateShipment(body, isUpdate = false) {
@@ -153,7 +154,7 @@ function parcelToCsvRow(p) {
 }
 
 // ─── POST /api/shipments ───────────────────────────────────────────────────────
-router.post('/', authenticateToken, async (req, res) => {
+router.post('/', authenticateToken, csrfProtection, async (req, res) => {
   const errors = validateShipment(req.body);
   if (errors.length > 0) return res.status(400).json({ errors });
 
@@ -220,7 +221,7 @@ router.post('/', authenticateToken, async (req, res) => {
     res.status(201).json(updated);
   } catch (err) {
     if (err.code === 'P2002') return res.status(409).json({ error: 'Tracking già esistente' });
-    console.error('[shipments] POST error:', err);
+    logger.error('[shipments] POST error', { error: err.message, stack: err.stack });
     res.status(500).json({ error: 'Errore creazione spedizione' });
   }
 });
@@ -245,7 +246,7 @@ router.get('/export/csv', authenticateToken, async (req, res) => {
 });
 
 // ─── POST /api/shipments/import/csv ───────────────────────────────────────────
-router.post('/import/csv', authenticateToken, async (req, res) => {
+router.post('/import/csv', authenticateToken, csrfProtection, async (req, res) => {
   if (!req.headers['content-type']?.includes('text/csv') &&
       !req.headers['content-type']?.includes('multipart')) {
     return res.status(400).json({ error: 'Content-Type deve essere text/csv' });
@@ -363,7 +364,8 @@ router.get('/', authenticateToken, async (req, res) => {
 
     res.json({ data: parcels, total, page: parseInt(page), limit: parseInt(limit) });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    logger.error('Errore lista spedizioni', { error: err.message, stack: err.stack });
+    res.status(500).json({ error: 'Errore interno al server' });
   }
 });
 
@@ -382,12 +384,13 @@ router.get('/:codice', authenticateToken, async (req, res) => {
     if (!parcel) return res.status(404).json({ error: 'Spedizione non trovata' });
     res.json(parcel);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    logger.error('Errore dettaglio spedizione', { error: err.message, stack: err.stack });
+    res.status(500).json({ error: 'Errore interno al server' });
   }
 });
 
 // ─── PUT /api/shipments/:codice ────────────────────────────────────────────────
-router.put('/:codice', authenticateToken, async (req, res) => {
+router.put('/:codice', authenticateToken, csrfProtection, async (req, res) => {
   const errors = validateShipment(req.body, true);
   if (errors.length > 0) return res.status(400).json({ errors });
 
@@ -417,7 +420,8 @@ router.put('/:codice', authenticateToken, async (req, res) => {
     const updated = await prisma.parcel.update({ where: { id: existing.id }, data: updateData });
     res.json(updated);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    logger.error('Errore update spedizione', { error: err.message, stack: err.stack });
+    res.status(500).json({ error: 'Errore interno al server' });
   }
 });
 
@@ -442,7 +446,8 @@ router.get('/:codice/qr', authenticateToken, async (req, res) => {
     res.setHeader('Content-Type', 'image/png');
     res.send(buffer);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    logger.error('Errore QR spedizione', { error: err.message, stack: err.stack });
+    res.status(500).json({ error: 'Errore interno al server' });
   }
 });
 
@@ -583,8 +588,8 @@ router.get('/:codice/label', async (req, res) => {
 
     doc.end();
   } catch (err) {
-    console.error('[label]', err);
-    if (!res.headersSent) res.status(500).json({ error: err.message });
+    logger.error('[shipments] label error', { error: err.message, stack: err.stack });
+    if (!res.headersSent) res.status(500).json({ error: 'Errore interno al server' });
   }
 });
 

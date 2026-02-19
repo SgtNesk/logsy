@@ -28,7 +28,7 @@ export default function Maintenance() {
 
       if (!response.ok) throw new Error("Errore fetch manutenzioni");
       const data = await response.json();
-      setMaintenances(data);
+      setMaintenances(data.data || []);
     } catch (err) {
       console.error("Errore:", err);
     } finally {
@@ -43,7 +43,7 @@ export default function Maintenance() {
       });
       if (response.ok) {
         const data = await response.json();
-        setVehicles(data);
+        setVehicles(data.data || []);
       }
     } catch (err) {
       console.error("Errore:", err);

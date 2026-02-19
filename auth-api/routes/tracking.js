@@ -4,8 +4,19 @@
  */
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
+const { logger } = require('../middleware/logger');
+
+// HTML entity escaping — prevents XSS in interpolated values
+function esc(str) {
+  if (str == null) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 const STATUS_LABELS = {
   PENDING: { label: 'In attesa', color: '#f59e0b', icon: '⏳' },
@@ -48,10 +59,12 @@ router.get('/:tracking', async (req, res) => {
         trackingNotes: true,
         firmaRichiesta: true,
         istruzioniSpeciali: true,
+        // Limit audit logs to status changes only — no performedByName to avoid PII leak
         auditLogs: {
+          where: { action: 'status_change' },
           orderBy: { createdAt: 'desc' },
           take: 10,
-          select: { action: true, newValue: true, createdAt: true, performedByName: true, note: true },
+          select: { action: true, newValue: true, createdAt: true },
         },
       },
     });
@@ -65,12 +78,39 @@ router.get('/:tracking', async (req, res) => {
     }
 
     if (req.headers.accept?.includes('application/json')) {
-      return res.json(parcel);
+      // Return public-safe fields — include enough for TrackingPage UI
+      return res.json({
+        code: parcel.code,
+        numeroTracking: parcel.numeroTracking,
+        ordineId: parcel.ordineId,
+        status: parcel.status,
+        description: parcel.description,
+        corriere: parcel.corriere,
+        servizioSpedizione: parcel.servizioSpedizione,
+        weight: parcel.weight,
+        unitaPeso: parcel.unitaPeso,
+        recipientName: parcel.recipientName,
+        recipientCity: parcel.recipientCity,
+        recipientProvince: parcel.recipientProvince,
+        recipientZip: parcel.recipientZip,
+        dataConsegnaStimata: parcel.dataConsegnaStimata,
+        createdAt: parcel.createdAt,
+        deliveredAt: parcel.deliveredAt,
+        firmaRichiesta: parcel.firmaRichiesta,
+        istruzioniSpeciali: parcel.istruzioniSpeciali,
+        trackingNotes: parcel.trackingNotes,
+        auditLogs: (parcel.auditLogs || []).map(l => ({
+          newStatus: l.newValue?.status,
+          note: l.newValue?.note || l.action,
+          changedAt: l.createdAt,
+        })),
+      });
     }
 
     res.send(trackingHtml(parcel));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    logger.error('Tracking error', { error: err.message });
+    res.status(500).json({ error: 'Errore interno' });
   }
 });
 
@@ -80,7 +120,7 @@ function trackingHtml(parcel, queryTracking = '') {
 <style>body{font-family:system-ui,sans-serif;background:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
 .box{background:#fff;border-radius:12px;padding:2rem;text-align:center;box-shadow:0 1px 10px rgba(0,0,0,.1);max-width:400px}
 h1{color:#ef4444;font-size:1.5rem}p{color:#64748b}</style></head>
-<body><div class="box"><h1>❌ Spedizione non trovata</h1><p>Il codice <strong>${queryTracking}</strong> non corrisponde a nessuna spedizione.</p></div></body></html>`;
+<body><div class="box"><h1>❌ Spedizione non trovata</h1><p>Il codice inserito non corrisponde a nessuna spedizione.</p></div></body></html>`;
   }
 
   const st = STATUS_LABELS[parcel.status] || { label: parcel.status, color: '#6b7280', icon: '📦' };
@@ -90,7 +130,7 @@ h1{color:#ef4444;font-size:1.5rem}p{color:#64748b}</style></head>
 
   const timeline = (parcel.auditLogs || []).map((log) => {
     const d = new Date(log.createdAt).toLocaleString('it-IT');
-    return `<li class="tl-item"><span class="tl-dot"></span><div><strong>${log.action}</strong><br><small>${d}</small>${log.note ? `<br><em>${log.note}</em>` : ''}</div></li>`;
+    return `<li class="tl-item"><span class="tl-dot"></span><div><strong>${esc(log.action)}</strong><br><small>${esc(d)}</small>${log.note ? `<br><em>${esc(log.note)}</em>` : ''}</div></li>`;
   }).join('');
 
   return `<!DOCTYPE html>
@@ -98,7 +138,7 @@ h1{color:#ef4444;font-size:1.5rem}p{color:#64748b}</style></head>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Tracking ${parcel.numeroTracking || parcel.code}</title>
+  <title>Tracking ${esc(parcel.numeroTracking || parcel.code)}</title>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     body{font-family:system-ui,sans-serif;background:#f1f5f9;min-height:100vh;padding:1rem}
@@ -124,8 +164,8 @@ h1{color:#ef4444;font-size:1.5rem}p{color:#64748b}</style></head>
 <div class="container">
   <div class="header">
     <h1>Stato della tua spedizione</h1>
-    <div class="tracking">${parcel.numeroTracking || parcel.code}</div>
-    ${parcel.ordineId ? `<div style="opacity:.5;font-size:.85rem;margin-top:.25rem">Ordine: ${parcel.ordineId}</div>` : ''}
+    <div class="tracking">${esc(parcel.numeroTracking || parcel.code)}</div>
+    ${parcel.ordineId ? `<div style="opacity:.5;font-size:.85rem;margin-top:.25rem">Ordine: ${esc(parcel.ordineId)}</div>` : ''}
   </div>
 
   <div class="card" style="text-align:center;padding:1.5rem">
@@ -135,20 +175,20 @@ h1{color:#ef4444;font-size:1.5rem}p{color:#64748b}</style></head>
 
   <div class="card">
     <div class="section-title">Destinatario</div>
-    <strong>${parcel.recipientName}</strong><br>
-    <span style="color:#475569;font-size:.9rem">${parcel.recipientCity} (${parcel.recipientProvince}), ${parcel.recipientZip} — ${parcel.recipientPaese}</span>
+    <strong>${esc(parcel.recipientName)}</strong><br>
+    <span style="color:#475569;font-size:.9rem">${esc(parcel.recipientCity)} (${esc(parcel.recipientProvince)}), ${esc(parcel.recipientZip)} — ${esc(parcel.recipientPaese)}</span>
   </div>
 
   <div class="card">
     <div class="section-title">Dettagli spedizione</div>
     <div class="info-grid">
-      <div class="info-item"><div class="label">Corriere</div><div class="value">${parcel.corriere}</div></div>
-      <div class="info-item"><div class="label">Servizio</div><div class="value">${parcel.servizioSpedizione || 'STANDARD'}</div></div>
+      <div class="info-item"><div class="label">Corriere</div><div class="value">${esc(parcel.corriere)}</div></div>
+      <div class="info-item"><div class="label">Servizio</div><div class="value">${esc(parcel.servizioSpedizione || 'STANDARD')}</div></div>
       <div class="info-item"><div class="label">Peso</div><div class="value">${parcel.weight} ${parcel.unitaPeso}</div></div>
       <div class="info-item"><div class="label">Creata il</div><div class="value">${new Date(parcel.createdAt).toLocaleDateString('it-IT')}</div></div>
       ${parcel.firmaRichiesta ? '<div class="info-item"><div class="label">Opzioni</div><div class="value">✍ Firma richiesta</div></div>' : ''}
     </div>
-    ${parcel.istruzioniSpeciali ? `<div style="margin-top:.75rem;padding:.5rem;background:#fef3c7;border-radius:6px;font-size:.85rem">⚠️ ${parcel.istruzioniSpeciali}</div>` : ''}
+    ${parcel.istruzioniSpeciali ? `<div style="margin-top:.75rem;padding:.5rem;background:#fef3c7;border-radius:6px;font-size:.85rem">⚠️ ${esc(parcel.istruzioniSpeciali)}</div>` : ''}
   </div>
 
   ${timeline ? `<div class="card"><div class="section-title">Storico movimenti</div><ul class="tl">${timeline}</ul></div>` : ''}

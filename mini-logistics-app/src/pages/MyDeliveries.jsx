@@ -4,6 +4,13 @@ import Layout from "../components/Layout";
 import { API_URL } from "../utils/api";
 
 const statusColors = {
+  // Route statuses (lowercase)
+  planned: "bg-gray-200 text-gray-800",
+  assigned: "bg-blue-200 text-blue-800",
+  in_transit: "bg-purple-200 text-purple-800",
+  completed: "bg-green-200 text-green-800",
+  cancelled: "bg-red-200 text-red-800",
+  // Parcel statuses (UPPERCASE)
   PENDING: "bg-gray-200 text-gray-800",
   ASSIGNED: "bg-blue-200 text-blue-800",
   PICKED_UP: "bg-yellow-200 text-yellow-800",
@@ -33,9 +40,10 @@ export default function MyDeliveries() {
       }).then((res) => res.json()),
     ])
       .then(([routesData, parcelsData]) => {
-        // Filter routes assigned to this driver
-        const userRoute = routesData?.find((r) => r.assignedDriver);
-        setRoutes(userRoute ? [userRoute] : []);
+        // Filter routes assigned to this driver (driver relation exists when assigned)
+        const routesList = routesData?.data || routesData || [];
+        const userRoutes = routesList.filter((r) => r.driverId || r.driver);
+        setRoutes(userRoutes);
 
         // Filter parcels assigned to this driver
         setParcels(parcelsData?.parcels || []);
@@ -68,10 +76,10 @@ export default function MyDeliveries() {
                   <div>
                     <h3 className="font-bold">Rotta #{route.id}</h3>
                     <p className="text-sm text-gray-600">
-                      Fermate: {route.stops || "N/A"}
+                      Percorso: {route.origin} → {route.destination}
                     </p>
                     <p className="text-sm text-gray-600">
-                      Data: {route.date ? new Date(route.date).toLocaleDateString() : "Non specificata"}
+                      Data: {route.departure_time ? new Date(route.departure_time).toLocaleDateString() : "Non specificata"}
                     </p>
                   </div>
                   <span className={`px-3 py-1 rounded-full text-sm font-semibold ${statusColors[route.status] || "bg-gray-200"}`}>

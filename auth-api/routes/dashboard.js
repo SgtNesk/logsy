@@ -1,16 +1,16 @@
 const express = require('express');
-const { authenticateToken } = require('../middleware/auth');
-const { PrismaClient } = require('@prisma/client');
+const { authenticateToken, requireAdminOrDispatcher } = require('../middleware/auth');
 const { logger } = require('../middleware/logger');
 
 const router = express.Router();
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 /**
  * GET /api/dashboard/kpi
  * Recupera i KPI principali per il dashboard
+ * Solo admin e dispatcher possono accedere
  */
-router.get('/kpi', authenticateToken, async (req, res) => {
+router.get('/kpi', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
     // Data di oggi
     const today = new Date();
@@ -69,7 +69,7 @@ router.get('/kpi', authenticateToken, async (req, res) => {
  * GET /api/dashboard/recent-routes
  * Recupera le ultime 5 rotte attive
  */
-router.get('/recent-routes', authenticateToken, async (req, res) => {
+router.get('/recent-routes', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
     const routes = await prisma.route.findMany({
       where: {
@@ -97,7 +97,7 @@ router.get('/recent-routes', authenticateToken, async (req, res) => {
  * GET /api/dashboard/recent-parcels
  * Recupera gli ultimi 5 pacchi creati
  */
-router.get('/recent-parcels', authenticateToken, async (req, res) => {
+router.get('/recent-parcels', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
     const parcels = await prisma.parcel.findMany({
       orderBy: {
@@ -124,7 +124,7 @@ router.get('/recent-parcels', authenticateToken, async (req, res) => {
  * GET /api/dashboard/active-vehicles
  * Recupera veicoli attivi con km attuali
  */
-router.get('/active-vehicles', authenticateToken, async (req, res) => {
+router.get('/active-vehicles', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
     const vehicles = await prisma.vehicle.findMany({
       where: {
@@ -150,24 +150,30 @@ router.get('/active-vehicles', authenticateToken, async (req, res) => {
  * GET /api/dashboard/warehouse-stats
  * Recupera statistiche magazzino
  */
-router.get('/warehouse-stats', authenticateToken, async (req, res) => {
+router.get('/warehouse-stats', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
     const pendingParcels = await prisma.parcel.count({
-      where: {
-        status: 'PENDING',
-      },
+      where: { status: 'PENDING' },
     });
 
     const assignedParcels = await prisma.parcel.count({
-      where: {
-        status: 'ASSIGNED',
-      },
+      where: { status: 'ASSIGNED' },
+    });
+
+    const inTransitParcels = await prisma.parcel.count({
+      where: { status: 'IN_TRANSIT' },
+    });
+
+    const deliveredParcels = await prisma.parcel.count({
+      where: { status: 'DELIVERED' },
     });
 
     res.json({
       pending: pendingParcels,
       assigned: assignedParcels,
-      total: pendingParcels + assignedParcels,
+      inTransit: inTransitParcels,
+      delivered: deliveredParcels,
+      total: pendingParcels + assignedParcels + inTransitParcels,
     });
   } catch (error) {
     logger.error('Warehouse Stats Error', { error: error.message, stack: error.stack });
@@ -179,7 +185,7 @@ router.get('/warehouse-stats', authenticateToken, async (req, res) => {
  * GET /api/dashboard/recent-documents
  * Recupera ultimi 5 documenti uploadati
  */
-router.get('/recent-documents', authenticateToken, async (req, res) => {
+router.get('/recent-documents', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
     const vehicleDocs = await prisma.vehicleDocument.findMany({
       orderBy: { createdAt: 'desc' },
@@ -188,6 +194,7 @@ router.get('/recent-documents', authenticateToken, async (req, res) => {
         id: true,
         type: true,
         createdAt: true,
+        expiresAt: true,
         vehicle: { select: { plate: true } },
       },
     });
@@ -200,6 +207,7 @@ router.get('/recent-documents', authenticateToken, async (req, res) => {
         name: true,
         type: true,
         uploadDate: true,
+        expiresAt: true,
         user: { select: { name: true } },
       },
     });
@@ -230,7 +238,7 @@ router.get('/recent-documents', authenticateToken, async (req, res) => {
  * GET /api/dashboard/weekly-deliveries
  * Consegne aggregate per giorno nella settimana corrente
  */
-router.get('/weekly-deliveries', authenticateToken, async (req, res) => {
+router.get('/weekly-deliveries', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
     const days = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
     const result = [];

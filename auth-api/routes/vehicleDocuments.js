@@ -2,13 +2,18 @@ const express = require('express');
 const router = express.Router();
 const path = require('path');
 const fs = require('fs');
-const { PrismaClient } = require('@prisma/client');
 const { authenticateToken } = require('../middleware/auth');
-const { uploadVehicleDoc, handleMulterError, validateFileContent } = require('../middleware/fileUpload');
+const { uploadVehicleDoc, handleMulterError, validateFileContent, checkUploadQuota, recordUpload } = require('../middleware/fileUpload');
 const { csrfProtection } = require('../middleware/csrf');
 const { logger } = require('../middleware/logger');
 
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
+
+// Admin-only check for vehicle document operations
+const requireAdmin = (req, res, next) => {
+  if (req.user?.role?.toLowerCase() === 'admin') return next();
+  return res.status(403).json({ error: 'Accesso riservato agli admin' });
+};
 
 // Sanitize filename components
 const slugify = (value = '') =>
@@ -29,7 +34,8 @@ router.get('/:vehicleId', authenticateToken, async (req, res) => {
     });
     res.json(docs);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    logger.error('Errore recupero documenti veicolo', { error: err.message, stack: err.stack });
+    res.status(500).json({ error: 'Errore interno al server' });
   }
 });
 
@@ -39,8 +45,9 @@ router.get('/download/:filename', authenticateToken, async (req, res) => {
     const { filename } = req.params;
     const filepath = path.join(__dirname, '../uploads/vehicles', filename);
 
-    // Sicurezza: evita directory traversal
-    if (!filepath.startsWith(path.join(__dirname, '../uploads/vehicles'))) {
+    // Sicurezza: evita directory traversal (trailing separator check)
+    const uploadsBase = path.join(__dirname, '../uploads/vehicles') + path.sep;
+    if (!filepath.startsWith(uploadsBase)) {
       return res.status(403).json({ error: 'Accesso negato' });
     }
 
@@ -61,6 +68,7 @@ router.post(
   '/:vehicleId',
   authenticateToken,
   csrfProtection,
+  checkUploadQuota,
   uploadVehicleDoc.single('file'),
   handleMulterError,
   async (req, res) => {
@@ -87,14 +95,16 @@ router.post(
         ...(expiresAt ? { expiresAt: new Date(expiresAt) } : {}),
       }
     });
+    recordUpload(req.user.id, req.file.size);
     res.status(201).json(newDoc);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    logger.error('Errore upload documento veicolo', { error: err.message, stack: err.stack });
+    res.status(500).json({ error: 'Errore interno al server' });
   }
 });
 
-// ✏️ PATCH rinomina documento veicolo
-router.patch('/:id/rename', authenticateToken, csrfProtection, async (req, res) => {
+// ✏️ PATCH rinomina documento veicolo (admin only)
+router.patch('/:id/rename', authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
     const id = parseInt(req.params.id);
     const { newName, description, expiresAt } = req.body;
@@ -116,8 +126,12 @@ router.patch('/:id/rename', authenticateToken, csrfProtection, async (req, res) 
     const newFilename = `${Date.now()}-${safeBase}${ext}`;
     const newPath = path.join(uploadsDir, newFilename);
 
-    if (fs.existsSync(oldPath)) {
+    // Atomic rename — no TOCTOU race between check and rename
+    try {
       fs.renameSync(oldPath, newPath);
+    } catch (renameErr) {
+      if (renameErr.code !== 'ENOENT') throw renameErr;
+      logger.warn('File not found during rename, updating DB only', { oldPath });
     }
 
     const updated = await prisma.vehicleDocument.update({
@@ -133,12 +147,12 @@ router.patch('/:id/rename', authenticateToken, csrfProtection, async (req, res) 
     res.json(updated);
   } catch (err) {
     logger.error('Errore rinomina documento veicolo', { error: err.message });
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Errore interno al server' });
   }
 });
 
-// 🗑 DELETE documento
-router.delete('/:id', authenticateToken, csrfProtection, async (req, res) => {
+// 🗑 DELETE documento (admin only)
+router.delete('/:id', authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
     const id = parseInt(req.params.id);
     const doc = await prisma.vehicleDocument.findUnique({ where: { id } });
@@ -157,7 +171,8 @@ router.delete('/:id', authenticateToken, csrfProtection, async (req, res) => {
     await prisma.vehicleDocument.delete({ where: { id } });
     res.json({ message: 'Documento eliminato' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    logger.error('Errore eliminazione documento veicolo', { error: err.message, stack: err.stack });
+    res.status(500).json({ error: 'Errore interno al server' });
   }
 });
 

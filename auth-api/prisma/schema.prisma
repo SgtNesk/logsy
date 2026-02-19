@@ -122,6 +122,9 @@ model Refuel {
   date      DateTime
   liters    Float
   cost      Float
+
+  @@index([vehicleId])
+  @@index([date])
 }
 
 model Maintenance {
@@ -132,6 +135,9 @@ model Maintenance {
   cost        Float
   date        DateTime
   workshop    String
+
+  @@index([vehicleId])
+  @@index([date])
 }
 
 model Fine {
@@ -142,6 +148,9 @@ model Fine {
   amount      Float
   reason      String
   paid        Boolean  @default(false)
+
+  @@index([vehicleId])
+  @@index([date])
 }
 
 model Route {
@@ -157,6 +166,11 @@ model Route {
   arrival_time   DateTime
   status         String    @default("planned")
   waybills       Waybill[]
+
+  @@index([driverId])
+  @@index([vehicleId])
+  @@index([status])
+  @@index([departure_time])
 }
 
 model Waybill {
@@ -167,6 +181,9 @@ model Waybill {
   route     Route   @relation(fields: [routeId], references: [id])
   routeId   Int
   parcels   Parcel[]
+
+  @@index([routeId])
+  @@index([userId])
 }
 
 model Parcel {
@@ -243,6 +260,9 @@ model Parcel {
   @@index([numeroTracking])
   @@index([status])
   @@index([corriere])
+  @@index([waybillId])
+  @@index([createdAt])
+  @@index([recipientCity])
 }
 
 model VehicleDocument {

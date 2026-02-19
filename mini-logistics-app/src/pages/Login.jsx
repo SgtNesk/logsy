@@ -5,6 +5,8 @@ import { API_URL, getCSRFToken, fetchCSRFToken } from "../utils/api";
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [surname, setSurname] = useState("");
   const [mode, setMode] = useState("login");
   const [error, setError] = useState("");
   const navigate = useNavigate();
@@ -19,11 +21,10 @@ export default function Login() {
       mode === "login"
         ? { email, password }
         : {
-            name: "Admin",
-            surname: "Root",
+            name,
+            surname,
             email,
             password,
-            roleId: 1,
           };
 
     try {
@@ -86,9 +87,29 @@ export default function Login() {
     <div className="flex justify-center items-center h-screen bg-gray-100">
       <form onSubmit={handleSubmit} className="bg-white p-6 rounded shadow-md w-80">
         <h2 className="text-xl font-bold mb-4 text-center">
-          {mode === "login" ? "Login" : "Registrazione Admin"}
+          {mode === "login" ? "Login" : "Registrazione"}
         </h2>
         {error && <p className="text-red-500 text-sm mb-3">{error}</p>}
+        {mode === "register" && (
+          <>
+            <input
+              type="text"
+              placeholder="Nome"
+              className="w-full p-2 mb-3 border rounded"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+            />
+            <input
+              type="text"
+              placeholder="Cognome"
+              className="w-full p-2 mb-3 border rounded"
+              value={surname}
+              onChange={(e) => setSurname(e.target.value)}
+              required
+            />
+          </>
+        )}
         <input
           type="email"
           placeholder="Email"

@@ -34,7 +34,7 @@ export default function Vehicles() {
 
       if (!response.ok) throw new Error("Errore fetch veicoli");
       const data = await response.json();
-      setVehicles(data);
+      setVehicles(data.data || []);
     } catch (err) {
       console.error("❌ Errore:", err);
     } finally {

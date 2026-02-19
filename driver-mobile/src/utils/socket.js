@@ -7,12 +7,14 @@ export const initSocket = () => {
   if (socket?.connected) return socket;
 
   // Se API_URL è vuoto usa window.location.origin (stesso host, stessa porta)
+  const token = localStorage.getItem('token');
   socket = io(API_URL || window.location.origin, {
     reconnection: true,
     reconnectionDelay: 1000,
     reconnectionDelayMax: 5000,
     reconnectionAttempts: 5,
-    transports: ['websocket', 'polling']
+    transports: ['websocket', 'polling'],
+    auth: { token },
   });
 
   socket.on('connect', () => {

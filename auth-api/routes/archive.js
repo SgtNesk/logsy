@@ -1,17 +1,17 @@
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requireAdminOrDispatcher } = require('../middleware/auth');
 const { logger } = require('../middleware/logger');
 
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 /**
  * GET /api/archive/documents
  * Recupera tutti i documenti (veicoli + dipendenti) aggregati per l'archivio
+ * Solo admin e dispatcher possono accedere
  * Query params: type (vehicle|employee), search, limit
  */
-router.get('/documents', authenticateToken, async (req, res) => {
+router.get('/documents', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
     const { type, search, limit } = req.query;
     const maxLimit = limit ? parseInt(limit) : 50;
@@ -124,7 +124,7 @@ router.get('/documents', authenticateToken, async (req, res) => {
  * GET /api/archive/stats
  * Statistiche archivio documenti
  */
-router.get('/stats', authenticateToken, async (req, res) => {
+router.get('/stats', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
     const [vehicleDocsCount, employeeDocsCount, vehiclesWithDocs, employeesWithDocs] = await Promise.all([
       prisma.vehicleDocument.count(),

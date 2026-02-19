@@ -1,17 +1,16 @@
 const express = require("express");
 const router = express.Router();
 const bcrypt = require("bcrypt");
-const { authenticateToken, requireAdmin } = require("../middleware/auth");
+const { authenticateToken, requireAdmin, requireAdminOrDispatcher } = require("../middleware/auth");
 const { validateId, validateSearch, validateRegister } = require("../middleware/validation");
 const { csrfProtection } = require('../middleware/csrf');
 const { logger } = require('../middleware/logger');
 
-const { PrismaClient } = require("@prisma/client");
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 
 // 🚚 GET /api/users/drivers - Lista solo i driver
-router.get("/drivers", authenticateToken, async (req, res) => {
+router.get("/drivers", authenticateToken, requireAdminOrDispatcher, async (req, res) => {
   try {
     const drivers = await prisma.user.findMany({
       where: { 
@@ -25,13 +24,20 @@ router.get("/drivers", authenticateToken, async (req, res) => {
         name: true,
         surname: true,
         email: true,
-        vehicles: true
+        vehicles: {
+          select: {
+            id: true,
+            plate: true,
+            model: true,
+            assignedUserId: true,
+          }
+        }
       }
     });
     res.json(drivers);
   } catch (err) {
     logger.error("Errore recupero driver", { error: err.message, stack: err.stack });
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Errore interno al server' });
   }
 });
 
@@ -81,7 +87,8 @@ router.get("/", authenticateToken, requireAdmin, validateSearch, async (req, res
     });
     res.json(users);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    logger.error("Errore recupero utenti", { error: err.message, stack: err.stack });
+    res.status(500).json({ error: 'Errore interno al server' });
   }
 });
 
@@ -104,7 +111,8 @@ router.post("/", authenticateToken, requireAdmin, csrfProtection, validateRegist
     if (err.code === "P2002") {
       res.status(400).json({ error: "Email già registrata." });
     } else {
-      res.status(500).json({ error: err.message });
+      logger.error("Errore creazione utente", { error: err.message, stack: err.stack });
+      res.status(500).json({ error: 'Errore interno al server' });
     }
   }
 });
@@ -120,7 +128,8 @@ router.put("/:id", authenticateToken, requireAdmin, csrfProtection, validateId, 
     });
     res.json({ message: "Utente aggiornato" });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    logger.error("Errore aggiornamento utente", { error: err.message, stack: err.stack });
+    res.status(500).json({ error: 'Errore interno al server' });
   }
 });
 
@@ -134,7 +143,8 @@ router.delete("/:id", authenticateToken, requireAdmin, csrfProtection, validateI
     });
     res.json({ message: "Utente eliminato (soft)" });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    logger.error("Errore eliminazione utente", { error: err.message, stack: err.stack });
+    res.status(500).json({ error: 'Errore interno al server' });
   }
 });
 

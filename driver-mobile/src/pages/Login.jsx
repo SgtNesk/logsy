@@ -3,8 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { API_URL } from '../utils/api';
 
 export default function Login() {
-  const [email, setEmail] = useState('marco@logsy.it');
-  const [password, setPassword] = useState('Driver@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
@@ -18,6 +18,7 @@ export default function Login() {
       const response = await fetch(`${API_URL}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ email, password })
       });
 
@@ -98,7 +99,7 @@ export default function Login() {
           </form>
 
           <p className="text-center text-xs text-slate-500 mt-6">
-            Demo credentials: marco@logsy.it / Driver@123
+            Inserisci le credenziali fornite dall'azienda
           </p>
         </div>
       </div>
