@@ -9,7 +9,7 @@ export default {
         primary: '#3b82f6',
         secondary: '#6366f1',
         surface: '#1e293b',
-        'surface-2': '#0f172a',
+        'surface-2': '#f8fafc',
         'surface-3': '#334155',
         accent: '#22d3ee',
       },

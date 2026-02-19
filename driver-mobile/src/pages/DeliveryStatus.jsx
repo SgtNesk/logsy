@@ -10,10 +10,10 @@ const STATUS_LABELS = {
   IN_TRANSIT:'In transito', DELIVERED:'Consegnato', FAILED:'Fallito', RETURNED:'Reso',
 };
 const STATUS_COLOR = {
-  DELIVERED:'bg-green-900 text-green-300',
-  IN_TRANSIT:'bg-blue-900 text-blue-300',
-  PICKED_UP:'bg-orange-900 text-orange-300',
-  FAILED:'bg-red-900 text-red-300',
+  DELIVERED:'bg-green-100 text-green-700',
+  IN_TRANSIT:'bg-blue-100 text-blue-700',
+  PICKED_UP:'bg-orange-100 text-orange-700',
+  FAILED:'bg-red-100 text-red-700',
 };
 
 // ── Swipe-to-confirm button ───────────────────────────────────────────────
@@ -163,9 +163,9 @@ export default function DeliveryStatus() {
     if (!node) return;
     canvasRef.current = node;
     const ctx = node.getContext('2d');
-    ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.5;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, node.width, node.height);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, node.width, node.height);
   }, []);
 
   const getPos = (e, canvas) => {
@@ -176,7 +176,7 @@ export default function DeliveryStatus() {
   const startDraw = (e) => { e.preventDefault(); isDrawing.current = true; const ctx = canvasRef.current.getContext('2d'); const {x,y} = getPos(e, canvasRef.current); ctx.beginPath(); ctx.moveTo(x,y); };
   const draw      = (e) => { if (!isDrawing.current) return; e.preventDefault(); const ctx = canvasRef.current.getContext('2d'); const {x,y} = getPos(e, canvasRef.current); ctx.lineTo(x,y); ctx.stroke(); setHasSig(true); };
   const endDraw   = () => { isDrawing.current = false; };
-  const clearSig  = () => { const c = canvasRef.current; const ctx = c.getContext('2d'); ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, c.width, c.height); setHasSig(false); };
+  const clearSig  = () => { const c = canvasRef.current; const ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height); setHasSig(false); };
 
   const capturePhoto = () => {
     const input = document.createElement('input');
@@ -245,18 +245,18 @@ export default function DeliveryStatus() {
     <div className="min-h-screen flex flex-col items-center justify-center bg-surface-2 px-6">
       <div className="text-center animate-fade-in">
         <div className="text-7xl mb-4">✅</div>
-        <h2 className="text-2xl font-bold text-white mb-2">
+        <h2 className="text-2xl font-bold text-slate-900 mb-2">
           {statusOverride === 'DELIVERED' ? 'Consegnato!' : STATUS_LABELS[statusOverride] || 'Aggiornato!'}
         </h2>
-        <p className="text-slate-400 mb-8">#{parcel?.code}</p>
+        <p className="text-slate-500 mb-8">#{parcel?.code}</p>
       </div>
 
       {nextParcel ? (
         <div className="w-full max-w-sm space-y-3">
-          <div className="bg-gradient-to-r from-indigo-900/80 to-blue-900/80 border border-indigo-700 rounded-2xl p-4">
-            <p className="text-xs text-blue-300 font-semibold uppercase tracking-wider mb-1">Prossima fermata</p>
-            <p className="font-bold text-white">{nextParcel.recipientName}</p>
-            <p className="text-sm text-slate-300 mt-0.5">📍 {nextParcel.recipientAddress}, {nextParcel.recipientCity}</p>
+          <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-2xl p-4">
+            <p className="text-xs text-blue-700 font-semibold uppercase tracking-wider mb-1">Prossima fermata</p>
+            <p className="font-bold text-slate-900">{nextParcel.recipientName}</p>
+            <p className="text-sm text-slate-600 mt-0.5">📍 {nextParcel.recipientAddress}, {nextParcel.recipientCity}</p>
           </div>
           <a
             href={`https://www.google.com/maps/search/${encodeURIComponent(`${nextParcel.recipientAddress}, ${nextParcel.recipientCity}`)}`}
@@ -267,21 +267,21 @@ export default function DeliveryStatus() {
           </a>
           <button
             onClick={() => navigate(`/delivery/${nextParcel.id}`)}
-            className="w-full py-3 bg-surface text-white font-semibold rounded-2xl"
+            className="w-full py-3 bg-white border border-slate-200 text-slate-800 font-semibold rounded-2xl"
           >
             Dettaglio fermata
           </button>
-          <button onClick={() => navigate('/')} className="w-full py-2 text-slate-400 text-sm underline">
+          <button onClick={() => navigate('/')} className="w-full py-2 text-slate-600 text-sm underline">
             ← Torna alla lista
           </button>
         </div>
       ) : (
         <div className="w-full max-w-sm space-y-3 text-center">
-          <div className="bg-green-900/30 border border-green-700 rounded-2xl p-5">
+          <div className="bg-green-50 border border-green-200 rounded-2xl p-5">
             <div className="text-3xl mb-2">🎉</div>
-            <p className="font-bold text-green-300">Tutte le consegne completate!</p>
+            <p className="font-bold text-green-700">Tutte le consegne completate!</p>
           </div>
-          <button onClick={() => navigate('/')} className="w-full py-4 bg-surface text-white font-semibold rounded-2xl">
+          <button onClick={() => navigate('/')} className="w-full py-4 bg-white border border-slate-200 text-slate-800 font-semibold rounded-2xl">
             ← Torna alla lista
           </button>
         </div>
@@ -310,33 +310,33 @@ export default function DeliveryStatus() {
   // ─── STEP: SCAN_CHECK ─────────────────────────────────────────────────
   if (step === 'scan_check') return (
     <div className="min-h-screen bg-surface-2">
-      <header className="bg-surface px-4 pt-10 pb-4 flex items-center gap-3 shadow-lg">
-        <button onClick={() => setStep('detail')} className="text-2xl text-slate-300">←</button>
-        <h1 className="font-bold text-white">Doublecheck pacco</h1>
-        <span className="ml-auto text-xs text-slate-400">#{parcel.code}</span>
+      <header className="bg-white px-4 pt-10 pb-4 flex items-center gap-3 shadow-sm border-b border-slate-200">
+        <button onClick={() => setStep('detail')} className="text-2xl text-slate-600">←</button>
+        <h1 className="font-bold text-slate-900">Doublecheck pacco</h1>
+        <span className="ml-auto text-xs text-slate-500">#{parcel.code}</span>
       </header>
 
       <div className="px-4 py-8 flex flex-col items-center gap-6">
         {/* Parcel recap */}
-        <div className="w-full bg-surface rounded-2xl p-4 space-y-2">
+        <div className="w-full bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
           <div className="flex justify-between">
-            <span className="text-slate-400 text-sm">Destinatario</span>
-            <span className="text-white font-semibold">{parcel.recipientName}</span>
+            <span className="text-slate-500 text-sm">Destinatario</span>
+            <span className="text-slate-900 font-semibold">{parcel.recipientName}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-400 text-sm">Indirizzo</span>
-            <span className="text-white text-sm text-right">{parcel.recipientAddress}, {parcel.recipientCity}</span>
+            <span className="text-slate-500 text-sm">Indirizzo</span>
+            <span className="text-slate-800 text-sm text-right">{parcel.recipientAddress}, {parcel.recipientCity}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-400 text-sm">Codice</span>
+            <span className="text-slate-500 text-sm">Codice</span>
             <span className="font-mono text-primary font-bold">{parcel.code}</span>
           </div>
         </div>
 
         <div className="w-full text-center">
           <div className="text-5xl mb-3">📦</div>
-          <p className="text-white font-bold text-lg">Scansiona l'etichetta del pacco</p>
-          <p className="text-slate-400 text-sm mt-1">Verifica che sia il pacco corretto prima di consegnare</p>
+          <p className="text-slate-900 font-bold text-lg">Scansiona l'etichetta del pacco</p>
+          <p className="text-slate-500 text-sm mt-1">Verifica che sia il pacco corretto prima di consegnare</p>
         </div>
 
         <form onSubmit={(e) => {
@@ -357,9 +357,9 @@ export default function DeliveryStatus() {
             placeholder={parcel.code}
             autoFocus
             className={`w-full rounded-2xl px-4 py-4 text-center font-mono text-xl tracking-widest focus:outline-none border-2 ${
-              scanOk ? 'bg-green-900/30 border-green-500 text-green-300'
-              : scanErr ? 'bg-red-900/30 border-red-500 text-red-300'
-              : 'bg-surface border-primary text-white'
+              scanOk ? 'bg-green-50 border-green-500 text-green-700'
+              : scanErr ? 'bg-red-50 border-red-500 text-red-700'
+              : 'bg-white border-primary text-slate-900'
             }`}
           />
           {scanOk && <p className="text-center text-green-400 font-bold text-lg animate-fade-in">✅ Pacco verificato!</p>}
@@ -382,42 +382,42 @@ export default function DeliveryStatus() {
   // ─── STEP: CONFIRM_DELIVERY ────────────────────────────────────────────
   if (step === 'confirm_delivery') return (
     <div className="min-h-screen bg-surface-2 pb-8">
-      <header className="bg-surface px-4 pt-10 pb-4 flex items-center gap-3 shadow-lg">
-        <button onClick={() => setStep('scan_check')} className="text-2xl text-slate-300">←</button>
-        <h1 className="font-bold text-white">Conferma consegna</h1>
-        <span className="ml-auto text-xs text-slate-400">#{parcel.code}</span>
+      <header className="bg-white px-4 pt-10 pb-4 flex items-center gap-3 shadow-sm border-b border-slate-200">
+        <button onClick={() => setStep('scan_check')} className="text-2xl text-slate-600">←</button>
+        <h1 className="font-bold text-slate-900">Conferma consegna</h1>
+        <span className="ml-auto text-xs text-slate-500">#{parcel.code}</span>
       </header>
 
       <div className="px-4 py-5 space-y-4">
         {error && (
-          <div className="bg-red-900/50 border border-red-700 rounded-xl p-3 text-red-300 text-sm">{error}</div>
+          <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-700 text-sm">{error}</div>
         )}
 
         {/* Destinatario recap */}
-        <div className="bg-surface rounded-2xl p-4">
-          <p className="text-slate-400 text-xs mb-1">Stai consegnando a</p>
-          <p className="font-bold text-white text-lg">{parcel.recipientName}</p>
-          <p className="text-slate-400 text-sm">📍 {parcel.recipientAddress}, {parcel.recipientCity}</p>
+        <div className="bg-white border border-slate-200 rounded-2xl p-4">
+          <p className="text-slate-500 text-xs mb-1">Stai consegnando a</p>
+          <p className="font-bold text-slate-900 text-lg">{parcel.recipientName}</p>
+          <p className="text-slate-500 text-sm">📍 {parcel.recipientAddress}, {parcel.recipientCity}</p>
           {parcel.recipientPhone && (
             <a href={`tel:${parcel.recipientPhone}`} className="text-primary text-sm mt-1 inline-block">📞 {parcel.recipientPhone}</a>
           )}
         </div>
 
         {/* Status selector */}
-        <div className="bg-surface rounded-2xl p-4">
-          <h3 className="font-bold text-white mb-3">📋 Imposta stato</h3>
+        <div className="bg-white border border-slate-200 rounded-2xl p-4">
+          <h3 className="font-bold text-slate-900 mb-3">📋 Imposta stato</h3>
           <div className="grid grid-cols-2 gap-2">
             {[
-              { s:'DELIVERED', label:'✅ Consegnato',  color:'border-green-600 bg-green-900/30 text-green-300' },
-              { s:'FAILED',    label:'❌ Fallito',      color:'border-red-600   bg-red-900/30   text-red-300'   },
-              { s:'RETURNED',  label:'↩️ Reso',         color:'border-gray-600  bg-gray-900/30  text-gray-300'  },
-              { s:'IN_TRANSIT',label:'🚗 In transito',  color:'border-blue-600  bg-blue-900/30  text-blue-300'  },
+              { s:'DELIVERED', label:'✅ Consegnato',  color:'border-green-500 bg-green-50 text-green-700' },
+              { s:'FAILED',    label:'❌ Fallito',      color:'border-red-500   bg-red-50   text-red-700'   },
+              { s:'RETURNED',  label:'↩️ Reso',         color:'border-gray-400  bg-gray-100  text-gray-700'  },
+              { s:'IN_TRANSIT',label:'🚗 In transito',  color:'border-blue-500  bg-blue-50  text-blue-700'  },
             ].map(({ s, label, color }) => (
               <button
                 key={s}
                 onClick={() => setStatusOverride(s)}
                 className={`py-3 rounded-xl border-2 font-semibold text-sm transition-all ${
-                  statusOverride === s ? color : 'border-surface-3 bg-surface-3 text-slate-400'
+                  statusOverride === s ? color : 'border-slate-200 bg-slate-100 text-slate-600'
                 }`}
               >
                 {label}
@@ -429,30 +429,30 @@ export default function DeliveryStatus() {
         {/* Photo — solo per DELIVERED */}
         {statusOverride === 'DELIVERED' && (
           <>
-            <div className="bg-surface rounded-2xl p-4">
-              <h3 className="font-bold text-white mb-3">📸 Foto prova consegna</h3>
+            <div className="bg-white border border-slate-200 rounded-2xl p-4">
+              <h3 className="font-bold text-slate-900 mb-3">📸 Foto prova consegna</h3>
               {photo ? (
                 <div>
                   <img src={photo} alt="prova" className="w-full rounded-xl mb-3 max-h-52 object-cover" />
-                  <button onClick={capturePhoto} className="w-full py-2 bg-surface-3 text-slate-300 rounded-xl text-sm">🔄 Rifai foto</button>
+                  <button onClick={capturePhoto} className="w-full py-2 bg-slate-100 text-slate-700 rounded-xl text-sm">🔄 Rifai foto</button>
                 </div>
               ) : (
-                <button onClick={capturePhoto} className="w-full py-4 bg-surface-3 hover:bg-slate-600 text-white rounded-xl font-semibold transition">
+                <button onClick={capturePhoto} className="w-full py-4 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-semibold transition">
                   📸 Scatta foto
                 </button>
               )}
             </div>
 
-            <div className="bg-surface rounded-2xl p-4">
+            <div className="bg-white border border-slate-200 rounded-2xl p-4">
               <div className="flex justify-between items-center mb-2">
-                <h3 className="font-bold text-white">✍️ Firma destinatario</h3>
+                <h3 className="font-bold text-slate-900">✍️ Firma destinatario</h3>
                 <button onClick={clearSig} className="text-xs text-red-400">Cancella</button>
               </div>
               <p className="text-xs text-slate-500 mb-2">Firma con il dito</p>
               <canvas
                 ref={initCanvas}
                 width={640} height={160}
-                className="w-full rounded-xl border border-surface-3 touch-none"
+                className="w-full rounded-xl border border-slate-200 touch-none"
                 onMouseDown={startDraw} onMouseMove={draw} onMouseUp={endDraw} onMouseLeave={endDraw}
                 onTouchStart={startDraw} onTouchMove={draw} onTouchEnd={endDraw}
               />
@@ -464,12 +464,12 @@ export default function DeliveryStatus() {
         )}
 
         {/* Note */}
-        <div className="bg-surface rounded-2xl p-4">
-          <h3 className="font-bold text-white mb-2">📝 Note (opzionale)</h3>
+        <div className="bg-white border border-slate-200 rounded-2xl p-4">
+          <h3 className="font-bold text-slate-900 mb-2">📝 Note (opzionale)</h3>
           <textarea
             value={notes} onChange={e => setNotes(e.target.value)}
             placeholder="Es. Lasciato al portiere, citofono N.3…"
-            className="w-full bg-surface-3 text-white placeholder-slate-500 px-3 py-2 rounded-xl text-sm border border-transparent focus:border-primary outline-none"
+            className="w-full bg-slate-50 text-slate-900 placeholder-slate-400 px-3 py-2 rounded-xl text-sm border border-slate-200 focus:border-primary outline-none"
             rows="3"
           />
         </div>
@@ -495,29 +495,29 @@ export default function DeliveryStatus() {
   // ─── STEP: DETAIL (default) ────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-surface-2 pb-40">
-      <header className="bg-surface px-4 pt-10 pb-4 flex items-center gap-3 shadow-lg">
-        <button onClick={() => navigate('/')} className="text-2xl text-slate-300">←</button>
+      <header className="bg-white px-4 pt-10 pb-4 flex items-center gap-3 shadow-sm border-b border-slate-200">
+        <button onClick={() => navigate('/')} className="text-2xl text-slate-600">←</button>
         <div className="flex-1">
-          <h1 className="font-bold text-white">#{parcel.code}</h1>
-          <p className="text-xs text-slate-400">{parcel.recipientName}</p>
+          <h1 className="font-bold text-slate-900">#{parcel.code}</h1>
+          <p className="text-xs text-slate-500">{parcel.recipientName}</p>
         </div>
-        <span className={`text-xs px-3 py-1 rounded-full font-semibold ${STATUS_COLOR[parcel.status] || 'bg-surface-3 text-slate-300'}`}>
+        <span className={`text-xs px-3 py-1 rounded-full font-semibold ${STATUS_COLOR[parcel.status] || 'bg-slate-100 text-slate-700'}`}>
           {STATUS_LABELS[parcel.status]}
         </span>
       </header>
 
       <div className="px-4 py-5 space-y-4">
-        {error && <div className="bg-red-900/50 border border-red-700 rounded-xl p-3 text-red-300 text-sm">{error}</div>}
+        {error && <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-700 text-sm">{error}</div>}
 
         {/* Progress stepper */}
-        <div className="bg-surface rounded-2xl p-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4">
           <div className="flex items-center">
             {STATUS_FLOW.map((s, i) => (
               <div key={s} className="flex items-center flex-1">
-                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all ${stepIdx >= i ? 'bg-primary text-white' : 'bg-surface-3 text-slate-500'}`}>
+                <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all ${stepIdx >= i ? 'bg-primary text-white' : 'bg-slate-100 text-slate-500'}`}>
                   {stepIdx > i ? '✓' : i + 1}
                 </div>
-                {i < STATUS_FLOW.length - 1 && <div className={`flex-1 h-0.5 transition-all ${stepIdx > i ? 'bg-primary' : 'bg-surface-3'}`} />}
+                {i < STATUS_FLOW.length - 1 && <div className={`flex-1 h-0.5 transition-all ${stepIdx > i ? 'bg-primary' : 'bg-slate-200'}`} />}
               </div>
             ))}
           </div>
@@ -531,8 +531,8 @@ export default function DeliveryStatus() {
         </div>
 
         {/* Info pacco */}
-        <div className="bg-surface rounded-2xl p-4 space-y-2.5">
-          <h2 className="font-bold text-white">📦 Dettagli consegna</h2>
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5">
+          <h2 className="font-bold text-slate-900">📦 Dettagli consegna</h2>
           {[
             ['Destinatario', parcel.recipientName],
             ['Indirizzo', `${parcel.recipientAddress}, ${parcel.recipientCity} ${parcel.recipientZip || ''}`],
@@ -547,7 +547,7 @@ export default function DeliveryStatus() {
               {k === 'Telefono' ? (
                 <a href={`tel:${v}`} className="text-primary text-sm font-medium text-right">{v}</a>
               ) : (
-                <span className={`text-white text-sm text-right ${(k === 'Codice' || k === 'Tracking') ? 'font-mono' : ''}`}>{v}</span>
+                <span className={`text-slate-900 text-sm text-right ${(k === 'Codice' || k === 'Tracking') ? 'font-mono' : ''}`}>{v}</span>
               )}
             </div>
           ))}
@@ -566,11 +566,11 @@ export default function DeliveryStatus() {
 
         {/* Già consegnato */}
         {parcel.status === 'DELIVERED' && (
-          <div className="bg-green-900/30 border border-green-700 rounded-2xl p-5 text-center">
+          <div className="bg-green-50 border border-green-200 rounded-2xl p-5 text-center">
             <div className="text-4xl mb-2">✅</div>
-            <p className="font-bold text-green-300">Pacco consegnato</p>
+            <p className="font-bold text-green-700">Pacco consegnato</p>
             {parcel.deliveredAt && (
-              <p className="text-xs text-green-400/70 mt-1">{new Date(parcel.deliveredAt).toLocaleString('it-IT')}</p>
+              <p className="text-xs text-green-600 mt-1">{new Date(parcel.deliveredAt).toLocaleString('it-IT')}</p>
             )}
             {parcel.proofPhotoUrl && (
               <img src={parcel.proofPhotoUrl} alt="prova" className="w-full rounded-xl mt-3 max-h-32 object-cover" />
@@ -581,13 +581,13 @@ export default function DeliveryStatus() {
 
       {/* ── Sticky CTA ──────────────────────────────────────────────────── */}
       {!['DELIVERED','RETURNED','FAILED'].includes(parcel.status) && (
-        <div className="fixed bottom-0 left-0 right-0 p-4 space-y-2 bg-surface-2/95 backdrop-blur border-t border-surface-3">
+        <div className="fixed bottom-0 left-0 right-0 p-4 space-y-2 bg-slate-50/95 backdrop-blur border-t border-slate-200">
           {/* Step intermedi: ASSIGNED → PICKED_UP → IN_TRANSIT */}
           {parcel.status === 'ASSIGNED' && (
             <button
               disabled={loading}
               onClick={() => advanceStatus('PICKED_UP')}
-              className="w-full py-4 rounded-2xl font-bold text-lg text-white bg-gradient-to-r from-violet-600 to-violet-700 disabled:from-slate-700 disabled:to-slate-700 transition-all shadow-xl"
+              className="w-full py-4 rounded-2xl font-bold text-lg text-white bg-gradient-to-r from-violet-600 to-violet-700 disabled:from-slate-300 disabled:to-slate-300 transition-all shadow-xl"
             >
               {loading ? '⏳…' : '📦 Confermo ritiro dal magazzino'}
             </button>
@@ -596,7 +596,7 @@ export default function DeliveryStatus() {
             <button
               disabled={loading}
               onClick={() => advanceStatus('IN_TRANSIT')}
-              className="w-full py-4 rounded-2xl font-bold text-lg text-white bg-gradient-to-r from-orange-500 to-orange-600 disabled:from-slate-700 disabled:to-slate-700 transition-all shadow-xl"
+              className="w-full py-4 rounded-2xl font-bold text-lg text-white bg-gradient-to-r from-orange-500 to-orange-600 disabled:from-slate-300 disabled:to-slate-300 transition-all shadow-xl"
             >
               {loading ? '⏳…' : '🚗 Inizia consegna'}
             </button>

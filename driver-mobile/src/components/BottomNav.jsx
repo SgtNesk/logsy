@@ -12,24 +12,24 @@ export default function BottomNav() {
   const { pathname } = useLocation();
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-surface border-t border-surface-3 safe-bottom">
+    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-slate-200 safe-bottom shadow-[0_-2px_8px_rgba(0,0,0,0.04)]">
       <div className="flex">
         {TABS.map(({ path, icon, label }) => {
-          const active = pathname === path;
+          const active = path === '/' ? pathname === '/' : pathname.startsWith(path);
           return (
             <button
               key={path}
               onClick={() => navigate(path)}
               className={`flex-1 flex flex-col items-center py-2 gap-0.5 transition-colors relative ${
-                active ? 'text-primary' : 'text-slate-500 hover:text-slate-300'
+                active ? 'text-blue-600' : 'text-slate-500 hover:text-slate-700'
               }`}
             >
               <span className="text-xl leading-none">{icon}</span>
-              <span className={`text-[10px] font-semibold ${active ? 'text-primary' : ''}`}>
+              <span className={`text-[10px] font-semibold ${active ? 'text-blue-600' : ''}`}>
                 {label}
               </span>
               {active && (
-                <span className="absolute bottom-0 w-8 h-0.5 bg-primary rounded-t-full" />
+                <span className="absolute bottom-0 w-8 h-0.5 bg-blue-600 rounded-t-full" />
               )}
             </button>
           );

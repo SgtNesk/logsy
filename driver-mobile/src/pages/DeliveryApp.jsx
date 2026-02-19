@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useParcels } from '../context/ParcelsContext';
 import { initSocket, getSocket } from '../utils/socket';
-import BottomNav from '../components/BottomNav';
 
 const STATUS_LABELS = {
   PENDING:'In attesa', ASSIGNED:'Assegnato', PICKED_UP:'Ritirato',
@@ -95,7 +94,7 @@ export default function DeliveryApp() {
 
       {/* ── QR Scan overlay ─────────────────────────────────────────── */}
       {scanMode && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur z-50 flex flex-col items-center justify-center px-6 gap-5">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur z-50 flex flex-col items-center justify-center px-6 gap-5">
           <div className="text-5xl mb-1">📷</div>
           <p className="text-white text-xl font-bold">Scansiona pacco</p>
           <p className="text-slate-400 text-sm text-center">Digita il codice o scansiona il QR sull'etichetta</p>
@@ -107,7 +106,7 @@ export default function DeliveryApp() {
               onChange={e => { setScanInput(e.target.value.toUpperCase()); setScanError(''); }}
               placeholder="PKG-XXXXXX"
               autoFocus
-              className="w-full bg-surface border-2 border-primary text-white placeholder-slate-500 rounded-2xl px-4 py-4 text-center font-mono text-2xl tracking-widest focus:outline-none"
+              className="w-full bg-white border-2 border-primary text-slate-900 placeholder-slate-400 rounded-2xl px-4 py-4 text-center font-mono text-2xl tracking-widest focus:outline-none"
             />
             {scanError && <p className="text-center text-red-400 font-semibold animate-fade-in">{scanError}</p>}
             <button type="submit" className="w-full py-4 bg-primary rounded-2xl text-white font-bold text-lg">
@@ -121,39 +120,39 @@ export default function DeliveryApp() {
       )}
 
       {/* ── Header ──────────────────────────────────────────────────── */}
-      <header className="bg-surface px-4 pt-10 pb-4 shadow-lg">
+      <header className="bg-white px-4 pt-10 pb-4 shadow-sm border-b border-slate-200">
         <div className="flex justify-between items-start">
           <div>
-            <p className="text-slate-400 text-sm">Ciao, {driverName} 👋</p>
-            <h1 className="text-xl font-bold text-white mt-0.5">
+            <p className="text-slate-500 text-sm">Ciao, {driverName} 👋</p>
+            <h1 className="text-xl font-bold text-slate-900 mt-0.5">
               {activeRoute?.name || 'Le tue consegne'}
             </h1>
           </div>
           <div className="flex items-center gap-2 mt-1">
             <div className={`w-2.5 h-2.5 rounded-full ${onlineStatus ? 'bg-green-400 animate-pulse-slow' : 'bg-red-500'}`} />
-            <span className="text-xs text-slate-400">{onlineStatus ? 'Online' : 'Offline'}</span>
+            <span className="text-xs text-slate-500">{onlineStatus ? 'Online' : 'Offline'}</span>
           </div>
         </div>
 
         {/* Stats rapido */}
         <div className="mt-3 flex gap-3">
-          <div className="flex-1 bg-surface-3 rounded-xl px-3 py-2 text-center">
+          <div className="flex-1 bg-slate-100 rounded-xl px-3 py-2 text-center">
             <p className="text-lg font-bold text-yellow-400">{todoCount}</p>
-            <p className="text-[10px] text-slate-400">Da fare</p>
+            <p className="text-[10px] text-slate-500">Da fare</p>
           </div>
-          <div className="flex-1 bg-surface-3 rounded-xl px-3 py-2 text-center">
+          <div className="flex-1 bg-slate-100 rounded-xl px-3 py-2 text-center">
             <p className="text-lg font-bold text-green-400">{completed}</p>
-            <p className="text-[10px] text-slate-400">Completate</p>
+            <p className="text-[10px] text-slate-500">Completate</p>
           </div>
-          <div className="flex-1 bg-surface-3 rounded-xl px-3 py-2 text-center">
-            <p className="text-lg font-bold text-white">{total}</p>
-            <p className="text-[10px] text-slate-400">Totali</p>
+          <div className="flex-1 bg-slate-100 rounded-xl px-3 py-2 text-center">
+            <p className="text-lg font-bold text-slate-900">{total}</p>
+            <p className="text-[10px] text-slate-500">Totali</p>
           </div>
         </div>
 
         {/* Progress */}
         <div className="mt-3">
-          <div className="w-full bg-surface-3 rounded-full h-2 overflow-hidden">
+          <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
             <div
               className="bg-gradient-to-r from-green-500 to-emerald-400 h-full rounded-full transition-all duration-700"
               style={{ width: `${total ? (completed / total) * 100 : 0}%` }}
@@ -167,21 +166,21 @@ export default function DeliveryApp() {
       {nextParcel && (
         <div
           onClick={() => navigate(`/delivery/${nextParcel.id}`)}
-          className="mx-4 mt-4 bg-gradient-to-r from-indigo-900/80 to-blue-900/80 border border-indigo-700 rounded-2xl p-4 cursor-pointer active:scale-[.98] transition-transform"
+          className="mx-4 mt-4 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-2xl p-4 cursor-pointer active:scale-[.98] transition-transform"
         >
           <div className="flex items-center gap-2 mb-1">
             <div className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" />
-            <p className="text-xs text-blue-300 font-semibold uppercase tracking-wider">Prossima fermata</p>
-            {nextParcel.routeOrder && <span className="ml-auto text-xs text-slate-400">Stop #{nextParcel.routeOrder}</span>}
+            <p className="text-xs text-blue-700 font-semibold uppercase tracking-wider">Prossima fermata</p>
+            {nextParcel.routeOrder && <span className="ml-auto text-xs text-slate-500">Stop #{nextParcel.routeOrder}</span>}
           </div>
-          <p className="font-bold text-white">{nextParcel.recipientName}</p>
-          <p className="text-sm text-slate-300 mt-0.5">📍 {nextParcel.recipientAddress}, {nextParcel.recipientCity}</p>
+          <p className="font-bold text-slate-900">{nextParcel.recipientName}</p>
+          <p className="text-sm text-slate-600 mt-0.5">📍 {nextParcel.recipientAddress}, {nextParcel.recipientCity}</p>
           <div className="mt-3 flex gap-2">
             <a
               href={`https://www.google.com/maps/search/${encodeURIComponent(`${nextParcel.recipientAddress}, ${nextParcel.recipientCity}`)}`}
               target="_blank" rel="noopener noreferrer"
               onClick={e => e.stopPropagation()}
-              className="flex-1 text-center py-2 bg-blue-700/50 hover:bg-blue-700 text-blue-200 rounded-xl text-sm font-semibold transition"
+              className="flex-1 text-center py-2 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-xl text-sm font-semibold transition"
             >
               🗺️ Naviga
             </a>
@@ -203,7 +202,7 @@ export default function DeliveryApp() {
         >
           📷 Scansiona pacco
         </button>
-        <button onClick={fetchParcels} className="bg-surface-3 hover:bg-slate-600 text-white px-4 py-3 rounded-2xl text-sm">↻</button>
+        <button onClick={fetchParcels} className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-4 py-3 rounded-2xl text-sm">↻</button>
       </div>
 
       {/* ── Filter tabs ─────────────────────────────────────────────── */}
@@ -213,7 +212,7 @@ export default function DeliveryApp() {
             key={f.key}
             onClick={() => setFilter(f.key)}
             className={`px-4 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition-all ${
-              filter === f.key ? 'bg-primary text-white shadow-lg shadow-blue-500/30' : 'bg-surface text-slate-400 hover:text-white'
+              filter === f.key ? 'bg-primary text-white shadow-lg shadow-blue-500/30' : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900'
             }`}
           >{f.label}</button>
         ))}
@@ -239,7 +238,7 @@ export default function DeliveryApp() {
             <div
               key={parcel.id}
               onClick={() => navigate(`/delivery/${parcel.id}`)}
-              className={`bg-surface rounded-2xl p-4 cursor-pointer transition-all active:scale-[.98] animate-fade-in ${
+              className={`bg-white border border-slate-200 rounded-2xl p-4 cursor-pointer transition-all active:scale-[.98] animate-fade-in ${
                 isActive ? 'ring-2 ring-primary/60 shadow-lg shadow-primary/20' : ''
               } ${isDone ? 'opacity-50' : ''}`}
               style={{ animationDelay: `${idx * 30}ms` }}
@@ -248,12 +247,12 @@ export default function DeliveryApp() {
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${STATUS_DOT[parcel.status] || 'bg-gray-500'}`} />
                   <div className="min-w-0">
-                    <p className="font-bold text-white truncate">{parcel.recipientName}</p>
-                    <p className="text-xs text-slate-400 truncate">📍 {parcel.recipientAddress}, {parcel.recipientCity}</p>
+                    <p className="font-bold text-slate-900 truncate">{parcel.recipientName}</p>
+                    <p className="text-xs text-slate-500 truncate">📍 {parcel.recipientAddress}, {parcel.recipientCity}</p>
                   </div>
                 </div>
                 <div className="shrink-0 flex flex-col items-end gap-1 ml-2">
-                  <span className="text-xs text-slate-400 bg-surface-3 px-2 py-0.5 rounded-full">{STATUS_LABELS[parcel.status]}</span>
+                  <span className="text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">{STATUS_LABELS[parcel.status]}</span>
                   {parcel.routeOrder && <span className="text-[10px] text-slate-500">#{parcel.routeOrder}</span>}
                 </div>
               </div>
@@ -263,7 +262,6 @@ export default function DeliveryApp() {
         })}
       </div>
 
-      <BottomNav />
     </div>
   );
 }

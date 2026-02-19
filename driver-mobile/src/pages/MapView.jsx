@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useParcels } from '../context/ParcelsContext';
-import BottomNav from '../components/BottomNav';
 
 // Leaflet CSS
 import 'leaflet/dist/leaflet.css';
@@ -114,8 +113,8 @@ export default function MapView() {
     const map = L.map(mapRef.current, { zoomControl: false }).setView(position, 13);
     mapInstance.current = map;
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      attribution: '© OpenStreetMap © CARTO',
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors',
       subdomains: 'abcd', maxZoom: 19,
     }).addTo(map);
 
@@ -145,10 +144,10 @@ export default function MapView() {
 
   return (
     <div className="min-h-screen bg-surface-2 flex flex-col">
-      <header className="bg-surface px-4 pt-10 pb-4 shadow-lg flex items-center gap-3">
+      <header className="bg-white px-4 pt-10 pb-4 shadow-sm border-b border-slate-200 flex items-center gap-3">
         <span className="text-2xl">🗺️</span>
-        <h1 className="font-bold text-white text-lg">Mappa consegne</h1>
-        <span className="ml-auto text-xs text-slate-400">{parcels.length} stop</span>
+        <h1 className="font-bold text-slate-900 text-lg">Mappa consegne</h1>
+        <span className="ml-auto text-xs text-slate-500">{parcels.length} stop</span>
       </header>
 
       {/* Map */}
@@ -156,11 +155,11 @@ export default function MapView() {
 
       {/* Selected parcel panel */}
       {selected ? (
-        <div className="bg-surface border-t border-surface-3 px-4 py-4 animate-slide-up">
+        <div className="bg-white border-t border-slate-200 px-4 py-4 animate-slide-up">
           <div className="flex justify-between items-start mb-2">
             <div>
-              <p className="font-bold text-white">#{selected.code}</p>
-              <p className="text-sm text-slate-400">{selected.recipientName}</p>
+              <p className="font-bold text-slate-900">#{selected.code}</p>
+              <p className="text-sm text-slate-600">{selected.recipientName}</p>
               <p className="text-xs text-slate-500 mt-0.5">📍 {selected.recipientAddress}, {selected.recipientCity}</p>
             </div>
             <button onClick={() => setSelected(null)} className="text-slate-500 text-xl">✕</button>
@@ -175,28 +174,27 @@ export default function MapView() {
             </a>
             <button
               onClick={() => navigate(`/delivery/${selected.id}`)}
-              className="flex-1 py-2.5 bg-surface-3 hover:bg-slate-600 text-white text-sm font-bold rounded-xl transition"
+              className="flex-1 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-800 text-sm font-bold rounded-xl transition"
             >
               📦 Dettagli
             </button>
           </div>
         </div>
       ) : (
-        <div className="bg-surface border-t border-surface-3 px-4 py-3">
-          <p className="text-xs text-slate-400 text-center">Tocca un marker per vedere i dettagli</p>
+        <div className="bg-white border-t border-slate-200 px-4 py-3">
+          <p className="text-xs text-slate-500 text-center">Tocca un marker per vedere i dettagli</p>
           {/* Legend */}
           <div className="flex gap-3 justify-center mt-2 flex-wrap">
             {[['ASSIGNED','Assegnato'],['IN_TRANSIT','In transito'],['DELIVERED','Consegnato']].map(([s, l]) => (
               <div key={s} className="flex items-center gap-1">
                 <div className="w-3 h-3 rounded-full" style={{ background: STATUS_COLOR[s] }} />
-                <span className="text-xs text-slate-500">{l}</span>
+                <span className="text-xs text-slate-600">{l}</span>
               </div>
             ))}
           </div>
         </div>
       )}
 
-      <BottomNav />
     </div>
   );
 }
