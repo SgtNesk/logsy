@@ -190,8 +190,34 @@ async function emailParcelStatusChanged(parcel, newStatus, recipientEmail) {
   });
 }
 
+/**
+ * Password reset email
+ */
+async function emailPasswordReset(user, resetToken) {
+  const resetUrl = `${APP_URL}/reset-password?token=${encodeURIComponent(resetToken)}`;
+  await sendEmail({
+    to: user.email,
+    subject: '🔐 Reimposta la tua password — Logsy',
+    text: `Ciao ${user.name}, hai richiesto il reset della password. Vai su: ${resetUrl} (link valido 1 ora).`,
+    html: wrap('Reimposta Password', `
+      <h2>🔐 Reset della password</h2>
+      <p>Ciao <strong>${user.name}</strong>,</p>
+      <p>Abbiamo ricevuto una richiesta di reset della password per il tuo account Logsy.</p>
+      <p>Clicca il pulsante qui sotto per impostare una nuova password:</p>
+      <a class="btn" href="${resetUrl}">🔑 Reimposta password</a>
+      <p style="margin-top:20px;font-size:13px;color:#6b7280">
+        Il link scade tra <strong>1 ora</strong>. Se non hai richiesto tu il reset, ignora questa email.
+      </p>
+      <p style="font-size:12px;color:#94a3b8;margin-top:16px">
+        Per sicurezza, non condividere questo link con nessuno.
+      </p>
+    `),
+  });
+}
+
 module.exports = {
   emailParcelCreated,
   emailDriverAssigned,
   emailParcelStatusChanged,
+  emailPasswordReset,
 };

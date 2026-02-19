@@ -389,6 +389,12 @@ export default function Navbar() {
               </div>
             </div>
             <button
+              onClick={() => { setSidebarOpen(false); navigate('/security'); }}
+              className="w-full flex items-center gap-2 px-3 py-2 hover:bg-slate-700 rounded-lg transition text-sm text-slate-300"
+            >
+              <span>🔒</span> Sicurezza
+            </button>
+            <button
               onClick={() => { setSidebarOpen(false); handleLogout(); }}
               className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-red-600 hover:bg-red-700 rounded-lg transition text-sm font-medium"
             >

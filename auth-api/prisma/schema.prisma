@@ -82,7 +82,15 @@ model User {
   is_deleted Boolean   @default(false)
   status     String    @default("attivo")  // 🟢 attivo/inattivo
 
-  // 📊 Metriche mock KPI dipendente
+  // � Password reset
+  passwordResetToken   String?   @unique
+  passwordResetExpires DateTime?
+
+  // 🔑 Two-Factor Authentication (TOTP)
+  twoFactorSecret  String?
+  twoFactorEnabled Boolean @default(false)
+
+  // �📊 Metriche mock KPI dipendente
   metrics    Json?     @default("{}") // { deliveries: 42, hours: 160, delays: 3, rating: 4.8 }
 
   vehicles           Vehicle[]

@@ -1,12 +1,132 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useParcels } from '../context/ParcelsContext';
+import { fetchAPI } from '../utils/api';
 
 function StatCard({ value, label, colorClass }) {
   return (
     <div className="bg-white rounded-2xl p-4 flex-1 text-center border border-slate-200">
       <p className={`text-3xl font-bold ${colorClass}`}>{value}</p>
       <p className="text-xs text-slate-600 mt-1">{label}</p>
+    </div>
+  );
+}
+
+function TwoFactorCard() {
+  const [enabled, setEnabled] = useState(null);
+  const [setupData, setSetupData] = useState(null);
+  const [otp, setOtp] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [disablePassword, setDisablePassword] = useState('');
+  const [showDisable, setShowDisable] = useState(false);
+
+  useEffect(() => {
+    fetchAPI('/api/auth/2fa/status').then(r => r.json()).then(d => setEnabled(d.enabled)).catch(() => {});
+  }, []);
+
+  const handleSetup = async () => {
+    setLoading(true); setError('');
+    try {
+      const r = await fetchAPI('/api/auth/2fa/setup', { method: 'POST' });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      setSetupData(d);
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  };
+
+  const handleVerify = async (e) => {
+    e.preventDefault();
+    setLoading(true); setError('');
+    try {
+      const r = await fetchAPI('/api/auth/2fa/verify', { method: 'POST', body: JSON.stringify({ otp: otp.trim() }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      setSuccess('2FA attivata!');
+      setEnabled(true); setSetupData(null); setOtp('');
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (e) { setError(e.message); setOtp(''); }
+    finally { setLoading(false); }
+  };
+
+  const handleDisable = async (e) => {
+    e.preventDefault();
+    setLoading(true); setError('');
+    try {
+      const r = await fetchAPI('/api/auth/2fa/disable', { method: 'POST', body: JSON.stringify({ password: disablePassword }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      setSuccess('2FA disattivata.');
+      setEnabled(false); setShowDisable(false); setDisablePassword('');
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  };
+
+  if (enabled === null) return null;
+
+  return (
+    <div className="bg-white rounded-2xl p-5 border border-slate-200">
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="font-bold text-slate-900">🔑 Autenticazione 2FA</h2>
+        <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${enabled ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
+          {enabled ? 'Attiva' : 'Non attiva'}
+        </span>
+      </div>
+
+      {error && <p className="text-red-600 text-sm mb-2">{error}</p>}
+      {success && <p className="text-green-600 text-sm mb-2">✅ {success}</p>}
+
+      {enabled ? (
+        showDisable ? (
+          <form onSubmit={handleDisable} className="space-y-3">
+            <p className="text-sm text-slate-600">Inserisci la password per disattivare:</p>
+            <input type="password" value={disablePassword} onChange={e => setDisablePassword(e.target.value)}
+              placeholder="Password" autoFocus
+              className="w-full px-3 py-2 border rounded-lg text-sm" />
+            <div className="flex gap-2">
+              <button type="submit" disabled={loading || !disablePassword}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold disabled:opacity-50">
+                {loading ? '...' : 'Disattiva'}
+              </button>
+              <button type="button" onClick={() => { setShowDisable(false); setDisablePassword(''); }}
+                className="px-4 py-2 bg-slate-100 rounded-lg text-sm">Annulla</button>
+            </div>
+          </form>
+        ) : (
+          <div>
+            <p className="text-sm text-green-700 bg-green-50 p-3 rounded-xl mb-3">Il tuo account è protetto con codice OTP al login.</p>
+            <button onClick={() => setShowDisable(true)} className="text-sm text-red-600 hover:underline">Disattiva 2FA</button>
+          </div>
+        )
+      ) : setupData ? (
+        <div className="space-y-3">
+          <p className="text-sm text-slate-600">Inserisci questo codice nella tua app authenticator:</p>
+          <code className="block bg-slate-50 p-3 rounded-lg font-mono text-sm text-center break-all select-all border">{setupData.secret}</code>
+          <p className="text-xs text-slate-500">Oppure scansiona il QR dall'app desktop Logsy.</p>
+          <form onSubmit={handleVerify} className="space-y-3">
+            <input type="text" value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))}
+              maxLength={6} placeholder="000000" autoFocus inputMode="numeric" autoComplete="one-time-code"
+              className="w-full px-4 py-3 border-2 border-primary rounded-xl text-center font-mono text-2xl tracking-[0.3em]" />
+            <button type="submit" disabled={otp.length < 6 || loading}
+              className="w-full py-3 bg-primary text-white font-semibold rounded-xl disabled:opacity-50">
+              {loading ? 'Verifica...' : 'Verifica e attiva'}
+            </button>
+            <button type="button" onClick={() => { setSetupData(null); setOtp(''); }}
+              className="w-full text-sm text-slate-500 hover:underline">Annulla</button>
+          </form>
+        </div>
+      ) : (
+        <div>
+          <p className="text-sm text-amber-700 bg-amber-50 p-3 rounded-xl mb-3">Ti consigliamo di attivare la 2FA per proteggere il tuo account.</p>
+          <button onClick={handleSetup} disabled={loading}
+            className="w-full py-3 bg-primary text-white font-semibold rounded-xl disabled:opacity-50">
+            {loading ? 'Caricamento...' : '🔑 Configura 2FA'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -180,6 +300,9 @@ export default function Profile() {
           <p className="text-slate-600 text-xs">Logsy Driver App v1.0</p>
           <p className="text-slate-600 text-xs mt-0.5">© 2026 Logsy Logistics</p>
         </div>
+
+        {/* ── 2FA Security ─────────────────────────────────────────── */}
+        <TwoFactorCard />
 
         <button
           onClick={handleLogout}

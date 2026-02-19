@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { API_URL, getCSRFToken, fetchCSRFToken } from "../utils/api";
 
 export default function Login() {
@@ -10,6 +10,12 @@ export default function Login() {
   const [mode, setMode] = useState("login");
   const [error, setError] = useState("");
   const navigate = useNavigate();
+
+  // 2FA state
+  const [needs2FA, setNeeds2FA] = useState(false);
+  const [preAuthToken, setPreAuthToken] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpLoading, setOtpLoading] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -57,6 +63,14 @@ export default function Login() {
         return;
       }
 
+      // 2FA required
+      if (mode === "login" && data.requires2FA) {
+        setPreAuthToken(data.preAuthToken);
+        setNeeds2FA(true);
+        setOtp("");
+        return;
+      }
+
       if (mode === "login" && data.token) {
         localStorage.setItem("token", data.token);
         
@@ -82,6 +96,75 @@ export default function Login() {
       setError("Errore di rete");
     }
   };
+
+  const handle2FASubmit = async (e) => {
+    e.preventDefault();
+    setError(""); setOtpLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/api/auth/2fa/validate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ preAuthToken, otp: otp.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || data.error || "Errore");
+
+      localStorage.setItem("token", data.token);
+      try {
+        const parts = data.token.split('.');
+        if (parts.length === 3) {
+          const payload = JSON.parse(atob(parts[1]));
+          if (payload.role) localStorage.setItem("userRole", payload.role);
+        }
+      } catch {}
+      navigate("/");
+    } catch (err) {
+      setError(err.message);
+      setOtp("");
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  // 2FA OTP screen
+  if (needs2FA) {
+    return (
+      <div className="flex justify-center items-center h-screen bg-gray-100">
+        <form onSubmit={handle2FASubmit} className="bg-white p-8 rounded-xl shadow-md w-80">
+          <h2 className="text-xl font-bold mb-1 text-center">🔑 Verifica 2FA</h2>
+          <p className="text-sm text-slate-500 text-center mb-5">
+            Inserisci il codice a 6 cifre dalla tua app authenticator
+          </p>
+          {error && <p className="text-red-500 text-sm mb-3">⚠️ {error}</p>}
+          <input
+            type="text"
+            placeholder="000000"
+            maxLength={6}
+            className="w-full p-3 mb-4 border rounded-lg text-center font-mono text-2xl tracking-[0.3em] focus:outline-none focus:ring-2 focus:ring-blue-500"
+            value={otp}
+            onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+            autoFocus
+            autoComplete="one-time-code"
+            inputMode="numeric"
+          />
+          <button
+            type="submit"
+            disabled={otp.length < 6 || otpLoading}
+            className="w-full bg-black text-white p-2.5 rounded-lg hover:bg-gray-800 disabled:opacity-50 font-medium"
+          >
+            {otpLoading ? "Verifica..." : "Verifica"}
+          </button>
+          <p className="text-center text-sm mt-4">
+            <button type="button" onClick={() => { setNeeds2FA(false); setOtp(""); setError(""); }}
+              className="text-blue-600 hover:underline">
+              ← Torna al login
+            </button>
+          </p>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="flex justify-center items-center h-screen bg-gray-100">
@@ -129,6 +212,13 @@ export default function Login() {
         <button className="w-full bg-black text-white p-2 rounded hover:bg-gray-800">
           {mode === "login" ? "Accedi" : "Registra"}
         </button>
+        {mode === "login" && (
+          <p className="text-center text-sm mt-3">
+            <Link to="/forgot-password" className="text-slate-500 hover:text-blue-600 hover:underline">
+              Password dimenticata?
+            </Link>
+          </p>
+        )}
         <p className="text-center text-sm mt-4">
           {mode === "login" ? (
             <>

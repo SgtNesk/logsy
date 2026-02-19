@@ -29,6 +29,9 @@ import Scadenzario from './pages/Scadenzario';
 import Tracking from './pages/Tracking';
 import Shipments from './pages/Shipments';
 import TrackingPage from './pages/TrackingPage';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
+import Security from './pages/Security';
 
 function App() {
   // Fetch CSRF token and initialize Socket.io on app load
@@ -53,6 +56,8 @@ function App() {
         <Routes>
           {/* Public routes */}
           <Route path="/login" element={<Login />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
 
           {/* Protected routes */}
           <Route element={<RequireAuth />}>
@@ -98,6 +103,9 @@ function App() {
 
             {/* L9 — Shipping module */}
             <Route path="/shipments" element={<Shipments />} />
+
+            {/* Security — 2FA setup */}
+            <Route path="/security" element={<Security />} />
           </Route>
 
           {/* Fallback */}
