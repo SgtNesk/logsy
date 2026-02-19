@@ -31,25 +31,23 @@ router.post("/create", authenticateToken, requireAdmin, csrfProtection, async (r
     const departure_time = new Date();
     const arrival_time = new Date(Date.now() + 8 * 60 * 60 * 1000); // +8 ore
 
-    // Risolvi driver e veicolo se forniti
+    // Risolvi driver se fornito (veicolo assegnato separatamente via QR scan)
     let resolvedDriverId = null;
-    let resolvedVehicleId = null;
     let initialStatus = "planned";
 
     if (driverId) {
       const driver = await prisma.user.findUnique({
         where: { id: parseInt(driverId) },
-        include: { vehicles: true, role: true },
+        include: { role: true },
       });
       if (!driver) return res.status(404).json({ error: "Driver non trovato" });
       if (driver.role.name.toLowerCase() !== "driver")
         return res.status(400).json({ error: "Utente non è un driver" });
       resolvedDriverId = driver.id;
-      resolvedVehicleId = driver.vehicles?.[0]?.id || null;
       initialStatus = "assigned";
     }
 
-    // Step 1: Crea la rotta
+    // Step 1: Crea la rotta (senza veicolo — verrà assegnato dal driver via QR)
     const newRoute = await prisma.route.create({
       data: {
         name: name.trim(),
@@ -59,7 +57,6 @@ router.post("/create", authenticateToken, requireAdmin, csrfProtection, async (r
         departure_time,
         arrival_time,
         ...(resolvedDriverId && { driverId: resolvedDriverId }),
-        ...(resolvedVehicleId && { vehicleId: resolvedVehicleId }),
       },
     });
 
@@ -170,7 +167,7 @@ router.post("/optimize", authenticateToken, requireAdmin, csrfProtection, async 
   }
 });
 
-// 🚚 PATCH /api/routes/:id/assign - Assegna driver e veicolo a una rotta
+// 🚚 PATCH /api/routes/:id/assign - Assegna driver a una rotta (senza richiedere veicolo)
 router.patch("/:id/assign", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
     const routeId = parseInt(req.params.id);
@@ -180,10 +177,10 @@ router.patch("/:id/assign", authenticateToken, requireAdmin, csrfProtection, asy
       return res.status(400).json({ error: "driverId obbligatorio" });
     }
 
-    // Verifica che il driver esista e abbia un veicolo
+    // Verifica che il driver esista
     const driver = await prisma.user.findUnique({
       where: { id: parseInt(driverId) },
-      include: { vehicles: true, role: true }
+      include: { role: true }
     });
 
     if (!driver) {
@@ -194,18 +191,11 @@ router.patch("/:id/assign", authenticateToken, requireAdmin, csrfProtection, asy
       return res.status(400).json({ error: "Utente non è un driver" });
     }
 
-    if (!driver.vehicles || driver.vehicles.length === 0) {
-      return res.status(400).json({ error: "Driver non ha veicoli associati" });
-    }
-
-    const vehicle = driver.vehicles[0];
-
-    // Aggiorna route: assegna driver e veicolo, cambia status a "assigned"
+    // Assegna driver alla rotta — il veicolo verrà assegnato via QR scan dal driver
     const updatedRoute = await prisma.route.update({
       where: { id: routeId },
       data: {
         driverId: driver.id,
-        vehicleId: vehicle.id,
         status: "assigned"
       },
       include: {
@@ -222,6 +212,85 @@ router.patch("/:id/assign", authenticateToken, requireAdmin, csrfProtection, asy
   } catch (err) {
     logger.error("Errore assegnazione driver", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore assegnazione: " + err.message });
+  }
+});
+
+// 🔗 POST /api/routes/:id/assign-vehicle — Driver scansiona QR del veicolo per presa in carico
+router.post("/:id/assign-vehicle", authenticateToken, csrfProtection, async (req, res) => {
+  try {
+    const routeId = parseInt(req.params.id);
+    const { vehiclePlate } = req.body;
+
+    if (!vehiclePlate) {
+      return res.status(400).json({ error: "Targa veicolo obbligatoria" });
+    }
+
+    const route = await prisma.route.findUnique({
+      where: { id: routeId },
+      include: { driver: true }
+    });
+
+    if (!route) return res.status(404).json({ error: "Rotta non trovata" });
+
+    // Solo il driver assegnato alla rotta (o un admin) può scansionare il veicolo
+    const isAdmin = req.user.role?.toLowerCase() === "admin";
+    if (!isAdmin && route.driverId !== req.user.id) {
+      return res.status(403).json({ error: "Solo il driver assegnato a questa rotta può prendere in carico il veicolo" });
+    }
+
+    // Trova il veicolo dalla targa
+    const vehicle = await prisma.vehicle.findUnique({
+      where: { plate: vehiclePlate.toUpperCase().trim() }
+    });
+
+    if (!vehicle) {
+      return res.status(404).json({ error: `Veicolo con targa "${vehiclePlate}" non trovato` });
+    }
+
+    if (vehicle.status !== "attivo") {
+      return res.status(400).json({ error: `Veicolo ${vehicle.plate} non è attivo (stato: ${vehicle.status})` });
+    }
+
+    // Assegna il veicolo alla rotta
+    const updatedRoute = await prisma.route.update({
+      where: { id: routeId },
+      data: { vehicleId: vehicle.id },
+      include: {
+        driver: { select: { id: true, name: true, surname: true } },
+        vehicle: true,
+        waybills: { include: { parcels: true } }
+      }
+    });
+
+    // Log dell'assegnazione veicolo
+    const who = `${req.user.name || ""} ${req.user.surname || ""}`.trim() || req.user.email;
+    logger.info("Veicolo assegnato a rotta via QR", { routeId, vehiclePlate: vehicle.plate, vehicleId: vehicle.id, by: who });
+
+    // Notifica admin
+    const { notifyAdmins } = require('../services/notificationService');
+    await notifyAdmins({
+      title: `🚐 Veicolo ${vehicle.plate} preso in carico`,
+      message: `${who} ha preso in carico il veicolo ${vehicle.model} (${vehicle.plate}) per la rotta "${route.name}"`,
+      type: "info"
+    }).catch(() => {});
+
+    // Audit log
+    const { logAction } = require('../services/auditService');
+    await logAction({
+      entityType: "route", entityId: routeId,
+      action: "vehicle_assigned",
+      oldValue: { vehicleId: route.vehicleId },
+      newValue: { vehicleId: vehicle.id, plate: vehicle.plate },
+      performedBy: req.user.id, performedByName: who,
+      note: `Presa in carico veicolo ${vehicle.plate} via QR scan`
+    }).catch(() => {});
+
+    if (global.io) global.io.to("fleet").emit("fleetUpdate", { type: "vehicle-assigned", routeId, vehiclePlate: vehicle.plate });
+
+    res.json({ success: true, route: updatedRoute, vehicle: { id: vehicle.id, plate: vehicle.plate, model: vehicle.model } });
+  } catch (err) {
+    logger.error("Errore assegnazione veicolo a rotta", { error: err.message, stack: err.stack });
+    res.status(500).json({ error: "Errore assegnazione veicolo: " + err.message });
   }
 });
 

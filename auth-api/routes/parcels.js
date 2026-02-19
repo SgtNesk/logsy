@@ -198,7 +198,7 @@ router.get("/my-deliveries", authenticateToken, async (req, res) => {
         { createdAt: 'asc' },
       ],
       include: {
-        waybill: { include: { route: { select: { id: true, name: true, origin: true, destination: true, status: true } } } },
+        waybill: { include: { route: { select: { id: true, name: true, origin: true, destination: true, status: true, vehicleId: true, vehicle: { select: { id: true, plate: true, model: true } } } } } },
       },
     });
     res.json({ parcels, total: parcels.length });
@@ -304,6 +304,80 @@ router.post("/bulk", authenticateToken, csrfProtection, async (req, res) => {
   } catch (err) {
     logger.error("Errore bulk create pacchi", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore durante l'importazione bulk" });
+  }
+});
+
+// ─── PATCH /bulk-status — Cambio stato in gruppo ─────────────────────────
+router.patch("/bulk-status", authenticateToken, csrfProtection, async (req, res) => {
+  try {
+    if (req.user?.role?.toLowerCase() !== "admin")
+      return res.status(403).json({ error: "Riservato agli admin" });
+
+    const { parcelIds, status, note } = req.body;
+    if (!Array.isArray(parcelIds) || !parcelIds.length)
+      return res.status(400).json({ error: "Seleziona almeno un pacco" });
+    if (!status)
+      return res.status(400).json({ error: "Status obbligatorio" });
+
+    const validStatuses = Object.values(ParcelStatus);
+    if (!validStatuses.includes(status))
+      return res.status(400).json({ error: `Status non valido. Consentiti: ${validStatuses.join(", ")}` });
+
+    const ids = parcelIds.map(id => parseInt(id)).filter(n => !isNaN(n));
+    const extraData = status === "DELIVERED" ? { deliveredAt: new Date() } : {};
+
+    const result = await prisma.parcel.updateMany({
+      where: { id: { in: ids } },
+      data: { status, ...extraData },
+    });
+
+    const who = `${req.user.name || ""} ${req.user.surname || ""}`.trim() || req.user.email;
+    logger.info("Bulk status change", { count: result.count, status, by: who });
+
+    // Audit log per ogni pacco
+    for (const id of ids) {
+      await logAction({ entityType: "parcel", entityId: id, action: "status_change", oldValue: { status: "bulk" }, newValue: { status }, performedBy: req.user.id, performedByName: who, note: note || `Cambio di gruppo su ${ids.length} pacchi`, parcelId: id }).catch(() => {});
+    }
+
+    if (global.io) global.io.to("fleet").emit("fleetUpdate", { type: "bulk-status", count: result.count, status });
+
+    res.json({ updated: result.count, status });
+  } catch (err) {
+    logger.error("Errore bulk status", { error: err.message, stack: err.stack });
+    res.status(500).json({ error: "Errore cambio stato di gruppo" });
+  }
+});
+
+// ─── PATCH /bulk-disassign — Disassegna pacchi dalla rotta ────────────────
+router.patch("/bulk-disassign", authenticateToken, csrfProtection, async (req, res) => {
+  try {
+    if (req.user?.role?.toLowerCase() !== "admin")
+      return res.status(403).json({ error: "Riservato agli admin" });
+
+    const { parcelIds } = req.body;
+    if (!Array.isArray(parcelIds) || !parcelIds.length)
+      return res.status(400).json({ error: "Seleziona almeno un pacco" });
+
+    const ids = parcelIds.map(id => parseInt(id)).filter(n => !isNaN(n));
+
+    const result = await prisma.parcel.updateMany({
+      where: { id: { in: ids } },
+      data: { waybillId: null, status: "PENDING" },
+    });
+
+    const who = `${req.user.name || ""} ${req.user.surname || ""}`.trim() || req.user.email;
+    logger.info("Bulk disassign", { count: result.count, by: who });
+
+    for (const id of ids) {
+      await logAction({ entityType: "parcel", entityId: id, action: "disassign", oldValue: { waybillId: "removed" }, newValue: { status: "PENDING" }, performedBy: req.user.id, performedByName: who, note: `Disassegnazione di gruppo (${ids.length} pacchi)`, parcelId: id }).catch(() => {});
+    }
+
+    if (global.io) global.io.to("fleet").emit("fleetUpdate", { type: "bulk-disassign", count: result.count });
+
+    res.json({ updated: result.count, message: `${result.count} pacchi disassegnati` });
+  } catch (err) {
+    logger.error("Errore bulk disassign", { error: err.message, stack: err.stack });
+    res.status(500).json({ error: "Errore disassegnazione di gruppo" });
   }
 });
 

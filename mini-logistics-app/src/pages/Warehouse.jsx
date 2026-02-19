@@ -63,6 +63,8 @@ export default function Warehouse() {
 
   const [autoAssigning, setAutoAssigning] = useState(false);
   const [autoResult, setAutoResult]       = useState(null);
+  const [bulkStatusDropdown, setBulkStatusDropdown] = useState(false);
+  const [bulkLoading, setBulkLoading]     = useState(false);
 
   const qrRef   = useRef();
   const token   = localStorage.getItem("token");
@@ -218,6 +220,44 @@ export default function Warehouse() {
       setOptimizeResult(data);
     } catch (e) { setError(e.message); }
     finally { setOptimizing(false); }
+  };
+
+  // ── Bulk actions ────────────────────
+  const handleBulkStatus = async (status) => {
+    if (!selectedIds.length) return;
+    setBulkLoading(true); setBulkStatusDropdown(false);
+    try {
+      const r = await fetch(`${API_URL}/api/parcels/bulk-status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-CSRF-Token": await csrf() },
+        body: JSON.stringify({ parcelIds: selectedIds, status }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || "Errore aggiornamento");
+      flash(`${data.updated || selectedIds.length} pacchi → ${STATUS_CONFIG[status]?.label || status} ✓`);
+      setSelectedIds([]); lastIdx.current = null;
+      await fetchParcels();
+    } catch (e) { setError(e.message); }
+    finally { setBulkLoading(false); }
+  };
+
+  const handleBulkDisassign = async () => {
+    if (!selectedIds.length) return;
+    if (!window.confirm(`Disassegnare ${selectedIds.length} pacco/chi dalla rotta?`)) return;
+    setBulkLoading(true);
+    try {
+      const r = await fetch(`${API_URL}/api/parcels/bulk-disassign`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-CSRF-Token": await csrf() },
+        body: JSON.stringify({ parcelIds: selectedIds }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || "Errore disassegnazione");
+      flash(`${data.updated || selectedIds.length} pacchi disassegnati ✓`);
+      setSelectedIds([]); lastIdx.current = null;
+      await fetchParcels();
+    } catch (e) { setError(e.message); }
+    finally { setBulkLoading(false); }
   };
 
   const handleSort = (f) => {
@@ -459,6 +499,35 @@ export default function Warehouse() {
               <button onClick={() => setOptimizeResult(null)} className="opacity-50 hover:opacity-100 ml-1">✕</button>
             </div>
           )}
+
+          {/* Bulk actions */}
+          {isAdmin && selectedIds.length > 0 && (
+            <>
+              <div className="w-px h-6 bg-slate-200 mx-1" />
+              <div className="relative">
+                <button onClick={() => setBulkStatusDropdown(v => !v)} disabled={bulkLoading}
+                  className="btn btn-sm btn-outline btn-info disabled:opacity-40">
+                  {bulkLoading ? <span className="loading loading-spinner loading-xs" /> : "🔄"} Cambia stato ({selectedIds.length})
+                </button>
+                {bulkStatusDropdown && (
+                  <div className="absolute bottom-full left-0 mb-1 bg-white border border-slate-200 rounded-lg shadow-lg p-1 z-50 min-w-[160px]">
+                    {STATUS_ORDER.map(s => (
+                      <button key={s} onClick={() => handleBulkStatus(s)}
+                        className="flex items-center gap-2 w-full px-3 py-1.5 text-xs hover:bg-slate-50 rounded text-left">
+                        <span className={`w-2 h-2 rounded-full ${STATUS_CONFIG[s].dot}`} />
+                        {STATUS_CONFIG[s].label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <button onClick={handleBulkDisassign} disabled={bulkLoading}
+                className="btn btn-sm btn-outline btn-warning disabled:opacity-40">
+                {bulkLoading ? <span className="loading loading-spinner loading-xs" /> : "🔓"} Disassegna ({selectedIds.length})
+              </button>
+            </>
+          )}
+
           <div className="flex-1" />
           <button disabled={autoAssigning} onClick={handleAutoAssign} className="btn btn-sm btn-outline">
             {autoAssigning ? <span className="loading loading-spinner loading-xs" /> : "🤖"} Auto-assegna

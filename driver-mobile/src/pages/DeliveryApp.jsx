@@ -47,6 +47,14 @@ export default function DeliveryApp() {
   const [scanError, setScanError] = useState('');
   const scanRef = useRef(null);
 
+  // ── Vehicle QR scanner ─────────────────────────────────────────────────
+  const [vehicleScanMode, setVehicleScanMode] = useState(false);
+  const [vehiclePlateInput, setVehiclePlateInput] = useState('');
+  const [vehicleScanError, setVehicleScanError]   = useState('');
+  const [vehicleScanSuccess, setVehicleScanSuccess] = useState('');
+  const [vehicleAssigning, setVehicleAssigning] = useState(false);
+  const vehicleScanRef = useRef(null);
+
   const navigate    = useNavigate();
   const driverName  = localStorage.getItem('userName') || 'Driver';
 
@@ -79,6 +87,32 @@ export default function DeliveryApp() {
     }
   };
 
+  const handleVehicleScan = async (e) => {
+    e.preventDefault();
+    const plate = vehiclePlateInput.trim().toUpperCase();
+    if (!plate || !activeRoute) return;
+    setVehicleAssigning(true); setVehicleScanError(''); setVehicleScanSuccess('');
+    try {
+      const r = await fetchAPI(`/api/routes/${activeRoute.id}/assign-vehicle`, {
+        method: 'POST',
+        body: JSON.stringify({ vehiclePlate: plate }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || 'Errore assegnazione veicolo');
+      setVehicleScanSuccess(`✅ Veicolo ${data.vehicle?.plate || plate} preso in carico!`);
+      setTimeout(() => {
+        setVehicleScanMode(false); setVehiclePlateInput(''); setVehicleScanSuccess('');
+        fetchParcels();
+      }, 1500);
+    } catch (err) {
+      setVehicleScanError(`❌ ${err.message}`);
+      setVehiclePlateInput('');
+      setTimeout(() => setVehicleScanError(''), 3000);
+    } finally {
+      setVehicleAssigning(false);
+    }
+  };
+
   const visible   = filterParcels(parcels, filter);
   const completed = parcels.filter(p => p.status === 'DELIVERED').length;
   const total     = parcels.length;
@@ -88,6 +122,7 @@ export default function DeliveryApp() {
   const nextParcel = parcels.find(p => ['IN_TRANSIT','PICKED_UP','ASSIGNED'].includes(p.status));
 
   const activeRoute = parcels.find(p => p.waybill?.route)?.waybill?.route || null;
+  const needsVehicleScan = activeRoute && !activeRoute.vehicleId;
 
   return (
     <div className="min-h-screen bg-surface-2 pb-safe">
@@ -114,6 +149,36 @@ export default function DeliveryApp() {
             </button>
           </form>
           <button onClick={() => { setScanMode(false); setScanInput(''); setScanError(''); }} className="text-slate-400 underline text-sm mt-2">
+            Annulla
+          </button>
+        </div>
+      )}
+
+      {/* ── Vehicle QR Scan overlay ─────────────────────────────────────── */}
+      {vehicleScanMode && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur z-50 flex flex-col items-center justify-center px-6 gap-5">
+          <div className="text-5xl mb-1">🚐</div>
+          <p className="text-white text-xl font-bold">Scansiona veicolo</p>
+          <p className="text-slate-400 text-sm text-center">Scansiona il QR sulla targa o digita la targa del furgone</p>
+          <form onSubmit={handleVehicleScan} className="w-full max-w-sm flex flex-col gap-3">
+            <input
+              ref={vehicleScanRef}
+              type="text"
+              value={vehiclePlateInput}
+              onChange={e => { setVehiclePlateInput(e.target.value.toUpperCase()); setVehicleScanError(''); }}
+              placeholder="AB 123 CD"
+              autoFocus
+              disabled={vehicleAssigning}
+              className="w-full bg-white border-2 border-amber-400 text-slate-900 placeholder-slate-400 rounded-2xl px-4 py-4 text-center font-mono text-2xl tracking-widest focus:outline-none"
+            />
+            {vehicleScanError && <p className="text-center text-red-400 font-semibold animate-fade-in">{vehicleScanError}</p>}
+            {vehicleScanSuccess && <p className="text-center text-green-400 font-semibold animate-fade-in">{vehicleScanSuccess}</p>}
+            <button type="submit" disabled={vehicleAssigning || !vehiclePlateInput.trim()}
+              className="w-full py-4 bg-amber-500 rounded-2xl text-white font-bold text-lg disabled:opacity-40">
+              {vehicleAssigning ? 'Assegnando...' : 'Prendi in carico veicolo'}
+            </button>
+          </form>
+          <button onClick={() => { setVehicleScanMode(false); setVehiclePlateInput(''); setVehicleScanError(''); }} className="text-slate-400 underline text-sm mt-2">
             Annulla
           </button>
         </div>
@@ -190,6 +255,35 @@ export default function DeliveryApp() {
             >
               Dettaglio →
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Vehicle assignment banner ─────────────────────────────── */}
+      {needsVehicleScan && (
+        <div className="mx-4 mt-4 bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-300 rounded-2xl p-4 animate-fade-in">
+          <div className="flex items-center gap-2 mb-2">
+            <div className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+            <p className="text-xs text-amber-700 font-semibold uppercase tracking-wider">Veicolo richiesto</p>
+          </div>
+          <p className="font-bold text-slate-900 text-sm">Scansiona il QR del furgone prima di iniziare</p>
+          <p className="text-xs text-slate-600 mt-1">Prendi in carico un veicolo per poter avviare la rotta</p>
+          <button
+            onClick={() => { setVehicleScanMode(true); setVehiclePlateInput(''); setVehicleScanError(''); }}
+            className="mt-3 w-full py-3 bg-amber-500 hover:bg-amber-600 active:scale-[.98] text-white rounded-xl font-bold text-sm transition-all shadow-lg shadow-amber-500/30"
+          >
+            🚐 Scansiona veicolo
+          </button>
+        </div>
+      )}
+
+      {/* Vehicle assigned info */}
+      {activeRoute?.vehicle && (
+        <div className="mx-4 mt-3 bg-green-50 border border-green-200 rounded-xl px-4 py-2.5 flex items-center gap-3 animate-fade-in">
+          <span className="text-lg">🚐</span>
+          <div>
+            <p className="text-xs text-green-700 font-semibold">{activeRoute.vehicle.model}</p>
+            <p className="text-xs text-green-600 font-mono">{activeRoute.vehicle.plate}</p>
           </div>
         </div>
       )}
