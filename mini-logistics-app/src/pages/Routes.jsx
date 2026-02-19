@@ -189,37 +189,43 @@ export default function Routes() {
       )}
 
       {selectedRouteId && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded shadow-md w-[400px]">
-            <h3 className="text-lg font-bold mb-4">📤 Assegna Driver alla Rotta #{selectedRouteId}</h3>
-            <select
-              value={driverId}
-              onChange={(e) => setDriverId(e.target.value)}
-              className="border p-2 rounded w-full mb-3"
-            >
-              <option value="">-- Seleziona driver --</option>
-              {drivers.map((driver) => (
-                <option key={driver.id} value={driver.id}>
-                  {driver.name} {driver.surname} {driver.vehicles?.length > 0 ? '✓' : '⚠️ no veicolo'}
-                </option>
-              ))}
-            </select>
-            <div className="flex justify-end gap-2">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-auto overflow-hidden">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center">
+              <h3 className="text-lg font-bold text-slate-900">📤 Assegna Driver</h3>
+              <button onClick={() => { setDriverId(''); setSelectedRouteId(null); }} className="text-slate-400 hover:text-slate-600 text-2xl leading-none">×</button>
+            </div>
+            {/* Body */}
+            <div className="px-6 py-5 space-y-4">
+              <p className="text-sm text-slate-500">Seleziona il driver da assegnare alla rotta <span className="font-semibold text-slate-700">#{selectedRouteId}</span></p>
+              <select
+                value={driverId}
+                onChange={(e) => setDriverId(e.target.value)}
+                className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              >
+                <option value="">-- Seleziona driver --</option>
+                {drivers.map((driver) => (
+                  <option key={driver.id} value={driver.id}>
+                    {driver.name} {driver.surname} {driver.vehicles?.length > 0 ? '✓ veicolo' : '⚠️ no veicolo'}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {/* Footer */}
+            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
               <button
-                className="bg-green-600 text-white px-4 py-2 rounded"
+                onClick={() => { setDriverId(''); setSelectedRouteId(null); }}
+                className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-200 transition"
+              >
+                Annulla
+              </button>
+              <button
+                className="px-5 py-2 rounded-lg text-sm font-semibold text-white bg-green-600 hover:bg-green-700 disabled:opacity-40 transition"
                 onClick={handleAssign}
                 disabled={!driverId}
               >
                 ✅ Assegna
-              </button>
-              <button
-                onClick={() => {
-                  setDriverId("");
-                  setSelectedRouteId(null);
-                }}
-                className="px-4 py-2 rounded bg-gray-300"
-              >
-                Annulla
               </button>
             </div>
           </div>
@@ -227,37 +233,52 @@ export default function Routes() {
       )}
 
       {editingRoute && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded shadow-md w-[420px]">
-            <h3 className="text-lg font-bold mb-4">✏️ Modifica Rotta #{editingRoute.id}</h3>
-            <div className="space-y-3">
-              <input
-                value={editForm.origin}
-                onChange={(e) => setEditForm((prev) => ({ ...prev, origin: e.target.value }))}
-                className="border p-2 rounded w-full"
-                placeholder="Origine"
-              />
-              <input
-                value={editForm.destination}
-                onChange={(e) => setEditForm((prev) => ({ ...prev, destination: e.target.value }))}
-                className="border p-2 rounded w-full"
-                placeholder="Destinazione"
-              />
-              <select
-                value={editForm.status}
-                onChange={(e) => setEditForm((prev) => ({ ...prev, status: e.target.value }))}
-                className="border p-2 rounded w-full"
-              >
-                <option value="planned">planned</option>
-                <option value="assigned">assigned</option>
-                <option value="in_transit">in_transit</option>
-                <option value="completed">completed</option>
-                <option value="cancelled">cancelled</option>
-              </select>
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-auto overflow-hidden">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center">
+              <h3 className="text-lg font-bold text-slate-900">✏️ Modifica Rotta #{editingRoute.id}</h3>
+              <button onClick={() => setEditingRoute(null)} className="text-slate-400 hover:text-slate-600 text-2xl leading-none">×</button>
             </div>
-            <div className="flex justify-end gap-2 mt-4">
-              <button className="bg-blue-600 text-white px-4 py-2 rounded" onClick={handleUpdateRoute}>Salva</button>
-              <button className="bg-gray-300 px-4 py-2 rounded" onClick={() => setEditingRoute(null)}>Annulla</button>
+            {/* Body */}
+            <div className="px-6 py-5 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Origine</label>
+                <input
+                  value={editForm.origin}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, origin: e.target.value }))}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                  placeholder="Es. Milano hub"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Destinazione</label>
+                <input
+                  value={editForm.destination}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, destination: e.target.value }))}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                  placeholder="Es. Roma deposito"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Stato</label>
+                <select
+                  value={editForm.status}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, status: e.target.value }))}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                >
+                  <option value="planned">🟡 Planned</option>
+                  <option value="assigned">🟣 Assigned</option>
+                  <option value="in_transit">🔵 In transit</option>
+                  <option value="completed">🟢 Completed</option>
+                  <option value="cancelled">⚫ Cancelled</option>
+                </select>
+              </div>
+            </div>
+            {/* Footer */}
+            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
+              <button className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-200 transition" onClick={() => setEditingRoute(null)}>Annulla</button>
+              <button className="px-5 py-2 rounded-lg text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 transition" onClick={handleUpdateRoute}>💾 Salva</button>
             </div>
           </div>
         </div>
