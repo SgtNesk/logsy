@@ -39,20 +39,25 @@ const prisma = new PrismaClient();
 const PORT = process.env.PORT || 3000;
 
 const allowedOrigins = [
-  process.env.FRONTEND_URL || 'http://localhost:8080',
-  'http://localhost:8080',  // admin frontend
+  process.env.FRONTEND_URL,
+  process.env.VERCEL_APP_URL,
+  'http://localhost:8080',  // admin frontend Docker
   'http://localhost:3001',  // driver-mobile
   'http://localhost:5173',  // vite dev admin
   'http://localhost:5174',  // vite dev driver
-];
+].filter(Boolean);
 
 const corsOptions = {
   origin: function(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'), false);
-    }
+    // Permetti richieste senza origin (curl, same-origin, mobile)
+    if (!origin) return callback(null, true);
+    // Origin esplicitamente allowlistate
+    if (allowedOrigins.includes(origin)) return callback(null, true);
+    // Dominio Railway (*.up.railway.app)
+    if (/\.up\.railway\.app$/.test(origin)) return callback(null, true);
+    // Dominio Vercel (*.vercel.app)
+    if (/\.vercel\.app$/.test(origin)) return callback(null, true);
+    callback(new Error('Not allowed by CORS'), false);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
