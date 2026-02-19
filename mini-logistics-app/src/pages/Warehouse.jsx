@@ -432,7 +432,21 @@ export default function Warehouse() {
           <span className="text-xs text-slate-400 mr-1">
             {selectedIds.length > 0 ? `${selectedIds.length} selezionati` : "Seleziona pacchi per creare una rotta"}
           </span>
-          <button disabled={!selectedIds.length} onClick={() => { setError(""); setShowCreateRoute(true); setOptimizeResult(null); }} className="btn btn-sm btn-primary disabled:opacity-40">
+          <button disabled={!selectedIds.length} onClick={() => {
+            setError(""); setOptimizeResult(null);
+            // Auto-generate route name and pre-fill origin from selected parcels
+            const selParcels = parcels.filter(p => selectedIds.includes(p.id));
+            const cities = [...new Set(selParcels.map(p => p.recipientCity).filter(Boolean))];
+            const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+            const cityTag = cities.length <= 2 ? cities.join("-") : `${cities[0]}+${cities.length - 1}`;
+            setRouteName(`RT-${cityTag || "LOGSY"}-${today}`);
+            // Origin = sender city of first parcel (warehouse origin)
+            const firstSender = selParcels[0]?.senderCity || "";
+            setRouteOrigin(firstSender || "Magazzino");
+            // Destination = main recipient city
+            setRouteDest(cities[0] || "");
+            setShowCreateRoute(true);
+          }} className="btn btn-sm btn-primary disabled:opacity-40">
             🗺️ Crea rotta{selectedIds.length > 0 ? ` (${selectedIds.length})` : ""}
           </button>
           <button disabled={selectedIds.length < 2} onClick={handleOptimize} className="btn btn-sm btn-secondary disabled:opacity-40" title="Ordina con nearest-neighbor TSP">
@@ -475,14 +489,24 @@ export default function Warehouse() {
       {/* Crea Rotta */}
       {showCreateRoute && createPortal(
         <div className="modal modal-open" style={{ zIndex: 1000 }}>
-          <div className="modal-box max-w-lg max-h-[90dvh] overflow-y-auto">
-            <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={() => { setShowCreateRoute(false); setOptimizeResult(null); }}>✕</button>
-            <h3 className="font-bold text-lg mb-1">🗺️ Crea nuova rotta</h3>
-            <p className="text-sm text-slate-500 mb-4">{selectedIds.length} pacco{selectedIds.length !== 1 ? "i" : ""} selezionato{selectedIds.length !== 1 ? "i" : ""}</p>
+          <div className="modal-box max-w-lg max-h-[90dvh] flex flex-col !p-0 overflow-hidden">
 
+            {/* Header */}
+            <div className="modal-header">
+              <div>
+                <h3 className="font-bold text-lg">🗺️ Crea nuova rotta</h3>
+                <p className="text-sm text-slate-400 mt-0.5">{selectedIds.length} pacco{selectedIds.length !== 1 ? "i" : ""} selezionato{selectedIds.length !== 1 ? "i" : ""}</p>
+              </div>
+              <button className="btn btn-sm btn-circle btn-ghost" onClick={() => { setShowCreateRoute(false); setOptimizeResult(null); }}>✕</button>
+            </div>
+
+            {/* Body — scrollable */}
+            <div className="px-6 py-5 overflow-y-auto flex-1 space-y-4">
+
+            {/* Optimize suggestion — shows selected parcels */}
             {optimizeResult ? (
-              <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-sm">
-                <p className="font-semibold text-emerald-800 mb-2">⚡ Ordine ottimizzato (nearest-neighbor TSP)</p>
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-sm">
+                <p className="font-semibold text-emerald-800 mb-2">⚡ Percorso ottimizzato — {optimizeResult.order.length} fermate</p>
                 {optimizeResult.estimatedKm && <p className="text-xs text-emerald-600 mb-2">Distanza stimata: <strong>~{optimizeResult.estimatedKm} km</strong></p>}
                 <ol className="space-y-1 max-h-48 overflow-y-auto">
                   {optimizeResult.order.map((item, i) => (
@@ -499,22 +523,36 @@ export default function Warehouse() {
                 </button>
               </div>
             ) : selectedIds.length >= 2 ? (
-              <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm flex items-center gap-3">
-                <span className="text-xl">⚡</span>
-                <div className="flex-1">
-                  <p className="font-medium text-amber-800">Vuoi ottimizzare il percorso?</p>
-                  <p className="text-xs text-amber-600">L'algoritmo nearest-neighbor riduce i km percorsi.</p>
+              <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm">
+                <div className="flex items-center gap-3 mb-2">
+                  <span className="text-xl">⚡</span>
+                  <div className="flex-1">
+                    <p className="font-medium text-amber-800">Vuoi ottimizzare il percorso?</p>
+                    <p className="text-xs text-amber-600">Ordina i {selectedIds.length} pacchi selezionati con l'algoritmo nearest-neighbor per ridurre i km.</p>
+                  </div>
+                  <button onClick={handleOptimize} disabled={optimizing} className="btn btn-xs btn-warning shrink-0">
+                    {optimizing ? <span className="loading loading-spinner loading-xs" /> : "Ottimizza"}
+                  </button>
                 </div>
-                <button onClick={handleOptimize} disabled={optimizing} className="btn btn-xs btn-warning shrink-0">
-                  {optimizing ? <span className="loading loading-spinner loading-xs" /> : "Ottimizza"}
-                </button>
+                {/* Quick preview of selected parcels */}
+                <div className="mt-2 space-y-1 max-h-32 overflow-y-auto border-t border-amber-200 pt-2">
+                  {parcels.filter(p => selectedIds.includes(p.id)).slice(0, 6).map((p, i) => (
+                    <div key={p.id} className="flex items-center gap-2 text-xs">
+                      <span className="w-4 h-4 rounded-full bg-amber-400 text-white flex items-center justify-center font-bold text-[9px] shrink-0">{i + 1}</span>
+                      <span className="font-mono text-slate-500 shrink-0">{p.code}</span>
+                      <span className="text-slate-700 truncate">{p.recipientName}</span>
+                      <span className="text-slate-400 shrink-0">{p.recipientCity}</span>
+                    </div>
+                  ))}
+                  {selectedIds.length > 6 && <p className="text-xs text-amber-500 pl-6">…e altri {selectedIds.length - 6} pacchi</p>}
+                </div>
               </div>
             ) : null}
 
-            <div className="space-y-3">
+            <div className="rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-5 shadow-sm space-y-3">
               <div>
                 <label className="label"><span className="label-text text-xs font-medium">Nome rotta *</span></label>
-                <input className="input input-bordered input-sm w-full" value={routeName} onChange={e => setRouteName(e.target.value)} placeholder="es: RT-Milano-Nord-2026" autoFocus />
+                <input className="input input-bordered input-sm w-full" value={routeName} onChange={e => setRouteName(e.target.value)} placeholder="es: RT-Milano-Nord-20260219" autoFocus />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -534,8 +572,13 @@ export default function Warehouse() {
                 </select>
               </div>
             </div>
-            <div className="modal-action gap-2">
+
+            </div>{/* end body */}
+
+            {/* Footer */}
+            <div className="modal-footer flex items-center gap-2">
               <button className="btn btn-ghost btn-sm" onClick={() => { setShowCreateRoute(false); setOptimizeResult(null); }}>Annulla</button>
+              <div className="flex-1" />
               <button className="btn btn-primary btn-sm" disabled={loading || !routeName.trim()} onClick={handleCreateRoute}>
                 {loading ? <span className="loading loading-spinner loading-xs" /> : "✅ Crea rotta"}
               </button>
@@ -548,18 +591,27 @@ export default function Warehouse() {
       {/* Assegna Driver */}
       {showAssignModal && createPortal(
         <div className="modal modal-open" style={{ zIndex: 1000 }}>
-          <div className="modal-box max-w-sm max-h-[90dvh] overflow-y-auto">
-            <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={() => { setShowAssignModal(false); setSelectedDriver(""); }}>✕</button>
-            <h3 className="font-bold text-lg mb-4">🚚 Assegna driver alla rotta</h3>
-            <div>
+          <div className="modal-box max-w-sm max-h-[90dvh] flex flex-col !p-0 overflow-hidden">
+
+            {/* Header */}
+            <div className="modal-header">
+              <h3 className="font-bold text-lg">🚚 Assegna driver alla rotta</h3>
+              <button className="btn btn-sm btn-circle btn-ghost" onClick={() => { setShowAssignModal(false); setSelectedDriver(""); }}>✕</button>
+            </div>
+
+            {/* Body */}
+            <div className="px-6 py-5">
               <label className="label"><span className="label-text font-medium">Driver</span></label>
               <select className="select select-bordered w-full" value={selectedDriver} onChange={e => setSelectedDriver(e.target.value)}>
                 <option value="">— Seleziona —</option>
                 {drivers.map(d => <option key={d.id} value={d.id}>{d.name} {d.surname} ({d.email})</option>)}
               </select>
             </div>
-            <div className="modal-action gap-2">
+
+            {/* Footer */}
+            <div className="modal-footer flex items-center gap-2">
               <button className="btn btn-ghost btn-sm" onClick={() => { setShowAssignModal(false); setSelectedDriver(""); }}>Dopo</button>
+              <div className="flex-1" />
               <button className="btn btn-primary btn-sm" disabled={loading || !selectedDriver} onClick={handleAssignDriver}>
                 {loading ? <span className="loading loading-spinner loading-xs" /> : "📤 Assegna"}
               </button>
@@ -572,26 +624,36 @@ export default function Warehouse() {
       {/* QR modal */}
       {showQRParcel && createPortal(
         <div className="modal modal-open" style={{ zIndex: 1000 }}>
-          <div className="modal-box max-w-sm max-h-[90dvh] overflow-y-auto">
-            <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={() => setShowQRParcel(null)}>✕</button>
-            <h3 className="font-bold text-lg mb-4">📲 Etichetta QR — {showQRParcel.code}</h3>
-            <div className="flex flex-col items-center gap-4">
-              <div ref={qrRef} className="bg-white p-4 border border-slate-200 rounded-lg">
-                <QRCode value={JSON.stringify({ parcelId: showQRParcel.id, indirizzo: showQRParcel.recipientAddress, sequenza: "1" })} size={140} level="H" includeMargin />
+          <div className="modal-box max-w-sm max-h-[90dvh] flex flex-col !p-0 overflow-hidden">
+
+            {/* Header */}
+            <div className="modal-header">
+              <h3 className="font-bold text-lg">📲 Etichetta QR — {showQRParcel.code}</h3>
+              <button className="btn btn-sm btn-circle btn-ghost" onClick={() => setShowQRParcel(null)}>✕</button>
+            </div>
+
+            {/* Body */}
+            <div className="px-6 py-5 overflow-y-auto flex-1">
+              <div className="flex flex-col items-center gap-4">
+                <div ref={qrRef} className="bg-white p-4 border border-slate-200 rounded-lg">
+                  <QRCode value={JSON.stringify({ parcelId: showQRParcel.id, indirizzo: showQRParcel.recipientAddress, sequenza: "1" })} size={140} level="H" includeMargin />
+                </div>
+                <div className="w-full bg-slate-50 rounded-lg p-3 text-sm space-y-1">
+                  <div><span className="text-slate-400 text-xs">Codice</span><p className="font-mono font-bold">{showQRParcel.code}</p></div>
+                  <div><span className="text-slate-400 text-xs">Destinatario</span><p className="font-medium">{showQRParcel.recipientName}</p></div>
+                  <div><span className="text-slate-400 text-xs">Indirizzo</span><p>{showQRParcel.recipientAddress}, {showQRParcel.recipientCity}</p></div>
+                  {showQRParcel.numeroTracking && <div><span className="text-slate-400 text-xs">Tracking</span><p className="font-mono text-xs">{showQRParcel.numeroTracking}</p></div>}
+                </div>
               </div>
-              <div className="w-full bg-slate-50 rounded-lg p-3 text-sm space-y-1">
-                <div><span className="text-slate-400 text-xs">Codice</span><p className="font-mono font-bold">{showQRParcel.code}</p></div>
-                <div><span className="text-slate-400 text-xs">Destinatario</span><p className="font-medium">{showQRParcel.recipientName}</p></div>
-                <div><span className="text-slate-400 text-xs">Indirizzo</span><p>{showQRParcel.recipientAddress}, {showQRParcel.recipientCity}</p></div>
-                {showQRParcel.numeroTracking && <div><span className="text-slate-400 text-xs">Tracking</span><p className="font-mono text-xs">{showQRParcel.numeroTracking}</p></div>}
-              </div>
-              <div className="flex gap-2 w-full">
-                <button onClick={() => {
-                  const canvas = qrRef.current?.querySelector("canvas");
-                  if (canvas) { const a = document.createElement("a"); a.href = canvas.toDataURL("image/png"); a.download = `qr-${showQRParcel.code}.png`; a.click(); }
-                }} className="btn btn-sm btn-outline flex-1">💾 QR PNG</button>
-                <button onClick={() => window.open(`${API_URL}/api/parcels/${showQRParcel.id}/label?token=${token}`, "_blank")} className="btn btn-sm btn-primary flex-1">🖨️ Etichetta</button>
-              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="modal-footer flex items-center gap-2">
+              <button onClick={() => {
+                const canvas = qrRef.current?.querySelector("canvas");
+                if (canvas) { const a = document.createElement("a"); a.href = canvas.toDataURL("image/png"); a.download = `qr-${showQRParcel.code}.png`; a.click(); }
+              }} className="btn btn-sm btn-outline flex-1">💾 QR PNG</button>
+              <button onClick={() => window.open(`${API_URL}/api/parcels/${showQRParcel.id}/label?token=${token}`, "_blank")} className="btn btn-sm btn-primary flex-1">🖨️ Etichetta</button>
             </div>
           </div>
           <div className="modal-backdrop" onClick={() => setShowQRParcel(null)} />
