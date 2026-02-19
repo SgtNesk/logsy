@@ -100,13 +100,19 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
 
   return createPortal(
     <div className="modal modal-open" style={{ zIndex: 1000 }}>
-      <div className="modal-box max-w-2xl w-full max-h-[90dvh] overflow-y-auto">
-
+      <div className="modal-box max-w-2xl w-full max-h-[90dvh] flex flex-col !p-0 overflow-hidden">
 
         {/* Header */}
-        <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={onClose}>✕</button>
-        <h3 className="font-bold text-lg mb-1">{isEdit ? "✏️ Modifica Pacco" : "➕ Nuovo Pacco"}</h3>
-        {form.code && <p className="text-xs text-slate-500 font-mono mb-3">{form.code}</p>}
+        <div className="modal-header">
+          <div>
+            <h3 className="font-bold text-lg">{isEdit ? "✏️ Modifica Pacco" : "➕ Nuovo Pacco"}</h3>
+            {form.code && <p className="text-xs text-slate-400 font-mono mt-0.5">{form.code}</p>}
+          </div>
+          <button className="btn btn-sm btn-circle btn-ghost" onClick={onClose}>✕</button>
+        </div>
+
+        {/* Body — scrollable */}
+        <div className="px-6 py-5 overflow-y-auto flex-1">
 
         {errors._global && <div className="alert alert-error text-sm py-2 mb-3">{errors._global}</div>}
 
@@ -280,8 +286,11 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
           </div>
         )}
 
+        </div>{/* end card */}
+        </div>{/* end body */}
+
         {/* Footer */}
-        <div className="modal-action gap-2 mt-4">
+        <div className="modal-footer flex items-center gap-2">
           <div className="flex items-center gap-2 text-xs text-slate-400 flex-1">
             {Object.keys(errors).filter(k => k !== "_global").length > 0 &&
               <span className="text-error">⚠️ Compila i campi obbligatori (*)</span>
@@ -291,7 +300,6 @@ export default function ParcelModal({ mode, parcel, onClose, onSubmit }) {
           <button className="btn btn-primary btn-sm" onClick={handleSave} disabled={loading}>
             {loading ? <span className="loading loading-spinner loading-xs" /> : isEdit ? "💾 Salva" : "➕ Crea pacco"}
           </button>
-        </div>
         </div>
       </div>
       <div className="modal-backdrop" onClick={onClose} />

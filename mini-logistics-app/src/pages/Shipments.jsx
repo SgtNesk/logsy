@@ -289,9 +289,16 @@ function ShipmentFormModal({ onClose, onCreated }) {
 
   return createPortal(
     <div className="modal modal-open">
-      <div className="modal-box max-w-2xl max-h-[90vh] overflow-y-auto">
-        <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={onClose}>✕</button>
-        <h2 className="text-xl font-bold mb-4">📦 Nuova Spedizione</h2>
+      <div className="modal-box max-w-2xl max-h-[90vh] flex flex-col !p-0 overflow-hidden">
+
+        {/* Header */}
+        <div className="modal-header">
+          <h2 className="text-xl font-bold">📦 Nuova Spedizione</h2>
+          <button className="btn btn-sm btn-circle btn-ghost" onClick={onClose}>✕</button>
+        </div>
+
+        {/* Body — scrollable */}
+        <div className="px-6 py-5 overflow-y-auto flex-1">
 
         {errors.length > 0 && (
           <div className="alert alert-error mb-4 text-sm py-2">
@@ -499,6 +506,7 @@ function ShipmentFormModal({ onClose, onCreated }) {
             }
           </div>
         </form>
+        </div>{/* end body */}
       </div>
       <div className="modal-backdrop" onClick={onClose} />
     </div>,
@@ -515,10 +523,16 @@ function QRViewerModal({ parcel, onClose }) {
 
   return createPortal(
     <div className="modal modal-open">
-      <div className="modal-box max-w-sm">
-        <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" onClick={onClose}>✕</button>
-        <h3 className="font-bold text-lg mb-4">📱 QR Code — {parcel.code}</h3>
+      <div className="modal-box max-w-sm !p-0 overflow-hidden">
 
+        {/* Header */}
+        <div className="modal-header">
+          <h3 className="font-bold text-lg">📱 QR Code — {parcel.code}</h3>
+          <button className="btn btn-sm btn-circle btn-ghost" onClick={onClose}>✕</button>
+        </div>
+
+        {/* Body */}
+        <div className="px-6 py-5">
         <div className="flex justify-center mb-4">
           <img src={qrUrl} alt="QR Code" className="rounded-lg border border-slate-200" width={200} height={200} />
         </div>
@@ -540,10 +554,13 @@ function QRViewerModal({ parcel, onClose }) {
             )}
           </div>
         )}
+        </div>{/* end body */}
 
-        <div className="modal-action gap-2">
+        {/* Footer */}
+        <div className="modal-footer flex items-center gap-2">
           <a href={qrUrl} download={`qr-${parcel.code}.png`} className="btn btn-outline btn-sm">⬇️ PNG</a>
           <a href={`${API_URL}/api/shipments/${parcel.code}/qr?format=svg&token=${token}`} download={`qr-${parcel.code}.svg`} className="btn btn-outline btn-sm">⬇️ SVG</a>
+          <div className="flex-1" />
           <button className="btn btn-primary btn-sm" onClick={() => { window.open(`${API_URL}/api/shipments/${parcel.code}/label?token=${token}`, "_blank"); }}>🖨️ PDF</button>
         </div>
       </div>

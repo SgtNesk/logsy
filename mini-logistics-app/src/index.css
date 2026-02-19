@@ -226,7 +226,26 @@ input, textarea, select {
   inset: 0;
   z-index: 1001;
   background: rgba(2, 6, 23, 0.5);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   pointer-events: auto;
+}
+
+/* Consistent modal header / footer treatment */
+.modal-box .modal-header {
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--neutral-200);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+.modal-box .modal-footer {
+  padding: 0.75rem 1.5rem;
+  border-top: 1px solid var(--neutral-200);
+  background: #f8fafc;
+  border-radius: 0 0 1rem 1rem;
+  flex-shrink: 0;
 }
 
 @media print {

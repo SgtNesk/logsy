@@ -59,10 +59,10 @@ export default function ParcelDetailsModal({ parcel, onClose }) {
 
   return createPortal(
     <div className="modal modal-open" style={{ zIndex: 1000 }}>
-      <div className="modal-box max-w-2xl w-full max-h-[92vh] flex flex-col print:shadow-none print:max-w-full print:rounded-none">
+      <div className="modal-box max-w-2xl w-full max-h-[92vh] flex flex-col !p-0 overflow-hidden print:shadow-none print:max-w-full print:rounded-none">
 
         {/* Header */}
-        <div className="flex items-start justify-between mb-1 print:hidden">
+        <div className="modal-header print:hidden">
           <div>
             <h3 className="font-bold text-xl">📄 Lettera di Vettura</h3>
             <p className="text-xs font-mono text-slate-400 mt-0.5">{parcel.code}</p>
@@ -77,7 +77,7 @@ export default function ParcelDetailsModal({ parcel, onClose }) {
         </div>
 
         {/* Scrollable body */}
-        <div className="overflow-y-auto flex-1 pr-1">
+        <div className="overflow-y-auto flex-1 px-6 py-5">
 
           {/* Status + date */}
           <div className="flex items-center gap-3 mb-4">
@@ -212,7 +212,7 @@ export default function ParcelDetailsModal({ parcel, onClose }) {
         </div>
 
         {/* Footer */}
-        <div className="modal-action gap-2 mt-3 print:hidden">
+        <div className="modal-footer flex items-center gap-2 print:hidden">
           <button onClick={handlePrint} className="btn btn-outline btn-sm">🖨️ Stampa</button>
           <div className="flex-1" />
           <button onClick={onClose} className="btn btn-sm">Chiudi</button>

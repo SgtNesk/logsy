@@ -164,11 +164,16 @@ export default function CSVImportModal({ onClose, onImport }) {
 
   return createPortal(
     <div className="modal modal-open" style={{ zIndex: 1000 }}>
-      <div className="modal-box max-w-2xl w-full max-h-[90vh] flex flex-col">
-        <div className="flex items-center justify-between mb-4">
+      <div className="modal-box max-w-2xl w-full max-h-[90vh] flex flex-col !p-0 overflow-hidden">
+
+        {/* Header */}
+        <div className="modal-header">
           <h3 className="font-bold text-lg">📥 Importa pacchi da CSV</h3>
           <button className="btn btn-sm btn-circle btn-ghost" onClick={onClose}>✕</button>
         </div>
+
+        {/* Body — scrollable */}
+        <div className="px-6 py-5 flex-1 overflow-y-auto flex flex-col gap-4">
 
         {/* Step: upload */}
         {step === "upload" && (
@@ -229,10 +234,6 @@ export default function CSVImportModal({ onClose, onImport }) {
                 </tbody>
               </table>
             </div>
-            <div className="modal-action gap-2 mt-1">
-              <button className="btn btn-ghost btn-sm" onClick={() => { setStep("upload"); setCsvData(null); }}>← Cambia file</button>
-              <button className="btn btn-primary btn-sm" onClick={runImport}>✅ Importa {csvData.rows.length} pacchi</button>
-            </div>
           </div>
         )}
 
@@ -273,7 +274,29 @@ export default function CSVImportModal({ onClose, onImport }) {
                 </div>
               </>
             )}
-            <button className="btn btn-primary btn-sm" onClick={onClose}>Chiudi</button>
+          </div>
+        )}
+        </div>{/* end body */}
+
+        {/* Footer — context-aware */}
+        {(step === "preview" || step === "done" || step === "upload") && (
+          <div className="modal-footer flex items-center gap-2">
+            {step === "upload" && (
+              <button className="btn btn-ghost btn-sm" onClick={onClose}>Annulla</button>
+            )}
+            {step === "preview" && (
+              <>
+                <button className="btn btn-ghost btn-sm" onClick={() => { setStep("upload"); setCsvData(null); }}>← Cambia file</button>
+                <div className="flex-1" />
+                <button className="btn btn-primary btn-sm" onClick={runImport}>✅ Importa {csvData?.rows.length} pacchi</button>
+              </>
+            )}
+            {step === "done" && (
+              <>
+                <div className="flex-1" />
+                <button className="btn btn-primary btn-sm" onClick={onClose}>Chiudi</button>
+              </>
+            )}
           </div>
         )}
       </div>
