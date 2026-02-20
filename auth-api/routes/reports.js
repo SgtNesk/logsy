@@ -1,5 +1,6 @@
 const express = require('express');
 const { authenticateToken, requireAdminOrDispatcher } = require('../middleware/auth');
+const { csrfProtection } = require('../middleware/csrf');
 const { logger } = require('../middleware/logger');
 
 const router = express.Router();
@@ -203,6 +204,98 @@ router.get('/fuel-per-day', authenticateToken, requireAdminOrDispatcher, async (
   } catch (error) {
     logger.error('Fuel Per Day Error', { error: error.message });
     res.status(500).json({ error: 'Failed to fetch fuel per day' });
+  }
+});
+
+// ═══════════════════════════════════════════
+//  REPORT BACKUPS
+// ═══════════════════════════════════════════
+
+/**
+ * GET /api/reports/backups
+ * Lista report backup (daily, weekly, monthly)
+ */
+router.get('/backups', authenticateToken, requireAdminOrDispatcher, async (req, res) => {
+  try {
+    const { type, limit = 30 } = req.query;
+    const where = {};
+    if (type) where.type = type;
+
+    const backups = await prisma.reportBackup.findMany({
+      where,
+      orderBy: { generatedAt: 'desc' },
+      take: Math.min(parseInt(limit), 100),
+    });
+
+    res.json(backups);
+  } catch (error) {
+    logger.error('Report Backups Error', { error: error.message });
+    res.status(500).json({ error: 'Failed to fetch report backups' });
+  }
+});
+
+/**
+ * POST /api/reports/backups/generate
+ * Genera un report backup manuale
+ * Body: { type: 'daily' | 'weekly' | 'monthly' }
+ */
+router.post('/backups/generate', authenticateToken, requireAdminOrDispatcher, csrfProtection, async (req, res) => {
+  try {
+    const { type = 'daily' } = req.body;
+    const now = new Date();
+    let period, from, to;
+
+    if (type === 'daily') {
+      period = now.toISOString().slice(0, 10);
+      from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      to = new Date(from.getTime() + 86400000);
+    } else if (type === 'weekly') {
+      const weekStart = new Date(now);
+      weekStart.setDate(now.getDate() - now.getDay() + 1);
+      period = `${now.getFullYear()}-W${String(Math.ceil((now.getTime() - new Date(now.getFullYear(), 0, 1).getTime()) / 604800000)).padStart(2, '0')}`;
+      from = weekStart;
+      to = new Date(weekStart.getTime() + 7 * 86400000);
+    } else {
+      period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      from = new Date(now.getFullYear(), now.getMonth(), 1);
+      to = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    }
+
+    // Gather data
+    const [parcelsCreated, parcelsDelivered, fuelAgg, totalMaintenance] = await Promise.all([
+      prisma.parcel.count({ where: { createdAt: { gte: from, lt: to } } }),
+      prisma.parcel.count({ where: { deliveredAt: { gte: from, lt: to } } }),
+      prisma.refuel.aggregate({
+        _sum: { liters: true, cost: true },
+        where: { date: { gte: from, lt: to } },
+      }),
+      prisma.maintenance.aggregate({
+        _sum: { cost: true },
+        where: { date: { gte: from, lt: to } },
+      }),
+    ]);
+
+    const data = {
+      parcelsCreated,
+      parcelsDelivered,
+      fuelLiters: Math.round((fuelAgg._sum.liters || 0) * 10) / 10,
+      fuelCost: Math.round((fuelAgg._sum.cost || 0) * 100) / 100,
+      maintenanceCost: Math.round((totalMaintenance._sum.cost || 0) * 100) / 100,
+      deliveryRate: parcelsCreated > 0 ? +(parcelsDelivered / parcelsCreated).toFixed(2) : 0,
+      generatedBy: `${req.user.name || 'Admin'}`,
+    };
+
+    const backup = await prisma.reportBackup.upsert({
+      where: { type_period: { type, period } },
+      update: { data, generatedAt: now },
+      create: { type, period, data, generatedAt: now },
+    });
+
+    logger.info('Report backup generated', { type, period, generatedBy: req.user.id });
+    res.json(backup);
+  } catch (error) {
+    logger.error('Report Backup Generate Error', { error: error.message });
+    res.status(500).json({ error: 'Failed to generate report backup' });
   }
 });
 

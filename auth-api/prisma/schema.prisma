@@ -16,6 +16,7 @@ enum ParcelStatus {
   DELIVERED
   FAILED
   RETURNED
+  ARCHIVED
 }
 
 // 🚚 Corrieri supportati
@@ -47,6 +48,46 @@ enum UnitaDimensioni {
   IN
 }
 
+// 🚗 Tipo veicolo
+enum VehicleType {
+  FURGONE
+  AUTOCARRO
+  MOTOCICLO
+  AUTO
+  RIMORCHIO
+}
+
+// ⛽ Tipo carburante
+enum FuelType {
+  DIESEL
+  BENZINA
+  GPL
+  METANO
+  ELETTRICO
+  IBRIDO
+}
+
+// 📄 Tipo contratto dipendente
+enum ContractType {
+  INDETERMINATO
+  DETERMINATO
+  APPRENDISTATO
+  COLLABORAZIONE
+  PARTITA_IVA
+  STAGE
+}
+
+// 🔔 Tipo regola notifica
+enum NotificationRuleTrigger {
+  DOCUMENT_EXPIRY
+  MAINTENANCE_DUE
+  CONTRACT_EXPIRY
+  PARCEL_DELAYED
+  VEHICLE_KM_THRESHOLD
+  FINE_UNPAID
+  CUSTOM
+}
+
 model Role {
   id          Int             @id @default(autoincrement())
   name        String          @unique
@@ -76,13 +117,13 @@ model User {
   surname    String
   email      String    @unique
   password   String
-  phone      String?   // 📞 Telefono dipendente
+  phone      String?
   roleId     Int
   role       Role      @relation(fields: [roleId], references: [id])
   is_deleted Boolean   @default(false)
-  status     String    @default("attivo")  // 🟢 attivo/inattivo
+  status     String    @default("attivo")
 
-  // � Password reset
+  // 🔑 Password reset
   passwordResetToken   String?   @unique
   passwordResetExpires DateTime?
 
@@ -90,13 +131,42 @@ model User {
   twoFactorSecret  String?
   twoFactorEnabled Boolean @default(false)
 
-  // �📊 Metriche mock KPI dipendente
-  metrics    Json?     @default("{}") // { deliveries: 42, hours: 160, delays: 3, rating: 4.8 }
+  // 📊 Metriche KPI dipendente
+  metrics    Json?     @default("{}") 
+
+  // ── Dati anagrafici dipendente ──
+  fiscalCode       String?   @unique  // Codice Fiscale
+  birthDate        DateTime?
+  birthPlace       String?
+  nationality      String?   @default("Italiana")
+  address          String?
+  city             String?
+  province         String?
+  zip              String?
+  emergencyContact String?            // Nome + telefono contatto emergenza
+  emergencyPhone   String?
+
+  // ── Dati lavorativi ──
+  hireDate         DateTime?          // Data assunzione
+  endDate          DateTime?          // Data fine rapporto (se determinato)
+  badgeNumber      String?   @unique  // Numero badge/matricola
+  department       String?            // Reparto (Logistica, Magazzino, Amministrazione)
+  position         String?            // Posizione (Autista, Magazziniere, Coordinatore)
+  workSchedule     String?            // Orario (Full-time, Part-time, Turni)
+
+  // ── Patente ──
+  licenseType      String?            // B, C, CE, etc.
+  licenseNumber    String?
+  licenseExpiry    DateTime?
+
+  // ── Note ──
+  notes            String?
 
   vehicles           Vehicle[]
   waybills           Waybill[]
   employeeDocuments  EmployeeDocument[]
   notifications      Notification[]
+  contracts          EmployeeContract[]
 
   // ✅ Rotte assegnate come driver
   routesAsDriver Route[] @relation("UserToRoute")
@@ -111,11 +181,50 @@ model Vehicle {
   status         String   @default("attivo")
   assignedUserId Int?
   assigned_user  User?    @relation(fields: [assignedUserId], references: [id])
-  
-  // 📊 Metriche mock per grafici
-  kmMetrics      Json?    @default("[]") // Array: [{data: "2025-01-01", km: 150}, ...]
-  benzinaMetrics Json?    @default("[]") // Array: [{data: "2025-01-01", litri: 50, costo: 75}, ...]
-  
+
+  // ── Dati veicolo completi ──
+  vehicleType    VehicleType @default(FURGONE)
+  brand          String?           // Marca (Fiat, Ford, Mercedes, etc.)
+  vin            String?   @unique // Numero telaio (VIN)
+  fuelType       FuelType  @default(DIESEL)
+  engineDisplacement Int?          // Cilindrata in cc
+  horsePower     Int?              // Cavalli (CV)
+  maxPayload     Float?            // Portata massima in kg
+  cargoVolume    Float?            // Volume cargo in m³
+  numAxles       Int?      @default(2)
+  color          String?
+  purchaseDate   DateTime?
+  purchasePrice  Float?
+  leasingCompany String?           // Società leasing (se applicabile)
+  leasingExpiry  DateTime?
+
+  // ── Assicurazione ──
+  insuranceCompany  String?
+  insurancePolicy   String?        // Numero polizza
+  insuranceExpiry   DateTime?
+  insuranceType     String?        // RCA, Kasko, etc.
+
+  // ── Revisione ──
+  lastRevisionDate  DateTime?
+  nextRevisionDate  DateTime?
+
+  // ── Bollo ──
+  taxPaidUntil      DateTime?      // Bollo pagato fino a
+
+  // ── GPS / Tracking ──
+  gpsDeviceId       String?        // ID dispositivo GPS
+  lastPosition      Json?          // { lat, lng, timestamp }
+
+  // ── QR Code ──
+  qrCode            String?   @unique // Identificativo QR del veicolo
+
+  // ── Note ──
+  notes             String?
+
+  // 📊 Metriche per grafici
+  kmMetrics      Json?    @default("[]")
+  benzinaMetrics Json?    @default("[]")
+
   documents      VehicleDocument[]
   refuels        Refuel[]
   maintenances   Maintenance[]
@@ -310,8 +419,18 @@ model Notification {
   createdAt  DateTime @default(now())
   readAt     DateTime?
 
+  // ── Link alla regola che l'ha generata ──
+  ruleId     Int?
+  rule       NotificationRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+
+  // ── Azione interattiva ──
+  actionUrl  String?  // URL a cui porta il click (es. "/vehicles/GA123BC")
+  actionLabel String? // Testo pulsante (es. "Vai al veicolo")
+  dismissed  Boolean  @default(false) // Utente ha dismissato senza agire
+
   @@index([userId])
   @@index([createdAt])
+  @@index([read])
 }
 
 // 📋 Audit Log — storico modifiche persistente
@@ -327,6 +446,11 @@ model AuditLog {
   note       String?  // note aggiuntive (trackingNotes, motivo, etc.)
   createdAt  DateTime @default(now())
 
+  // ── Retention ──
+  severity   String   @default("operational") // operational, security, financial
+  expiresAt  DateTime?  // Data auto-eliminazione (calcolata da retentionDays)
+  exported   Boolean  @default(false) // Già esportato in backup
+
   // Relazione opzionale verso Parcel per il tracking pacchi
   parcel     Parcel?  @relation(fields: [parcelId], references: [id], onDelete: SetNull)
   parcelId   Int?
@@ -334,6 +458,8 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@index([performedBy])
+  @@index([severity])
+  @@index([expiresAt])
 }
 
 // 🔔 Webhook — notifiche push a sistemi esterni su cambio stato
@@ -369,4 +495,123 @@ model WebhookDelivery {
   @@index([webhookId])
   @@index([success])
   @@index([sentAt])
+}
+
+// ═══════════════════════════════════════════
+//  NUOVI MODELLI — Fase Implement
+// ═══════════════════════════════════════════
+
+// 📄 Contratti dipendente
+model EmployeeContract {
+  id           Int          @id @default(autoincrement())
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId       Int
+  contractType ContractType @default(INDETERMINATO)
+  startDate    DateTime
+  endDate      DateTime?    // null = indeterminato
+  ccnl         String?      // Contratto collettivo (es. "Logistica e Trasporti")
+  level        String?      // Livello (es. "3° livello")
+  grossSalary  Float?       // RAL annua lorda
+  netSalary    Float?       // Netto mensile
+  hoursPerWeek Float?       @default(40)
+  trialEndDate DateTime?    // Fine periodo di prova
+  notes        String?
+  fileUrl      String?      // PDF contratto caricato
+  active       Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@index([userId])
+  @@index([active])
+  @@index([endDate])
+}
+
+// 🔔 Regole di notifica — configurabili da Admin
+model NotificationRule {
+  id            Int                    @id @default(autoincrement())
+  name          String                 // Nome regola (es. "Scadenza documenti 30gg")
+  description   String?
+  trigger       NotificationRuleTrigger
+  active        Boolean                @default(true)
+  
+  // ── Parametri regola ──
+  daysBeforeExpiry Int?                // Per DOCUMENT_EXPIRY, MAINTENANCE_DUE, CONTRACT_EXPIRY
+  kmThreshold      Int?                // Per VEHICLE_KM_THRESHOLD
+  delayHours       Int?                // Per PARCEL_DELAYED (ore di ritardo)
+  customCondition  Json?               // Per CUSTOM — condizione JSON flessibile
+
+  // ── Target ──
+  notifyRoles  String[]               // Ruoli da notificare: ["Admin", "Dispatcher"]
+  notifyType   String   @default("warning") // info, success, warning, error, alert
+
+  // ── Scheduling ──
+  cronExpression String? @default("0 8 * * *") // Quando controllare (default: ogni mattina alle 8)
+  lastRunAt      DateTime?
+  
+  notifications  Notification[]
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([trigger])
+  @@index([active])
+}
+
+// 📦 Archivio consegne — pacchi consegnati spostati qui dopo N giorni
+model ArchivedParcel {
+  id                Int      @id @default(autoincrement())
+  originalParcelId  Int      // ID originale in tabella Parcel
+  code              String
+  description       String
+  
+  // ── Dati spedizione ──
+  senderName        String
+  senderAddress     String
+  senderCity        String
+  recipientName     String
+  recipientAddress  String
+  recipientCity     String
+  recipientProvince String
+  
+  // ── Tracking ──
+  numeroTracking    String?
+  corriere          String
+  status            String   // stato al momento archiviazione
+  
+  // ── Date ──
+  createdAt         DateTime // data creazione originale
+  deliveredAt       DateTime?
+  archivedAt        DateTime @default(now())
+  
+  // ── Dati completi come JSON ──
+  fullData          Json     // Snapshot completo del pacco al momento dell'archiviazione
+  
+  // ── Prova consegna ──
+  signatureUrl      String?
+  proofPhotoUrl     String?
+  deliveryLocation  Json?
+  
+  // ── Rotta e driver ──
+  routeName         String?
+  driverName        String?
+  
+  @@index([code])
+  @@index([numeroTracking])
+  @@index([archivedAt])
+  @@index([recipientCity])
+  @@index([deliveredAt])
+}
+
+// 📊 Backup report programmati
+model ReportBackup {
+  id          Int      @id @default(autoincrement())
+  type        String   // daily, weekly, monthly
+  period      String   // "2026-02-20", "2026-W08", "2026-02"
+  data        Json     // Dati del report
+  fileUrl     String?  // Path file esportato se generato
+  generatedAt DateTime @default(now())
+  
+  @@unique([type, period])
+  @@index([type])
+  @@index([generatedAt])
 }

@@ -1,10 +1,8 @@
-version: '3'
-
 services:
   db:
     image: postgres:15-alpine
     container_name: logsy_db
-    # DB NOT exposed to host — access only via internal Docker network
+    restart: unless-stopped
     expose:
       - "5432"
     environment:
@@ -13,8 +11,12 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
-  # Adminer ONLY in development — remove or protect in production
   adminer:
     image: adminer
     container_name: logsy_adminer
@@ -27,47 +29,73 @@ services:
   mini_redis_cache:
     image: redis:7-alpine
     container_name: logsy_redis
+    restart: unless-stopped
     expose:
       - "6379"
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-changeme_redis}
-    networks:
-      - default
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   auth_api:
     build: ./auth-api
     container_name: logsy_api
-    ports:
-      - "3000:3000"
+    restart: unless-stopped
+    expose:
+      - "3000"
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-logistics_user}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/logistics
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       PORT: 3000
       REDIS_URL: redis://:${REDIS_PASSWORD:-changeme_redis}@mini_redis_cache:6379
+      RUN_SEED: ${RUN_SEED:-false}
+      NODE_ENV: ${NODE_ENV:-production}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+      DRIVER_MOBILE_URL: ${DRIVER_MOBILE_URL:-http://localhost:3001}
     volumes:
       - ./auth-api/uploads:/app/uploads
     depends_on:
       - db
       - mini_redis_cache
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
 
   frontend:
     build: ./mini-logistics-app
     container_name: logsy_frontend
+    restart: unless-stopped
     ports:
       - "8080:80"
     depends_on:
       - auth_api
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   driver-mobile:
     build: ./driver-mobile
     container_name: logsy_driver_mobile
+    restart: unless-stopped
     ports:
       - "3001:80"
     environment:
       VITE_API_URL: http://auth_api:3000
     depends_on:
       - auth_api
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   pgdata:

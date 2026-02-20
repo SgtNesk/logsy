@@ -12,14 +12,22 @@ const DEFAULT_PAGE_SIZE = 100;
 // 🚗 GET /api/vehicles - Lista veicoli con filtri e paginazione
 router.get('/', authenticateToken, async (req, res) => {
   try {
-    const { status, search, sortBy = 'plate', sortOrder = 'asc' } = req.query;
+    const { status, search, sortBy = 'plate', sortOrder = 'asc', vehicleType, fuelType } = req.query;
     const page = Math.max(parseInt(req.query.page || '1', 10), 1);
     const limit = Math.min(Math.max(parseInt(req.query.limit || `${DEFAULT_PAGE_SIZE}`, 10), 1), MAX_PAGE_SIZE);
 
     // Build filter
     const where = {};
     if (status) where.status = status;
-    if (search) where.plate = { contains: search, mode: 'insensitive' };
+    if (vehicleType) where.vehicleType = vehicleType;
+    if (fuelType) where.fuelType = fuelType;
+    if (search) {
+      where.OR = [
+        { plate: { contains: search, mode: 'insensitive' } },
+        { brand: { contains: search, mode: 'insensitive' } },
+        { model: { contains: search, mode: 'insensitive' } },
+      ];
+    }
 
     // Build orderBy
     const orderBy = {};
@@ -159,7 +167,16 @@ router.get('/by-plate/:plate', authenticateToken, validatePlate, async (req, res
 // 🚗 POST /api/vehicles - Crea nuovo veicolo
 router.post('/', authenticateToken, requireAdmin, csrfProtection, validateVehicle, async (req, res) => {
   try {
-    const { plate, model, year, status = 'attivo', total_km = 0 } = req.body;
+    const {
+      plate, model, year, status = 'attivo', total_km = 0,
+      // Nuovi campi
+      vehicleType, brand, vin, fuelType, engineDisplacement, horsePower,
+      maxPayload, cargoVolume, numAxles, color,
+      purchaseDate, purchasePrice, leasingCompany, leasingExpiry,
+      insuranceCompany, insurancePolicy, insuranceExpiry, insuranceType,
+      lastRevisionDate, nextRevisionDate, taxPaidUntil,
+      gpsDeviceId, qrCode, notes
+    } = req.body;
 
     // Check if vehicle already exists
     const existing = await prisma.vehicle.findUnique({ where: { plate } });
@@ -173,7 +190,32 @@ router.post('/', authenticateToken, requireAdmin, csrfProtection, validateVehicl
         model,
         year: parseInt(year),
         status,
-        total_km: parseInt(total_km)
+        total_km: parseInt(total_km),
+        // Nuovi campi
+        ...(vehicleType && { vehicleType }),
+        ...(brand && { brand }),
+        ...(vin && { vin }),
+        ...(fuelType && { fuelType }),
+        ...(engineDisplacement && { engineDisplacement: parseInt(engineDisplacement) }),
+        ...(horsePower && { horsePower: parseInt(horsePower) }),
+        ...(maxPayload && { maxPayload: parseFloat(maxPayload) }),
+        ...(cargoVolume && { cargoVolume: parseFloat(cargoVolume) }),
+        ...(numAxles && { numAxles: parseInt(numAxles) }),
+        ...(color && { color }),
+        ...(purchaseDate && { purchaseDate: new Date(purchaseDate) }),
+        ...(purchasePrice && { purchasePrice: parseFloat(purchasePrice) }),
+        ...(leasingCompany && { leasingCompany }),
+        ...(leasingExpiry && { leasingExpiry: new Date(leasingExpiry) }),
+        ...(insuranceCompany && { insuranceCompany }),
+        ...(insurancePolicy && { insurancePolicy }),
+        ...(insuranceExpiry && { insuranceExpiry: new Date(insuranceExpiry) }),
+        ...(insuranceType && { insuranceType }),
+        ...(lastRevisionDate && { lastRevisionDate: new Date(lastRevisionDate) }),
+        ...(nextRevisionDate && { nextRevisionDate: new Date(nextRevisionDate) }),
+        ...(taxPaidUntil && { taxPaidUntil: new Date(taxPaidUntil) }),
+        ...(gpsDeviceId && { gpsDeviceId }),
+        ...(qrCode && { qrCode }),
+        ...(notes && { notes }),
       },
       include: {
         assigned_user: {
@@ -240,7 +282,15 @@ router.delete('/docs/:docId', authenticateToken, requireAdmin, csrfProtection, a
 router.patch('/:id', authenticateToken, requireAdmin, csrfProtection, validateId, async (req, res) => {
   try {
     const vehicleId = parseInt(req.params.id);
-    const { plate, model, year, status, total_km } = req.body;
+    const {
+      plate, model, year, status, total_km,
+      vehicleType, brand, vin, fuelType, engineDisplacement, horsePower,
+      maxPayload, cargoVolume, numAxles, color,
+      purchaseDate, purchasePrice, leasingCompany, leasingExpiry,
+      insuranceCompany, insurancePolicy, insuranceExpiry, insuranceType,
+      lastRevisionDate, nextRevisionDate, taxPaidUntil,
+      gpsDeviceId, qrCode, notes
+    } = req.body;
 
     // Se cambia targa, verifica unicità
     if (plate) {
@@ -257,7 +307,32 @@ router.patch('/:id', authenticateToken, requireAdmin, csrfProtection, validateId
         ...(model && { model }),
         ...(year && { year: parseInt(year) }),
         ...(status && { status }),
-        ...(total_km !== undefined && { total_km: parseInt(total_km) })
+        ...(total_km !== undefined && { total_km: parseInt(total_km) }),
+        // Nuovi campi
+        ...(vehicleType && { vehicleType }),
+        ...(brand !== undefined && { brand: brand || null }),
+        ...(vin !== undefined && { vin: vin || null }),
+        ...(fuelType && { fuelType }),
+        ...(engineDisplacement !== undefined && { engineDisplacement: engineDisplacement ? parseInt(engineDisplacement) : null }),
+        ...(horsePower !== undefined && { horsePower: horsePower ? parseInt(horsePower) : null }),
+        ...(maxPayload !== undefined && { maxPayload: maxPayload ? parseFloat(maxPayload) : null }),
+        ...(cargoVolume !== undefined && { cargoVolume: cargoVolume ? parseFloat(cargoVolume) : null }),
+        ...(numAxles !== undefined && { numAxles: numAxles ? parseInt(numAxles) : null }),
+        ...(color !== undefined && { color: color || null }),
+        ...(purchaseDate !== undefined && { purchaseDate: purchaseDate ? new Date(purchaseDate) : null }),
+        ...(purchasePrice !== undefined && { purchasePrice: purchasePrice ? parseFloat(purchasePrice) : null }),
+        ...(leasingCompany !== undefined && { leasingCompany: leasingCompany || null }),
+        ...(leasingExpiry !== undefined && { leasingExpiry: leasingExpiry ? new Date(leasingExpiry) : null }),
+        ...(insuranceCompany !== undefined && { insuranceCompany: insuranceCompany || null }),
+        ...(insurancePolicy !== undefined && { insurancePolicy: insurancePolicy || null }),
+        ...(insuranceExpiry !== undefined && { insuranceExpiry: insuranceExpiry ? new Date(insuranceExpiry) : null }),
+        ...(insuranceType !== undefined && { insuranceType: insuranceType || null }),
+        ...(lastRevisionDate !== undefined && { lastRevisionDate: lastRevisionDate ? new Date(lastRevisionDate) : null }),
+        ...(nextRevisionDate !== undefined && { nextRevisionDate: nextRevisionDate ? new Date(nextRevisionDate) : null }),
+        ...(taxPaidUntil !== undefined && { taxPaidUntil: taxPaidUntil ? new Date(taxPaidUntil) : null }),
+        ...(gpsDeviceId !== undefined && { gpsDeviceId: gpsDeviceId || null }),
+        ...(qrCode !== undefined && { qrCode: qrCode || null }),
+        ...(notes !== undefined && { notes: notes || null }),
       },
       include: {
         assigned_user: { select: { id: true, name: true, surname: true } }

@@ -1,0 +1,111 @@
+# ─────────────────────────────────────────────────────────
+#  Logsy CI/CD Pipeline
+#  Trigger: push to master
+#  Steps: lint → build → deploy to Azure VM via SSH
+# ─────────────────────────────────────────────────────────
+
+name: CI/CD Deploy
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+env:
+  NODE_VERSION: "18"
+
+jobs:
+  # ── Stage 1: Lint & Build Check ──────────────────────────
+  build-check:
+    name: Lint & Build
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [auth-api, mini-logistics-app, driver-mobile]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: ${{ matrix.service }}/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ${{ matrix.service }}
+        run: npm ci --legacy-peer-deps 2>/dev/null || npm install --legacy-peer-deps
+
+      - name: Prisma generate (API only)
+        if: matrix.service == 'auth-api'
+        working-directory: ${{ matrix.service }}
+        run: npx prisma generate
+
+      - name: Build
+        working-directory: ${{ matrix.service }}
+        run: |
+          if [ -f "vite.config.js" ] || [ -f "vite.config.ts" ]; then
+            npm run build
+          else
+            echo "No build step needed for ${{ matrix.service }}"
+          fi
+
+  # ── Stage 2: Docker Build Test ───────────────────────────
+  docker-build:
+    name: Docker Build Test
+    runs-on: ubuntu-latest
+    needs: build-check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Docker images
+        run: |
+          docker build -t logsy-api:test ./auth-api
+          docker build -t logsy-frontend:test ./mini-logistics-app
+          docker build -t logsy-driver:test ./driver-mobile
+
+  # ── Stage 3: Deploy to Azure VM ─────────────────────────
+  deploy:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: docker-build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    environment: production
+
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          script_stop: true
+          script: |
+            set -e
+
+            echo "📦 Pulling latest code..."
+            cd /home/vanilla/logsy
+            git pull origin master
+
+            echo "🔨 Building images..."
+            docker compose build --no-cache
+
+            echo "🚀 Restarting services..."
+            docker compose up -d --force-recreate --remove-orphans
+
+            echo "⏳ Waiting for API health..."
+            sleep 20
+
+            echo "🩺 Health check..."
+            curl -sf http://localhost:8080/api/auth/csrf-token > /dev/null \
+              && echo "✅ Deploy successful!" \
+              || (echo "❌ Health check failed!" && docker compose logs --tail=50 auth_api && exit 1)
+
+            echo "🧹 Cleaning old images..."
+            docker image prune -f

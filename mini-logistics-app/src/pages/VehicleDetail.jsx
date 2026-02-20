@@ -213,10 +213,14 @@ export default function VehicleDetail() {
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-3xl font-bold text-slate-900">{vehicle.plate}</h1>
-              <p className="text-slate-600 mt-2">{vehicle.model} • {vehicle.year}</p>
-              <div className="mt-4 flex gap-3">
-                <span className="badge badge-success">🟢 {vehicle.status}</span>
-                <span className="badge badge-info">📊 {vehicle.total_km.toLocaleString()} km</span>
+              <p className="text-slate-600 mt-2">{vehicle.brand ? `${vehicle.brand} ` : ""}{vehicle.model} • {vehicle.year}</p>
+              <div className="mt-4 flex gap-3 flex-wrap">
+                <span className={`px-3 py-1 rounded text-sm font-medium ${vehicle.status === 'available' ? 'bg-green-100 text-green-800' : vehicle.status === 'in_use' ? 'bg-blue-100 text-blue-800' : 'bg-yellow-100 text-yellow-800'}`}>
+                  {vehicle.status === 'available' ? '🟢 Disponibile' : vehicle.status === 'in_use' ? '🔵 In uso' : '🟡 Manutenzione'}
+                </span>
+                <span className="badge badge-info">📊 {vehicle.total_km?.toLocaleString() || 0} km</span>
+                {vehicle.vehicleType && <span className="px-3 py-1 rounded text-sm bg-slate-100 text-slate-700">{vehicle.vehicleType}</span>}
+                {vehicle.fuelType && <span className="px-3 py-1 rounded text-sm bg-slate-100 text-slate-700">⛽ {vehicle.fuelType}</span>}
               </div>
             </div>
             <div className="p-4 bg-white border-2 border-slate-200 rounded-lg">
@@ -248,32 +252,146 @@ export default function VehicleDetail() {
           <div className="p-6">
             {activeTab === "info" && (
               <div className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Dati Base */}
+                <h4 className="text-sm font-semibold text-slate-500 uppercase tracking-wide border-b pb-2">🚚 Dati Base</h4>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Marca</label>
+                    <p className="text-slate-900 mt-1">{vehicle.brand || "-"}</p>
+                  </div>
                   <div>
                     <label className="text-slate-600 text-sm font-medium">Modello</label>
-                    <p className="text-slate-900 mt-2">{vehicle.model}</p>
+                    <p className="text-slate-900 mt-1">{vehicle.model}</p>
                   </div>
                   <div>
                     <label className="text-slate-600 text-sm font-medium">Anno</label>
-                    <p className="text-slate-900 mt-2">{vehicle.year}</p>
+                    <p className="text-slate-900 mt-1">{vehicle.year}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Tipo Veicolo</label>
+                    <p className="text-slate-900 mt-1">{vehicle.vehicleType || "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Colore</label>
+                    <p className="text-slate-900 mt-1">{vehicle.color || "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">N. Telaio (VIN)</label>
+                    <p className="text-slate-900 mt-1 font-mono text-sm">{vehicle.vin || "-"}</p>
                   </div>
                   <div>
                     <label className="text-slate-600 text-sm font-medium">Km Totali</label>
-                    <p className="text-slate-900 mt-2">{vehicle.total_km.toLocaleString()} km</p>
+                    <p className="text-slate-900 mt-1">{vehicle.total_km?.toLocaleString()} km</p>
                   </div>
                   <div>
                     <label className="text-slate-600 text-sm font-medium">Stato</label>
-                    <p className="text-slate-900 mt-2">
-                      <span className="badge badge-success">🟢 {vehicle.status}</span>
+                    <p className="text-slate-900 mt-1">
+                      <span className={`px-2 py-1 rounded text-xs ${vehicle.status === 'available' ? 'bg-green-100 text-green-800' : vehicle.status === 'in_use' ? 'bg-blue-100 text-blue-800' : 'bg-yellow-100 text-yellow-800'}`}>
+                        {vehicle.status === 'available' ? '🟢 Disponibile' : vehicle.status === 'in_use' ? '🔵 In uso' : '🟡 Manutenzione'}
+                      </span>
                     </p>
                   </div>
                   {vehicle.assigned_user && (
                     <div>
                       <label className="text-slate-600 text-sm font-medium">Assegnato a</label>
-                      <p className="text-slate-900 mt-2">{vehicle.assigned_user.name}</p>
+                      <p className="text-slate-900 mt-1">{vehicle.assigned_user.name} {vehicle.assigned_user.surname}</p>
                     </div>
                   )}
                 </div>
+
+                {/* Motore */}
+                <h4 className="text-sm font-semibold text-slate-500 uppercase tracking-wide border-b pb-2 pt-4">⚙️ Motore & Capacità</h4>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Carburante</label>
+                    <p className="text-slate-900 mt-1">{vehicle.fuelType || "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Cilindrata</label>
+                    <p className="text-slate-900 mt-1">{vehicle.engineDisplacement ? `${vehicle.engineDisplacement} cc` : "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Cavalli</label>
+                    <p className="text-slate-900 mt-1">{vehicle.horsePower ? `${vehicle.horsePower} CV` : "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Portata Max</label>
+                    <p className="text-slate-900 mt-1">{vehicle.maxPayload ? `${vehicle.maxPayload} kg` : "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Volume Cargo</label>
+                    <p className="text-slate-900 mt-1">{vehicle.cargoVolume ? `${vehicle.cargoVolume} m³` : "-"}</p>
+                  </div>
+                </div>
+
+                {/* Assicurazione */}
+                <h4 className="text-sm font-semibold text-slate-500 uppercase tracking-wide border-b pb-2 pt-4">🛡️ Assicurazione</h4>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Compagnia</label>
+                    <p className="text-slate-900 mt-1">{vehicle.insuranceCompany || "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">N. Polizza</label>
+                    <p className="text-slate-900 mt-1 font-mono text-sm">{vehicle.insurancePolicy || "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Tipo</label>
+                    <p className="text-slate-900 mt-1">{vehicle.insuranceType || "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Scadenza</label>
+                    <p className={`mt-1 font-medium ${vehicle.insuranceExpiry && new Date(vehicle.insuranceExpiry) < new Date() ? 'text-red-600' : vehicle.insuranceExpiry && new Date(vehicle.insuranceExpiry) < new Date(Date.now() + 30*86400000) ? 'text-orange-600' : 'text-slate-900'}`}>
+                      {vehicle.insuranceExpiry ? new Date(vehicle.insuranceExpiry).toLocaleDateString('it-IT') : "-"}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Revisione & Bollo */}
+                <h4 className="text-sm font-semibold text-slate-500 uppercase tracking-wide border-b pb-2 pt-4">🔧 Revisione & Bollo</h4>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Ultima Revisione</label>
+                    <p className="text-slate-900 mt-1">{vehicle.lastRevisionDate ? new Date(vehicle.lastRevisionDate).toLocaleDateString('it-IT') : "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Prossima Revisione</label>
+                    <p className={`mt-1 font-medium ${vehicle.nextRevisionDate && new Date(vehicle.nextRevisionDate) < new Date() ? 'text-red-600' : vehicle.nextRevisionDate && new Date(vehicle.nextRevisionDate) < new Date(Date.now() + 30*86400000) ? 'text-orange-600' : 'text-slate-900'}`}>
+                      {vehicle.nextRevisionDate ? new Date(vehicle.nextRevisionDate).toLocaleDateString('it-IT') : "-"}
+                    </p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Bollo Pagato Fino A</label>
+                    <p className={`mt-1 font-medium ${vehicle.taxPaidUntil && new Date(vehicle.taxPaidUntil) < new Date() ? 'text-red-600' : 'text-slate-900'}`}>
+                      {vehicle.taxPaidUntil ? new Date(vehicle.taxPaidUntil).toLocaleDateString('it-IT') : "-"}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Acquisto */}
+                {(vehicle.purchaseDate || vehicle.purchasePrice) && (
+                  <>
+                    <h4 className="text-sm font-semibold text-slate-500 uppercase tracking-wide border-b pb-2 pt-4">💰 Acquisto</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                      <div>
+                        <label className="text-slate-600 text-sm font-medium">Data Acquisto</label>
+                        <p className="text-slate-900 mt-1">{vehicle.purchaseDate ? new Date(vehicle.purchaseDate).toLocaleDateString('it-IT') : "-"}</p>
+                      </div>
+                      <div>
+                        <label className="text-slate-600 text-sm font-medium">Prezzo</label>
+                        <p className="text-slate-900 mt-1">{vehicle.purchasePrice ? `€ ${Number(vehicle.purchasePrice).toLocaleString('it-IT', {minimumFractionDigits: 2})}` : "-"}</p>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {/* Note */}
+                {vehicle.notes && (
+                  <>
+                    <h4 className="text-sm font-semibold text-slate-500 uppercase tracking-wide border-b pb-2 pt-4">📝 Note</h4>
+                    <p className="text-slate-700 whitespace-pre-wrap">{vehicle.notes}</p>
+                  </>
+                )}
               </div>
             )}
 

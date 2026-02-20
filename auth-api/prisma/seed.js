@@ -57,18 +57,18 @@ const CORRIERI = ['LOGSY', 'LOGSY', 'LOGSY', 'LOGSY', 'DHL', 'GLS', 'BRT', 'SDA'
 const SERVIZI = ['EXPRESS', 'STANDARD', 'ECONOMY', 'SAME_DAY', 'NEXT_DAY'];
 
 const VEHICLE_DATA = [
-  { plate: 'GA123BC', model: 'Fiat Ducato 35 L3H2', year: 2020, total_km: 48750 },
-  { plate: 'FH456DR', model: 'Ford Transit 350', year: 2021, total_km: 32100 },
-  { plate: 'EK789MS', model: 'Mercedes Sprinter 316', year: 2019, total_km: 67200 },
-  { plate: 'FL234ID', model: 'Iveco Daily 35S14', year: 2020, total_km: 41800 },
-  { plate: 'GN567RM', model: 'Renault Master dCi', year: 2021, total_km: 28500 },
-  { plate: 'GP890CJ', model: 'Citroën Jumper 2.2 HDi', year: 2022, total_km: 18300 },
-  { plate: 'GR345PB', model: 'Peugeot Boxer 335 L3', year: 2023, total_km: 9100 },
-  { plate: 'GT678VC', model: 'Volkswagen Crafter 35', year: 2021, total_km: 38700 },
-  { plate: 'GV901OM', model: 'Opel Movano 2.3', year: 2020, total_km: 53200 },
-  { plate: 'GX234NV', model: 'Nissan NV400 2.3 dCi', year: 2019, total_km: 71500 },
-  { plate: 'GZ567FD', model: 'Fiat Ducato 30 L2H1', year: 2022, total_km: 14600 },
-  { plate: 'HB890MT', model: 'MAN TGE 3.140', year: 2023, total_km: 5800 },
+  { plate: 'GA123BC', model: 'Fiat Ducato 35 L3H2', year: 2020, total_km: 48750, vehicleType: 'FURGONE', brand: 'Fiat', vin: 'ZFA25000005A00001', fuelType: 'DIESEL', engineDisplacement: 2287, horsePower: 160, maxPayload: 1500, cargoVolume: 13.0, color: 'Bianco', purchaseDate: new Date('2020-03-15'), purchasePrice: 32000, insuranceCompany: 'UnipolSai', insurancePolicy: 'POL-2025-001', insuranceExpiry: new Date('2025-09-30'), insuranceType: 'RCA + Kasko', lastRevisionDate: new Date('2024-06-10'), nextRevisionDate: new Date('2025-06-10'), taxPaidUntil: new Date('2025-12-31') },
+  { plate: 'FH456DR', model: 'Ford Transit 350', year: 2021, total_km: 32100, vehicleType: 'FURGONE', brand: 'Ford', vin: 'WF0XXXGCDX1T00002', fuelType: 'DIESEL', engineDisplacement: 1996, horsePower: 130, maxPayload: 1400, cargoVolume: 11.5, color: 'Blu', purchaseDate: new Date('2021-01-20'), purchasePrice: 34500, insuranceCompany: 'Generali', insurancePolicy: 'POL-2025-002', insuranceExpiry: new Date('2025-07-15'), insuranceType: 'RCA', lastRevisionDate: new Date('2024-08-20'), nextRevisionDate: new Date('2025-08-20'), taxPaidUntil: new Date('2025-12-31') },
+  { plate: 'EK789MS', model: 'Mercedes Sprinter 316', year: 2019, total_km: 67200, vehicleType: 'FURGONE', brand: 'Mercedes-Benz', vin: 'WDB9066331S700003', fuelType: 'DIESEL', engineDisplacement: 2143, horsePower: 163, maxPayload: 1600, cargoVolume: 14.0, color: 'Bianco', purchaseDate: new Date('2019-06-01'), purchasePrice: 38000, insuranceCompany: 'Allianz', insurancePolicy: 'POL-2025-003', insuranceExpiry: new Date('2025-04-01'), insuranceType: 'RCA + Kasko', lastRevisionDate: new Date('2024-03-15'), nextRevisionDate: new Date('2025-03-15'), taxPaidUntil: new Date('2025-06-30') },
+  { plate: 'FL234ID', model: 'Iveco Daily 35S14', year: 2020, total_km: 41800, vehicleType: 'FURGONE', brand: 'Iveco', vin: 'ZCFC135A005000004', fuelType: 'DIESEL', engineDisplacement: 2998, horsePower: 136, maxPayload: 1800, cargoVolume: 15.6, color: 'Bianco', purchaseDate: new Date('2020-09-10'), purchasePrice: 29000, insuranceCompany: 'UnipolSai', insurancePolicy: 'POL-2025-004', insuranceExpiry: new Date('2025-11-30'), insuranceType: 'RCA', lastRevisionDate: new Date('2024-09-01'), nextRevisionDate: new Date('2025-09-01'), taxPaidUntil: new Date('2025-12-31') },
+  { plate: 'GN567RM', model: 'Renault Master dCi', year: 2021, total_km: 28500, vehicleType: 'FURGONE', brand: 'Renault', vin: 'VF1MA000065000005', fuelType: 'DIESEL', engineDisplacement: 2299, horsePower: 150, maxPayload: 1500, cargoVolume: 13.0, color: 'Grigio', purchaseDate: new Date('2021-04-05'), purchasePrice: 31000, insuranceCompany: 'Generali', insurancePolicy: 'POL-2025-005', insuranceExpiry: new Date('2025-10-15'), insuranceType: 'RCA + Furto/Incendio', lastRevisionDate: new Date('2024-11-20'), nextRevisionDate: new Date('2025-11-20'), taxPaidUntil: new Date('2025-12-31') },
+  { plate: 'GP890CJ', model: 'Citroën Jumper 2.2 HDi', year: 2022, total_km: 18300, vehicleType: 'FURGONE', brand: 'Citroën', vin: 'VF7YDTMFC12000006', fuelType: 'DIESEL', engineDisplacement: 2179, horsePower: 140, maxPayload: 1350, cargoVolume: 11.5, color: 'Bianco', purchaseDate: new Date('2022-02-28'), purchasePrice: 28500, insuranceCompany: 'Cattolica', insurancePolicy: 'POL-2025-006', insuranceExpiry: new Date('2026-02-28'), insuranceType: 'RCA', lastRevisionDate: new Date('2025-01-10'), nextRevisionDate: new Date('2026-01-10'), taxPaidUntil: new Date('2025-12-31') },
+  { plate: 'GR345PB', model: 'Peugeot Boxer 335 L3', year: 2023, total_km: 9100, vehicleType: 'FURGONE', brand: 'Peugeot', vin: 'VF3YDTMFE13000007', fuelType: 'DIESEL', engineDisplacement: 2179, horsePower: 140, maxPayload: 1500, cargoVolume: 13.0, color: 'Bianco', purchaseDate: new Date('2023-05-15'), purchasePrice: 30000, insuranceCompany: 'Zurich', insurancePolicy: 'POL-2025-007', insuranceExpiry: new Date('2026-05-15'), insuranceType: 'RCA + Kasko', lastRevisionDate: null, nextRevisionDate: new Date('2027-05-15'), taxPaidUntil: new Date('2025-12-31') },
+  { plate: 'GT678VC', model: 'Volkswagen Crafter 35', year: 2021, total_km: 38700, vehicleType: 'FURGONE', brand: 'Volkswagen', vin: 'WV1ZZZ2EZ1H000008', fuelType: 'DIESEL', engineDisplacement: 1968, horsePower: 177, maxPayload: 1400, cargoVolume: 11.3, color: 'Bianco', purchaseDate: new Date('2021-07-01'), purchasePrice: 36000, insuranceCompany: 'Allianz', insurancePolicy: 'POL-2025-008', insuranceExpiry: new Date('2025-07-01'), insuranceType: 'RCA', lastRevisionDate: new Date('2024-07-15'), nextRevisionDate: new Date('2025-07-15'), taxPaidUntil: new Date('2025-12-31') },
+  { plate: 'GV901OM', model: 'Opel Movano 2.3', year: 2020, total_km: 53200, vehicleType: 'FURGONE', brand: 'Opel', vin: 'W0L000000Y2600009', fuelType: 'DIESEL', engineDisplacement: 2299, horsePower: 150, maxPayload: 1500, cargoVolume: 13.0, color: 'Argento', purchaseDate: new Date('2020-11-12'), purchasePrice: 30000, insuranceCompany: 'UnipolSai', insurancePolicy: 'POL-2025-009', insuranceExpiry: new Date('2025-05-12'), insuranceType: 'RCA', lastRevisionDate: new Date('2024-05-01'), nextRevisionDate: new Date('2025-05-01'), taxPaidUntil: new Date('2025-06-30') },
+  { plate: 'GX234NV', model: 'Nissan NV400 2.3 dCi', year: 2019, total_km: 71500, vehicleType: 'FURGONE', brand: 'Nissan', vin: 'VNVM400000A000010', fuelType: 'DIESEL', engineDisplacement: 2299, horsePower: 145, maxPayload: 1500, cargoVolume: 13.0, color: 'Bianco', purchaseDate: new Date('2019-02-20'), purchasePrice: 27000, insuranceCompany: 'Generali', insurancePolicy: 'POL-2025-010', insuranceExpiry: new Date('2025-02-20'), insuranceType: 'RCA', lastRevisionDate: new Date('2024-02-10'), nextRevisionDate: new Date('2025-02-10'), taxPaidUntil: new Date('2025-03-31'), notes: 'Veicolo ad alto chilometraggio — valutare sostituzione' },
+  { plate: 'GZ567FD', model: 'Fiat Ducato 30 L2H1', year: 2022, total_km: 14600, vehicleType: 'FURGONE', brand: 'Fiat', vin: 'ZFA25000005B00011', fuelType: 'DIESEL', engineDisplacement: 2287, horsePower: 120, maxPayload: 1200, cargoVolume: 10.0, color: 'Rosso', purchaseDate: new Date('2022-08-01'), purchasePrice: 26000, insuranceCompany: 'Cattolica', insurancePolicy: 'POL-2025-011', insuranceExpiry: new Date('2025-08-01'), insuranceType: 'RCA', lastRevisionDate: null, nextRevisionDate: new Date('2026-08-01'), taxPaidUntil: new Date('2025-12-31') },
+  { plate: 'HB890MT', model: 'MAN TGE 3.140', year: 2023, total_km: 5800, vehicleType: 'AUTOCARRO', brand: 'MAN', vin: 'WMANX00000Y000012', fuelType: 'DIESEL', engineDisplacement: 1968, horsePower: 140, maxPayload: 1750, cargoVolume: 11.3, color: 'Bianco', purchaseDate: new Date('2023-10-01'), purchasePrice: 42000, leasingCompany: 'Arval Italia', leasingExpiry: new Date('2027-10-01'), insuranceCompany: 'Zurich', insurancePolicy: 'POL-2025-012', insuranceExpiry: new Date('2026-10-01'), insuranceType: 'RCA + Kasko', lastRevisionDate: null, nextRevisionDate: new Date('2027-10-01'), taxPaidUntil: new Date('2025-12-31'), gpsDeviceId: 'GPS-MAN-001' },
 ];
 
 // ─── Utility ───
@@ -76,6 +76,15 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const pickCity = () => pick(CITIES);
 const pickStreet = () => `${pick(STREETS)} ${Math.floor(Math.random() * 150) + 1}`;
 const phoneIt = () => `+39 ${3 + Math.floor(Math.random() * 4)}${String(Math.floor(Math.random() * 100000000)).padStart(8, '0')}`;
+
+// Week number helper (ISO 8601)
+Date.prototype.getWeek = function () {
+  const d = new Date(Date.UTC(this.getFullYear(), this.getMonth(), this.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+};
 
 function generateKmMetrics(totalKm) {
   const metrics = [];
@@ -209,8 +218,16 @@ async function main() {
 
   // Admin users
   const adminUsers = [
-    { name: 'Giovanni', surname: 'Marchetti', email: 'admin@logsy.it', phone: '+39 3401234567' },
-    { name: 'Paola', surname: 'De Luca', email: 'paola.deluca@logsy.it', phone: '+39 3409876543' },
+    { name: 'Giovanni', surname: 'Marchetti', email: 'admin@logsy.it', phone: '+39 3401234567',
+      fiscalCode: 'MRCGNN80A01F205X', birthDate: new Date('1980-01-01'), birthPlace: 'Milano',
+      address: 'Via Montenapoleone 12', city: 'Milano', province: 'MI', zip: '20121',
+      hireDate: new Date('2018-03-01'), badgeNumber: 'LGS-A001', department: 'Direzione', position: 'Amministratore',
+      workSchedule: 'Full-time', emergencyContact: 'Laura Marchetti', emergencyPhone: '+39 3331234567' },
+    { name: 'Paola', surname: 'De Luca', email: 'paola.deluca@logsy.it', phone: '+39 3409876543',
+      fiscalCode: 'DLCPLA85D41H501Y', birthDate: new Date('1985-04-01'), birthPlace: 'Roma',
+      address: 'Via Colombo 45', city: 'Milano', province: 'MI', zip: '20133',
+      hireDate: new Date('2019-06-15'), badgeNumber: 'LGS-A002', department: 'Amministrazione', position: 'Responsabile Operativa',
+      workSchedule: 'Full-time', emergencyContact: 'Mario De Luca', emergencyPhone: '+39 3339876543' },
   ];
   for (const u of adminUsers) {
     await prisma.user.upsert({
@@ -222,9 +239,21 @@ async function main() {
 
   // Dispatchers
   const dispatcherUsers = [
-    { name: 'Giulia', surname: 'Neri', email: 'giulia.neri@logsy.it', phone: '+39 3281122334' },
-    { name: 'Alessio', surname: 'Greco', email: 'alessio.greco@logsy.it', phone: '+39 3285566778' },
-    { name: 'Sara', surname: 'Conti', email: 'sara.conti@logsy.it', phone: '+39 3289900112' },
+    { name: 'Giulia', surname: 'Neri', email: 'giulia.neri@logsy.it', phone: '+39 3281122334',
+      fiscalCode: 'NREGLI90B50F205A', birthDate: new Date('1990-02-10'), birthPlace: 'Torino',
+      address: 'Corso Buenos Aires 78', city: 'Milano', province: 'MI', zip: '20124',
+      hireDate: new Date('2021-01-10'), badgeNumber: 'LGS-D001', department: 'Logistica', position: 'Coordinatrice Spedizioni',
+      workSchedule: 'Full-time', emergencyContact: 'Antonio Neri', emergencyPhone: '+39 3385566778' },
+    { name: 'Alessio', surname: 'Greco', email: 'alessio.greco@logsy.it', phone: '+39 3285566778',
+      fiscalCode: 'GRCLSS92E15F205B', birthDate: new Date('1992-05-15'), birthPlace: 'Bologna',
+      address: 'Via Padova 120', city: 'Milano', province: 'MI', zip: '20132',
+      hireDate: new Date('2021-09-01'), badgeNumber: 'LGS-D002', department: 'Logistica', position: 'Dispatcher',
+      workSchedule: 'Full-time', emergencyContact: 'Rosa Greco', emergencyPhone: '+39 3381122334' },
+    { name: 'Sara', surname: 'Conti', email: 'sara.conti@logsy.it', phone: '+39 3289900112',
+      fiscalCode: 'CNTSRA93H55F205C', birthDate: new Date('1993-06-15'), birthPlace: 'Firenze',
+      address: 'Via Torino 56', city: 'Milano', province: 'MI', zip: '20123',
+      hireDate: new Date('2022-03-15'), badgeNumber: 'LGS-D003', department: 'Logistica', position: 'Dispatcher',
+      workSchedule: 'Part-time', emergencyContact: 'Franco Conti', emergencyPhone: '+39 3389900112' },
   ];
   for (const u of dispatcherUsers) {
     await prisma.user.upsert({
@@ -236,14 +265,54 @@ async function main() {
 
   // Drivers
   const driverUsers = [
-    { name: 'Marco', surname: 'Rossi', email: 'marco.rossi@logsy.it', phone: '+39 3201112233' },
-    { name: 'Luca', surname: 'Bianchi', email: 'luca.bianchi@logsy.it', phone: '+39 3204455667' },
-    { name: 'Francesca', surname: 'Verdi', email: 'francesca.verdi@logsy.it', phone: '+39 3207788990' },
-    { name: 'Davide', surname: 'Fontana', email: 'davide.fontana@logsy.it', phone: '+39 3210011223' },
-    { name: 'Elena', surname: 'Moretti', email: 'elena.moretti@logsy.it', phone: '+39 3213344556' },
-    { name: 'Roberto', surname: 'Colombo', email: 'roberto.colombo@logsy.it', phone: '+39 3216677889' },
-    { name: 'Simone', surname: 'Barbieri', email: 'simone.barbieri@logsy.it', phone: '+39 3219900112' },
-    { name: 'Chiara', surname: 'Ferrari', email: 'chiara.ferrari@logsy.it', phone: '+39 3222233445' },
+    { name: 'Marco', surname: 'Rossi', email: 'marco.rossi@logsy.it', phone: '+39 3201112233',
+      fiscalCode: 'RSSMRC88C10F205D', birthDate: new Date('1988-03-10'), birthPlace: 'Milano',
+      address: 'Via Lomellina 22', city: 'Milano', province: 'MI', zip: '20133',
+      hireDate: new Date('2020-02-01'), badgeNumber: 'LGS-R001', department: 'Trasporti', position: 'Autista',
+      workSchedule: 'Full-time', licenseType: 'C', licenseNumber: 'MI12345678', licenseExpiry: new Date('2028-03-10'),
+      emergencyContact: 'Anna Rossi', emergencyPhone: '+39 3351112233' },
+    { name: 'Luca', surname: 'Bianchi', email: 'luca.bianchi@logsy.it', phone: '+39 3204455667',
+      fiscalCode: 'BNCLCU90D05L219E', birthDate: new Date('1990-04-05'), birthPlace: 'Torino',
+      address: 'Corso Lodi 45', city: 'Milano', province: 'MI', zip: '20135',
+      hireDate: new Date('2020-06-15'), badgeNumber: 'LGS-R002', department: 'Trasporti', position: 'Autista',
+      workSchedule: 'Full-time', licenseType: 'CE', licenseNumber: 'TO98765432', licenseExpiry: new Date('2027-12-01'),
+      emergencyContact: 'Maria Bianchi', emergencyPhone: '+39 3354455667' },
+    { name: 'Francesca', surname: 'Verdi', email: 'francesca.verdi@logsy.it', phone: '+39 3207788990',
+      fiscalCode: 'VRDFNC91A45F205F', birthDate: new Date('1991-01-05'), birthPlace: 'Genova',
+      address: 'Via Mazzini 88', city: 'Milano', province: 'MI', zip: '20123',
+      hireDate: new Date('2021-03-01'), badgeNumber: 'LGS-R003', department: 'Trasporti', position: 'Autista',
+      workSchedule: 'Full-time', licenseType: 'B', licenseNumber: 'GE55667788', licenseExpiry: new Date('2026-08-20'),
+      emergencyContact: 'Paolo Verdi', emergencyPhone: '+39 3357788990' },
+    { name: 'Davide', surname: 'Fontana', email: 'davide.fontana@logsy.it', phone: '+39 3210011223',
+      fiscalCode: 'FNTDVD87H20F205G', birthDate: new Date('1987-06-20'), birthPlace: 'Napoli',
+      address: 'Via Dante 15', city: 'Milano', province: 'MI', zip: '20121',
+      hireDate: new Date('2019-11-01'), badgeNumber: 'LGS-R004', department: 'Trasporti', position: 'Autista Senior',
+      workSchedule: 'Full-time', licenseType: 'CE', licenseNumber: 'NA11223344', licenseExpiry: new Date('2027-06-20'),
+      emergencyContact: 'Lucia Fontana', emergencyPhone: '+39 3350011223' },
+    { name: 'Elena', surname: 'Moretti', email: 'elena.moretti@logsy.it', phone: '+39 3213344556',
+      fiscalCode: 'MRTLEN92M50F205H', birthDate: new Date('1992-08-10'), birthPlace: 'Verona',
+      address: 'Via Garibaldi 33', city: 'Milano', province: 'MI', zip: '20100',
+      hireDate: new Date('2022-01-10'), badgeNumber: 'LGS-R005', department: 'Trasporti', position: 'Autista',
+      workSchedule: 'Full-time', licenseType: 'C', licenseNumber: 'VR44556677', licenseExpiry: new Date('2029-01-15'),
+      emergencyContact: 'Giorgio Moretti', emergencyPhone: '+39 3353344556' },
+    { name: 'Roberto', surname: 'Colombo', email: 'roberto.colombo@logsy.it', phone: '+39 3216677889',
+      fiscalCode: 'CLMRRT85L12F205I', birthDate: new Date('1985-07-12'), birthPlace: 'Brescia',
+      address: 'Viale Monza 180', city: 'Milano', province: 'MI', zip: '20126',
+      hireDate: new Date('2018-09-01'), badgeNumber: 'LGS-R006', department: 'Trasporti', position: 'Autista Senior',
+      workSchedule: 'Full-time', licenseType: 'CE', licenseNumber: 'BS88990011', licenseExpiry: new Date('2026-12-31'),
+      emergencyContact: 'Silvia Colombo', emergencyPhone: '+39 3356677889' },
+    { name: 'Simone', surname: 'Barbieri', email: 'simone.barbieri@logsy.it', phone: '+39 3219900112',
+      fiscalCode: 'BRBSMN94P18F205L', birthDate: new Date('1994-09-18'), birthPlace: 'Padova',
+      address: 'Via Foscolo 7', city: 'Milano', province: 'MI', zip: '20121',
+      hireDate: new Date('2023-02-01'), badgeNumber: 'LGS-R007', department: 'Trasporti', position: 'Autista',
+      workSchedule: 'Full-time', licenseType: 'B', licenseNumber: 'PD22334455', licenseExpiry: new Date('2030-05-01'),
+      emergencyContact: 'Federica Barbieri', emergencyPhone: '+39 3359900112' },
+    { name: 'Chiara', surname: 'Ferrari', email: 'chiara.ferrari@logsy.it', phone: '+39 3222233445',
+      fiscalCode: 'FRRCHR96B42F205M', birthDate: new Date('1996-02-02'), birthPlace: 'Bologna',
+      address: 'Via Marconi 90', city: 'Milano', province: 'MI', zip: '20125',
+      hireDate: new Date('2023-06-01'), badgeNumber: 'LGS-R008', department: 'Trasporti', position: 'Autista',
+      workSchedule: 'Full-time', licenseType: 'B', licenseNumber: 'BO66778899', licenseExpiry: new Date('2031-02-02'),
+      emergencyContact: 'Luigi Ferrari', emergencyPhone: '+39 3352233445' },
   ];
   for (const u of driverUsers) {
     await prisma.user.upsert({
@@ -265,6 +334,11 @@ async function main() {
       roleId: driver.id,
       is_deleted: true,
       status: 'inattivo',
+      fiscalCode: 'SPSCRL82K05F205N', birthDate: new Date('1982-11-05'), birthPlace: 'Napoli',
+      address: 'Via Verdi 10', city: 'Milano', province: 'MI', zip: '20100',
+      hireDate: new Date('2017-04-01'), endDate: new Date('2024-12-31'),
+      badgeNumber: 'LGS-R099', department: 'Trasporti', position: 'Autista',
+      workSchedule: 'Full-time', licenseType: 'C', licenseNumber: 'NA00112233', licenseExpiry: new Date('2026-11-05'),
       metrics: { deliveries: 215, hours: 160, delays: 8, rating: 3.2, kmTotali: 12000 },
     },
   });
@@ -687,6 +761,193 @@ async function main() {
   console.log('✅ 2 webhook configurati');
 
   // ──────────────────────────────────────
+  //  15. EMPLOYEE CONTRACTS
+  // ──────────────────────────────────────
+  const allActiveUsers = await prisma.user.findMany({
+    where: { is_deleted: false },
+    select: { id: true, name: true, surname: true, hireDate: true, roleId: true },
+  });
+
+  const contractConfigs = [
+    { contractType: 'INDETERMINATO', ccnl: 'Logistica e Trasporti', level: '4° livello', grossSalary: 28000, netSalary: 1650, hoursPerWeek: 40 },
+    { contractType: 'INDETERMINATO', ccnl: 'Logistica e Trasporti', level: '5° livello', grossSalary: 32000, netSalary: 1850, hoursPerWeek: 40 },
+    { contractType: 'INDETERMINATO', ccnl: 'Logistica e Trasporti', level: '3° livello', grossSalary: 25000, netSalary: 1500, hoursPerWeek: 40 },
+    { contractType: 'DETERMINATO', ccnl: 'Logistica e Trasporti', level: '4° livello', grossSalary: 26000, netSalary: 1550, hoursPerWeek: 40 },
+    { contractType: 'APPRENDISTATO', ccnl: 'Logistica e Trasporti', level: '5° livello', grossSalary: 22000, netSalary: 1350, hoursPerWeek: 40 },
+  ];
+
+  for (let i = 0; i < allActiveUsers.length; i++) {
+    const user = allActiveUsers[i];
+    const cfg = contractConfigs[i % contractConfigs.length];
+    const startDate = user.hireDate || new Date('2022-01-01');
+    const endDate = cfg.contractType === 'DETERMINATO' ? new Date('2026-12-31')
+      : cfg.contractType === 'APPRENDISTATO' ? new Date('2026-06-30') : null;
+    const trialEndDate = new Date(startDate);
+    trialEndDate.setMonth(trialEndDate.getMonth() + 3);
+
+    await prisma.employeeContract.create({
+      data: {
+        userId: user.id,
+        contractType: cfg.contractType,
+        startDate,
+        endDate,
+        ccnl: cfg.ccnl,
+        level: cfg.level,
+        grossSalary: cfg.grossSalary,
+        netSalary: cfg.netSalary,
+        hoursPerWeek: cfg.hoursPerWeek,
+        trialEndDate,
+        active: true,
+        notes: `Contratto ${cfg.contractType.toLowerCase()} per ${user.name} ${user.surname}`,
+      },
+    });
+  }
+  console.log(`✅ ${allActiveUsers.length} contratti dipendente creati`);
+
+  // ──────────────────────────────────────
+  //  16. NOTIFICATION RULES
+  // ──────────────────────────────────────
+  const notificationRules = [
+    {
+      name: 'Scadenza documenti veicolo 30 giorni',
+      description: 'Notifica admin e dispatcher 30 giorni prima della scadenza di assicurazione, revisione o bollo',
+      trigger: 'DOCUMENT_EXPIRY',
+      daysBeforeExpiry: 30,
+      notifyRoles: ['Admin', 'Dispatcher'],
+      notifyType: 'warning',
+      cronExpression: '0 8 * * *',
+    },
+    {
+      name: 'Scadenza documenti veicolo 7 giorni',
+      description: 'Notifica urgente 7 giorni prima della scadenza documenti veicolo',
+      trigger: 'DOCUMENT_EXPIRY',
+      daysBeforeExpiry: 7,
+      notifyRoles: ['Admin'],
+      notifyType: 'error',
+      cronExpression: '0 8 * * *',
+    },
+    {
+      name: 'Manutenzione programmata 50.000 km',
+      description: 'Notifica quando un veicolo supera i 50.000 km per tagliando',
+      trigger: 'VEHICLE_KM_THRESHOLD',
+      kmThreshold: 50000,
+      notifyRoles: ['Admin'],
+      notifyType: 'warning',
+      cronExpression: '0 9 * * 1',
+    },
+    {
+      name: 'Scadenza contratto dipendente 60 giorni',
+      description: 'Notifica scadenza contratto a termine 60 giorni prima',
+      trigger: 'CONTRACT_EXPIRY',
+      daysBeforeExpiry: 60,
+      notifyRoles: ['Admin'],
+      notifyType: 'warning',
+      cronExpression: '0 8 * * 1',
+    },
+    {
+      name: 'Pacco in ritardo > 24h',
+      description: 'Notifica se un pacco IN_TRANSIT supera le 24 ore dalla consegna stimata',
+      trigger: 'PARCEL_DELAYED',
+      delayHours: 24,
+      notifyRoles: ['Admin', 'Dispatcher'],
+      notifyType: 'error',
+      cronExpression: '0 */4 * * *',
+    },
+    {
+      name: 'Multe non pagate',
+      description: 'Promemoria settimanale per multe non pagate',
+      trigger: 'FINE_UNPAID',
+      notifyRoles: ['Admin'],
+      notifyType: 'alert',
+      cronExpression: '0 9 * * 1',
+    },
+    {
+      name: 'Scadenza patente dipendente 90 giorni',
+      description: 'Notifica scadenza patente di guida del dipendente',
+      trigger: 'DOCUMENT_EXPIRY',
+      daysBeforeExpiry: 90,
+      notifyRoles: ['Admin'],
+      notifyType: 'info',
+      cronExpression: '0 8 * * 1',
+    },
+  ];
+
+  for (const rule of notificationRules) {
+    await prisma.notificationRule.create({ data: rule });
+  }
+  console.log(`✅ ${notificationRules.length} regole notifica create`);
+
+  // ──────────────────────────────────────
+  //  17. REPORT BACKUPS (sample)
+  // ──────────────────────────────────────
+  const today = new Date();
+  const reportBackups = [];
+
+  // Ultimi 7 report giornalieri
+  for (let i = 7; i >= 1; i--) {
+    const d = new Date(today);
+    d.setDate(d.getDate() - i);
+    const period = d.toISOString().slice(0, 10);
+    reportBackups.push({
+      type: 'daily',
+      period,
+      data: {
+        parcelsCreated: 3 + Math.floor(Math.random() * 8),
+        parcelsDelivered: 2 + Math.floor(Math.random() * 6),
+        totalKm: 800 + Math.floor(Math.random() * 600),
+        fuelCost: +(120 + Math.random() * 80).toFixed(2),
+        avgDeliveryTime: +(2.5 + Math.random() * 3).toFixed(1),
+      },
+      generatedAt: d,
+    });
+  }
+
+  // Ultimi 4 report settimanali
+  for (let i = 4; i >= 1; i--) {
+    const weekNum = String(Math.max(1, new Date().getWeek() - i)).padStart(2, '0');
+    reportBackups.push({
+      type: 'weekly',
+      period: `${today.getFullYear()}-W${weekNum}`,
+      data: {
+        parcelsCreated: 20 + Math.floor(Math.random() * 30),
+        parcelsDelivered: 15 + Math.floor(Math.random() * 25),
+        totalKm: 5000 + Math.floor(Math.random() * 3000),
+        fuelCost: +(800 + Math.random() * 400).toFixed(2),
+        avgDeliveryTime: +(2.8 + Math.random() * 2).toFixed(1),
+        topDriver: pick([...FIRST_NAMES_M]) + ' ' + pick(SURNAMES),
+      },
+      generatedAt: new Date(today.getTime() - i * 7 * 86400000),
+    });
+  }
+
+  // Ultimo report mensile
+  const lastMonth = new Date(today);
+  lastMonth.setMonth(lastMonth.getMonth() - 1);
+  reportBackups.push({
+    type: 'monthly',
+    period: `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`,
+    data: {
+      parcelsCreated: 85 + Math.floor(Math.random() * 40),
+      parcelsDelivered: 70 + Math.floor(Math.random() * 35),
+      totalKm: 22000 + Math.floor(Math.random() * 8000),
+      fuelCost: +(3200 + Math.random() * 1200).toFixed(2),
+      maintenanceCost: +(800 + Math.random() * 600).toFixed(2),
+      avgDeliveryTime: +(3.0 + Math.random() * 1.5).toFixed(1),
+      deliveryRate: +(0.88 + Math.random() * 0.1).toFixed(2),
+    },
+    generatedAt: new Date(today.getFullYear(), today.getMonth(), 1),
+  });
+
+  for (const rb of reportBackups) {
+    await prisma.reportBackup.upsert({
+      where: { type_period: { type: rb.type, period: rb.period } },
+      update: {},
+      create: rb,
+    });
+  }
+  console.log(`✅ ${reportBackups.length} report backup creati (7 daily, 4 weekly, 1 monthly)`);
+
+  // ──────────────────────────────────────
   //  SUMMARY
   // ──────────────────────────────────────
   const counts = {
@@ -702,13 +963,16 @@ async function main() {
     auditLogs: await prisma.auditLog.count(),
     vehicleDocs: await prisma.vehicleDocument.count(),
     employeeDocs: await prisma.employeeDocument.count(),
+    contracts: await prisma.employeeContract.count(),
+    notifRules: await prisma.notificationRule.count(),
+    reportBackups: await prisma.reportBackup.count(),
     webhooks: await prisma.webhook.count(),
     permissions: await prisma.permission.count(),
   };
 
   console.log('');
   console.log('╔═══════════════════════════════════════╗');
-  console.log('║         📊 SEED SUMMARY               ║');
+  console.log('║       📊 SEED SUMMARY v3.0            ║');
   console.log('╠═══════════════════════════════════════╣');
   console.log(`║  👤 Utenti:          ${String(counts.users).padStart(4)}            ║`);
   console.log(`║  🚛 Veicoli:         ${String(counts.vehicles).padStart(4)}            ║`);
@@ -722,6 +986,9 @@ async function main() {
   console.log(`║  📝 Audit Logs:      ${String(counts.auditLogs).padStart(4)}            ║`);
   console.log(`║  📄 Doc. Veicoli:    ${String(counts.vehicleDocs).padStart(4)}            ║`);
   console.log(`║  📄 Doc. Dipendenti: ${String(counts.employeeDocs).padStart(4)}            ║`);
+  console.log(`║  📝 Contratti:       ${String(counts.contracts).padStart(4)}            ║`);
+  console.log(`║  ⚙️  Regole Notifica: ${String(counts.notifRules).padStart(4)}            ║`);
+  console.log(`║  📊 Report Backup:   ${String(counts.reportBackups).padStart(4)}            ║`);
   console.log(`║  🔗 Webhook:         ${String(counts.webhooks).padStart(4)}            ║`);
   console.log(`║  🔑 Permessi:        ${String(counts.permissions).padStart(4)}            ║`);
   console.log('╚═══════════════════════════════════════╝');

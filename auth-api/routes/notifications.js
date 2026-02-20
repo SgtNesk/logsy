@@ -54,12 +54,30 @@ router.put('/:id/read', authenticateToken, csrfProtection, async (req, res) => {
 
     const notification = await prisma.notification.updateMany({
       where: { id, userId },
-      data: { read: true },
+      data: { read: true, readAt: new Date() },
     });
 
     res.json({ success: true, updated: notification.count });
   } catch (err) {
     logger.error('Error marking notification as read:', { error: err.message });
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Dismiss notification (without reading)
+router.put('/:id/dismiss', authenticateToken, csrfProtection, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const userId = req.user.id;
+
+    const notification = await prisma.notification.updateMany({
+      where: { id, userId },
+      data: { dismissed: true },
+    });
+
+    res.json({ success: true, updated: notification.count });
+  } catch (err) {
+    logger.error('Error dismissing notification:', { error: err.message });
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -155,5 +173,128 @@ router.post(
     }
   }
 );
+
+// ═══════════════════════════════════════════
+//  NOTIFICATION RULES — admin CRUD
+// ═══════════════════════════════════════════
+
+// GET /api/notifications/rules — lista regole
+router.get('/rules', authenticateToken, async (req, res) => {
+  try {
+    const userRole = req.user.role?.toLowerCase();
+    if (userRole !== 'admin') {
+      return res.status(403).json({ error: 'Solo admin può gestire le regole' });
+    }
+
+    const rules = await prisma.notificationRule.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: { _count: { select: { notifications: true } } },
+    });
+
+    res.json(rules);
+  } catch (err) {
+    logger.error('Error fetching notification rules:', { error: err.message });
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/notifications/rules — crea regola
+router.post('/rules', authenticateToken, csrfProtection, async (req, res) => {
+  try {
+    const userRole = req.user.role?.toLowerCase();
+    if (userRole !== 'admin') {
+      return res.status(403).json({ error: 'Solo admin può creare regole' });
+    }
+
+    const {
+      name, description, trigger, active = true,
+      daysBeforeExpiry, kmThreshold, delayHours, customCondition,
+      notifyRoles, notifyType = 'warning', cronExpression = '0 8 * * *'
+    } = req.body;
+
+    if (!name || !trigger || !notifyRoles || notifyRoles.length === 0) {
+      return res.status(400).json({ error: 'name, trigger, notifyRoles required' });
+    }
+
+    const rule = await prisma.notificationRule.create({
+      data: {
+        name, description, trigger, active,
+        daysBeforeExpiry: daysBeforeExpiry ? parseInt(daysBeforeExpiry) : null,
+        kmThreshold: kmThreshold ? parseInt(kmThreshold) : null,
+        delayHours: delayHours ? parseInt(delayHours) : null,
+        customCondition: customCondition || null,
+        notifyRoles, notifyType, cronExpression,
+      },
+    });
+
+    logger.info('Notification rule created', { ruleId: rule.id, name, createdBy: req.user.id });
+    res.status(201).json(rule);
+  } catch (err) {
+    logger.error('Error creating notification rule:', { error: err.message });
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// PATCH /api/notifications/rules/:id — aggiorna regola
+router.patch('/rules/:id', authenticateToken, csrfProtection, async (req, res) => {
+  try {
+    const userRole = req.user.role?.toLowerCase();
+    if (userRole !== 'admin') {
+      return res.status(403).json({ error: 'Solo admin può aggiornare regole' });
+    }
+
+    const id = parseInt(req.params.id);
+    const {
+      name, description, trigger, active,
+      daysBeforeExpiry, kmThreshold, delayHours, customCondition,
+      notifyRoles, notifyType, cronExpression
+    } = req.body;
+
+    const updateData = {};
+    if (name !== undefined) updateData.name = name;
+    if (description !== undefined) updateData.description = description;
+    if (trigger !== undefined) updateData.trigger = trigger;
+    if (active !== undefined) updateData.active = active;
+    if (daysBeforeExpiry !== undefined) updateData.daysBeforeExpiry = daysBeforeExpiry ? parseInt(daysBeforeExpiry) : null;
+    if (kmThreshold !== undefined) updateData.kmThreshold = kmThreshold ? parseInt(kmThreshold) : null;
+    if (delayHours !== undefined) updateData.delayHours = delayHours ? parseInt(delayHours) : null;
+    if (customCondition !== undefined) updateData.customCondition = customCondition;
+    if (notifyRoles !== undefined) updateData.notifyRoles = notifyRoles;
+    if (notifyType !== undefined) updateData.notifyType = notifyType;
+    if (cronExpression !== undefined) updateData.cronExpression = cronExpression;
+
+    const rule = await prisma.notificationRule.update({
+      where: { id },
+      data: updateData,
+    });
+
+    logger.info('Notification rule updated', { ruleId: id, updatedBy: req.user.id });
+    res.json(rule);
+  } catch (err) {
+    if (err.code === 'P2025') return res.status(404).json({ error: 'Regola non trovata' });
+    logger.error('Error updating notification rule:', { error: err.message });
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// DELETE /api/notifications/rules/:id — elimina regola
+router.delete('/rules/:id', authenticateToken, csrfProtection, async (req, res) => {
+  try {
+    const userRole = req.user.role?.toLowerCase();
+    if (userRole !== 'admin') {
+      return res.status(403).json({ error: 'Solo admin può eliminare regole' });
+    }
+
+    const id = parseInt(req.params.id);
+    await prisma.notificationRule.delete({ where: { id } });
+
+    logger.info('Notification rule deleted', { ruleId: id, deletedBy: req.user.id });
+    res.json({ success: true });
+  } catch (err) {
+    if (err.code === 'P2025') return res.status(404).json({ error: 'Regola non trovata' });
+    logger.error('Error deleting notification rule:', { error: err.message });
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
 
 module.exports = router;

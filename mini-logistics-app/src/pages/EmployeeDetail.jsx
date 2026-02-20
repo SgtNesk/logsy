@@ -214,8 +214,16 @@ export default function EmployeeDetail() {
               <h1 className="text-3xl font-bold text-slate-900">
                 {employee.name} {employee.surname || ""}
               </h1>
-              <p className="text-slate-600 mt-2">{employee.role?.name || "Dipendente"}</p>
-              <p className="text-slate-500 text-sm mt-1">{employee.email}</p>
+              <p className="text-slate-600 mt-1">
+                {employee.role?.name || "Dipendente"}
+                {employee.department ? ` • ${employee.department}` : ""}
+                {employee.position ? ` — ${employee.position}` : ""}
+              </p>
+              <div className="flex items-center gap-3 mt-2 flex-wrap">
+                <span className="text-slate-500 text-sm">{employee.email}</span>
+                {employee.badgeNumber && <span className="px-2 py-0.5 rounded text-xs bg-slate-100 text-slate-600 font-mono">Badge: {employee.badgeNumber}</span>}
+                {employee.licenseType && <span className="px-2 py-0.5 rounded text-xs bg-blue-100 text-blue-700">Patente {employee.licenseType}</span>}
+              </div>
             </div>
           </div>
         </div>
@@ -243,28 +251,184 @@ export default function EmployeeDetail() {
           <div className="p-6">
             {activeTab === "profile" && (
               <div className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Dati Base */}
+                <h4 className="text-sm font-semibold text-slate-500 uppercase tracking-wide border-b pb-2">📋 Dati Base</h4>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <div>
                     <label className="text-slate-600 text-sm font-medium">Email</label>
-                    <p className="text-slate-900 mt-2">{employee.email}</p>
+                    <p className="text-slate-900 mt-1">{employee.email}</p>
                   </div>
                   <div>
                     <label className="text-slate-600 text-sm font-medium">Telefono</label>
-                    <p className="text-slate-900 mt-2">{employee.phone || "N/A"}</p>
+                    <p className="text-slate-900 mt-1">{employee.phone || "-"}</p>
                   </div>
                   <div>
                     <label className="text-slate-600 text-sm font-medium">Ruolo</label>
-                    <p className="text-slate-900 mt-2">
-                      <span className="badge badge-info">{employee.role?.name || "Dipendente"}</span>
+                    <p className="text-slate-900 mt-1">
+                      <span className={`px-2 py-1 rounded text-xs ${employee.roleId === 1 ? 'bg-purple-100 text-purple-800' : employee.roleId === 2 ? 'bg-blue-100 text-blue-800' : 'bg-green-100 text-green-800'}`}>
+                        {employee.role?.name || "Dipendente"}
+                      </span>
                     </p>
                   </div>
                   <div>
                     <label className="text-slate-600 text-sm font-medium">Stato</label>
-                    <p className="text-slate-900 mt-2">
-                      <span className="badge badge-success">🟢 Attivo</span>
+                    <p className="text-slate-900 mt-1">
+                      <span className={`px-2 py-1 rounded text-xs ${employee.endDate ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}`}>
+                        {employee.endDate ? "🔴 Cessato" : "🟢 Attivo"}
+                      </span>
                     </p>
                   </div>
                 </div>
+
+                {/* Anagrafica */}
+                <h4 className="text-sm font-semibold text-slate-500 uppercase tracking-wide border-b pb-2 pt-4">🪪 Anagrafica</h4>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Codice Fiscale</label>
+                    <p className="text-slate-900 mt-1 font-mono">{employee.fiscalCode || "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Data di Nascita</label>
+                    <p className="text-slate-900 mt-1">{employee.birthDate ? new Date(employee.birthDate).toLocaleDateString('it-IT') : "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Luogo di Nascita</label>
+                    <p className="text-slate-900 mt-1">{employee.birthPlace || "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Nazionalità</label>
+                    <p className="text-slate-900 mt-1">{employee.nationality || "-"}</p>
+                  </div>
+                </div>
+
+                {/* Indirizzo */}
+                {(employee.address || employee.city) && (
+                  <>
+                    <h4 className="text-sm font-semibold text-slate-500 uppercase tracking-wide border-b pb-2 pt-4">📍 Indirizzo</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                      <div className="md:col-span-2">
+                        <label className="text-slate-600 text-sm font-medium">Indirizzo</label>
+                        <p className="text-slate-900 mt-1">{employee.address || "-"}</p>
+                      </div>
+                      <div>
+                        <label className="text-slate-600 text-sm font-medium">Città</label>
+                        <p className="text-slate-900 mt-1">{employee.city || "-"}{employee.province ? ` (${employee.province})` : ""}</p>
+                      </div>
+                      <div>
+                        <label className="text-slate-600 text-sm font-medium">CAP</label>
+                        <p className="text-slate-900 mt-1">{employee.zip || "-"}</p>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {/* Dati Lavorativi */}
+                <h4 className="text-sm font-semibold text-slate-500 uppercase tracking-wide border-b pb-2 pt-4">💼 Dati Lavorativi</h4>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Data Assunzione</label>
+                    <p className="text-slate-900 mt-1">{employee.hireDate ? new Date(employee.hireDate).toLocaleDateString('it-IT') : "-"}</p>
+                  </div>
+                  {employee.endDate && (
+                    <div>
+                      <label className="text-slate-600 text-sm font-medium">Data Cessazione</label>
+                      <p className="text-red-600 mt-1 font-medium">{new Date(employee.endDate).toLocaleDateString('it-IT')}</p>
+                    </div>
+                  )}
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">N. Badge</label>
+                    <p className="text-slate-900 mt-1 font-mono">{employee.badgeNumber || "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Reparto</label>
+                    <p className="text-slate-900 mt-1">{employee.department || "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Posizione</label>
+                    <p className="text-slate-900 mt-1">{employee.position || "-"}</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-600 text-sm font-medium">Orario</label>
+                    <p className="text-slate-900 mt-1">{employee.workSchedule || "-"}</p>
+                  </div>
+                </div>
+
+                {/* Patente */}
+                {(employee.licenseType || employee.licenseNumber) && (
+                  <>
+                    <h4 className="text-sm font-semibold text-slate-500 uppercase tracking-wide border-b pb-2 pt-4">🪪 Patente</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                      <div>
+                        <label className="text-slate-600 text-sm font-medium">Tipo</label>
+                        <p className="text-slate-900 mt-1">{employee.licenseType || "-"}</p>
+                      </div>
+                      <div>
+                        <label className="text-slate-600 text-sm font-medium">Numero</label>
+                        <p className="text-slate-900 mt-1 font-mono">{employee.licenseNumber || "-"}</p>
+                      </div>
+                      <div>
+                        <label className="text-slate-600 text-sm font-medium">Scadenza</label>
+                        <p className={`mt-1 font-medium ${employee.licenseExpiry && new Date(employee.licenseExpiry) < new Date() ? 'text-red-600' : employee.licenseExpiry && new Date(employee.licenseExpiry) < new Date(Date.now() + 30*86400000) ? 'text-orange-600' : 'text-slate-900'}`}>
+                          {employee.licenseExpiry ? new Date(employee.licenseExpiry).toLocaleDateString('it-IT') : "-"}
+                        </p>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {/* Emergenza */}
+                {(employee.emergencyContact || employee.emergencyPhone) && (
+                  <>
+                    <h4 className="text-sm font-semibold text-slate-500 uppercase tracking-wide border-b pb-2 pt-4">🆘 Contatto di Emergenza</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                      <div>
+                        <label className="text-slate-600 text-sm font-medium">Nome</label>
+                        <p className="text-slate-900 mt-1">{employee.emergencyContact || "-"}</p>
+                      </div>
+                      <div>
+                        <label className="text-slate-600 text-sm font-medium">Telefono</label>
+                        <p className="text-slate-900 mt-1">{employee.emergencyPhone || "-"}</p>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {/* Contratti */}
+                {employee.contracts && employee.contracts.length > 0 && (
+                  <>
+                    <h4 className="text-sm font-semibold text-slate-500 uppercase tracking-wide border-b pb-2 pt-4">📑 Contratti</h4>
+                    <div className="space-y-3">
+                      {employee.contracts.map((c) => (
+                        <div key={c.id} className={`p-4 border rounded-lg ${c.isActive ? 'border-green-300 bg-green-50' : 'border-slate-200'}`}>
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <p className="font-medium text-slate-900">{c.contractType?.replace(/_/g, ' ')}</p>
+                              <p className="text-sm text-slate-600 mt-1">
+                                Dal {new Date(c.startDate).toLocaleDateString('it-IT')}
+                                {c.endDate ? ` al ${new Date(c.endDate).toLocaleDateString('it-IT')}` : " — Indeterminato"}
+                              </p>
+                              {c.level && <p className="text-xs text-slate-500 mt-1">Livello: {c.level}</p>}
+                            </div>
+                            <div className="text-right">
+                              {c.ral && <p className="font-semibold text-slate-900">RAL €{Number(c.ral).toLocaleString('it-IT')}</p>}
+                              <span className={`px-2 py-0.5 rounded text-xs mt-1 inline-block ${c.isActive ? 'bg-green-200 text-green-800' : 'bg-slate-200 text-slate-600'}`}>
+                                {c.isActive ? "Attivo" : "Scaduto"}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {/* Note */}
+                {employee.notes && (
+                  <>
+                    <h4 className="text-sm font-semibold text-slate-500 uppercase tracking-wide border-b pb-2 pt-4">📝 Note</h4>
+                    <p className="text-slate-700 whitespace-pre-wrap">{employee.notes}</p>
+                  </>
+                )}
               </div>
             )}
 
