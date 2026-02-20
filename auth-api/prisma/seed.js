@@ -230,9 +230,10 @@ async function main() {
       workSchedule: 'Full-time', emergencyContact: 'Mario De Luca', emergencyPhone: '+39 3339876543' },
   ];
   for (const u of adminUsers) {
+    const { email, ...updateData } = u;
     await prisma.user.upsert({
       where: { email: u.email },
-      update: {},
+      update: updateData,
       create: { ...u, password: adminPwd, roleId: admin.id, metrics: generateEmployeeMetrics('Admin') },
     });
   }
@@ -256,9 +257,10 @@ async function main() {
       workSchedule: 'Part-time', emergencyContact: 'Franco Conti', emergencyPhone: '+39 3389900112' },
   ];
   for (const u of dispatcherUsers) {
+    const { email, ...updateData } = u;
     await prisma.user.upsert({
       where: { email: u.email },
-      update: {},
+      update: updateData,
       create: { ...u, password: dispatcherPwd, roleId: dispatcher.id, metrics: generateEmployeeMetrics('Dispatcher') },
     });
   }
@@ -315,9 +317,10 @@ async function main() {
       emergencyContact: 'Luigi Ferrari', emergencyPhone: '+39 3352233445' },
   ];
   for (const u of driverUsers) {
+    const { email, ...updateData } = u;
     await prisma.user.upsert({
       where: { email: u.email },
-      update: {},
+      update: updateData,
       create: { ...u, password: driverPwd, roleId: driver.id, metrics: generateEmployeeMetrics('Driver') },
     });
   }
@@ -353,9 +356,10 @@ async function main() {
   // ──────────────────────────────────────
   for (const v of VEHICLE_DATA) {
     const status = v.total_km > 60000 ? 'manutenzione' : 'attivo';
+    const { plate, ...updateData } = v;
     await prisma.vehicle.upsert({
       where: { plate: v.plate },
-      update: {},
+      update: updateData,
       create: {
         ...v,
         status,
