@@ -110,8 +110,13 @@ export default function UsersAdmin() {
       const data = await res.json();
 
       if (!res.ok) {
-        console.error("Errore creazione utente:", data.error || data.message);
-        setError(data.error || data.message || "Errore generico");
+        // Gestione errori array (validazione backend)
+        let msg = data.error || data.message || "Errore generico";
+        if (Array.isArray(data.errors) && data.errors.length > 0) {
+          msg = data.errors.join("\n");
+        }
+        console.error("Errore creazione utente:", msg);
+        setError(msg);
         return;
       }
 
@@ -360,7 +365,7 @@ export default function UsersAdmin() {
         <p className="text-gray-600">Gestisci utenti, dipendenti e veicoli</p>
       </div>
 
-      {error && <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">{error}</div>}
+      {error && <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4 whitespace-pre-line">{error}</div>}
       {success && <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded mb-4">{success}</div>}
 
       {/* Tabs */}
@@ -433,6 +438,9 @@ export default function UsersAdmin() {
                 className="border border-gray-300 p-3 rounded focus:ring-2 focus:ring-blue-500"
                 required
               />
+              <div className="text-xs text-gray-500 mt-1 mb-2">
+                La password deve contenere almeno 8 caratteri, una maiuscola, una minuscola, un numero e un carattere speciale (@$!%*?&).
+              </div>
               <select
                 value={userForm.roleId}
                 onChange={(e) => setUserForm({ ...userForm, roleId: parseInt(e.target.value) })}

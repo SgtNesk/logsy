@@ -67,12 +67,18 @@ services:
         max-size: "20m"
         max-file: "5"
 
-  frontend:
-    build: ./mini-logistics-app
-    container_name: logsy_frontend
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    container_name: logsy_gateway
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "80:80"
+      - "443:443"
+    volumes:
+      - certs:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
     depends_on:
       - auth_api
     logging:
@@ -81,22 +87,18 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  driver-mobile:
-    build: ./driver-mobile
-    container_name: logsy_driver_mobile
-    restart: unless-stopped
-    ports:
-      - "3001:80"
-    environment:
-      VITE_API_URL: http://auth_api:3000
+  certbot:
+    image: certbot/certbot
+    container_name: logsy_certbot
+    volumes:
+      - certs:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --quiet; sleep 12h & wait $${!}; done;'"
     depends_on:
-      - auth_api
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+      - gateway
 
 volumes:
   pgdata:
   redis_data:
+  certs:
+  certbot_www:
