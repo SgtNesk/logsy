@@ -1,7 +1,7 @@
 # Logsy — Runbook Operativo
 
 > Documento vivente unico — aggiornare ad ogni modifica infrastrutturale o funzionale.
-> Ultimo aggiornamento: 2026-02-20 • Schema v3.0 • Seed v3.0
+> Ultimo aggiornamento: 2026-03-01 • Schema v3.0 • Seed v3.0 • Gateway: Caddy 2
 
 ---
 
@@ -27,20 +27,21 @@
 ```
 Internet
    │
-   ├── :8080 ──→ [nginx] Frontend (mini-logistics-app)
-   │                 └── /api/*  ──→ [auth_api:3000] (reverse proxy)
-   │                 └── /socket.io/* ──→ [auth_api:3000]
-   │                 └── /uploads/* ──→ [auth_api:3000]
-   │
-   └── :3001 ──→ [nginx] Driver Mobile App
-                     └── /api/*  ──→ [auth_api:3000] (reverse proxy)
-                     └── /socket.io/* ──→ [auth_api:3000]
+   └── :80/:443 ──→ [Caddy Gateway]
+                     ├── /           ──→ Frontend SPA (/srv/frontend)
+                     ├── /driver/*   ──→ Driver PWA  (/srv/driver)
+                     ├── /api/*      ──→ auth_api:3000 (reverse proxy)
+                     ├── /socket.io/*──→ auth_api:3000 (WebSocket)
+                     └── /uploads/*  ──→ auth_api:3000 (file upload)
 
 Docker internal network:
-   ├── auth_api     (Node.js :3000)  ← NON esposta pubblicamente
-   ├── db           (PostgreSQL :5432) ← solo interno
-   └── redis        (Redis :6379) ← solo interno
+   ├── auth_api     (Node.js 20 :3000)  ← NON esposta pubblicamente
+   ├── db           (PostgreSQL :5432)   ← solo interno
+   └── redis        (Redis :6379)        ← solo interno
 ```
+
+Il gateway Caddy serve entrambi i frontend come file statici (build multi-stage).
+Caddy fornirà auto-HTTPS con Let's Encrypt quando i domini saranno configurati.
 
 ## 2. Server
 
@@ -65,8 +66,8 @@ ssh -i myVm_key.pem vanilla@4.180.2.156
 | Porta | Servizio | Pubblico |
 |---|---|---|
 | 22 | SSH | ✅ |
-| 8080 | Frontend | ✅ |
-| 3001 | Driver Mobile | ✅ |
+| 80 | Caddy Gateway (frontend + driver + API proxy) | ✅ |
+| 443 | Caddy Gateway (HTTPS, pronto per auto-HTTPS) | ✅ |
 | 3000 | Auth API | ❌ (solo interno Docker) |
 | 5432 | PostgreSQL | ❌ |
 | 6379 | Redis | ❌ |
@@ -83,9 +84,9 @@ File: `/home/vanilla/logsy/.env` (NON committato — è in `.gitignore`)
 | `POSTGRES_DB` | Nome DB | fisso: `logistics` |
 | `JWT_SECRET` | Secret per JWT | `openssl rand -hex 32` |
 | `REDIS_PASSWORD` | Password Redis | `openssl rand -hex 16` |
-| `FRONTEND_URL` | URL frontend (per CORS) | `http://<IP>:8080` |
-| `DRIVER_MOBILE_URL` | URL driver app (per CORS) | `http://<IP>:3001` |
-| `APP_URL` | URL app | `http://<IP>:8080` |
+| `FRONTEND_URL` | URL frontend (per CORS) | `http://<IP>` |
+| `DRIVER_MOBILE_URL` | URL driver app (per CORS) | `http://<IP>/driver` |
+| `APP_URL` | URL app | `http://<IP>` |
 | `RUN_SEED` | Esegui seed al boot | `true` solo al primo avvio |
 | `NODE_ENV` | Ambiente | `production` |
 
@@ -96,8 +97,11 @@ File: `/home/vanilla/logsy/.env` (NON committato — è in `.gitignore`)
 cd /home/vanilla/logsy
 docker compose ps                        # stato container
 docker compose logs -f auth_api          # log API in tempo reale
+docker compose logs -f gateway           # log Caddy gateway
 docker compose logs --tail=100 auth_api  # ultime 100 righe
-curl -s http://localhost:8080/api/auth/csrf-token  # health check
+curl -s http://localhost/api/auth/csrf-token  # health check API
+curl -s -o /dev/null -w '%{http_code}' http://localhost/          # health check frontend
+curl -s -o /dev/null -w '%{http_code}' http://localhost/driver/   # health check driver
 ```
 
 ### Restart
@@ -106,13 +110,24 @@ docker compose restart              # restart senza rebuild
 docker compose up -d --force-recreate  # recreate container
 ```
 
-### Aggiornamento codice (manuale)
+### Aggiornamento codice (manuale — SCP)
 ```bash
+# Dal laptop (WSL)
+cd /home/vanilla/laboratorio/target/logsy
+tar czf /tmp/logsy-deploy.tar.gz \
+  --exclude=node_modules --exclude=.git --exclude=uploads/employees \
+  docker-compose.yml auth-api/ mini-logistics-app/ driver-mobile/ gateway/
+scp -i ~/laboratorio/myVm_key.pem /tmp/logsy-deploy.tar.gz vanilla@4.180.2.156:/tmp/
+
+# Sulla VM
+ssh -i ~/laboratorio/myVm_key.pem vanilla@4.180.2.156
 cd /home/vanilla/logsy
-git pull origin master
+docker compose down --remove-orphans
+find . -maxdepth 1 ! -name '.env' ! -name '.git' ! -name '.' -exec rm -rf {} +
+tar xzf /tmp/logsy-deploy.tar.gz
 docker compose build --no-cache
-docker compose up -d --force-recreate --remove-orphans
-docker image prune -f   # pulizia immagini vecchie
+docker compose up -d
+docker image prune -f
 ```
 
 ### Aggiornamento codice (CI/CD)
@@ -238,7 +253,7 @@ docker exec logsy_api npx prisma generate
 
 ## 9. API Endpoints
 
-Base URL: `http://<IP>:8080/api`
+Base URL: `http://<IP>/api`
 
 Tutti gli endpoint (tranne login/register/csrf-token) richiedono header:
 - `Authorization: Bearer <jwt_token>`
@@ -374,7 +389,7 @@ docker exec logsy_db pg_isready   # test connessione
 ```bash
 docker compose restart auth_api
 sleep 15
-curl http://localhost:8080/api/auth/csrf-token
+curl http://localhost/api/auth/csrf-token
 ```
 
 ### Disco pieno
@@ -403,7 +418,8 @@ docker exec -it logsy_db psql -U logistics_user logistics -c \
 - [x] `restart: unless-stopped` su tutti i container
 - [x] Log rotation configurata
 - [x] Backup DB automatico (cron)
-- [ ] HTTPS (in attesa dominio)
+- [x] Gateway Caddy unificato (porta 80/443 unica)
+- [ ] HTTPS auto (Caddy pronto, in attesa che i domini DNS puntino alla VM)
 - [ ] Repo privata (in corso)
 - [ ] Cambio password account admin
 - [ ] Firewall host (ufw)
@@ -415,21 +431,27 @@ docker exec -it logsy_db psql -U logistics_user logistics -c \
 ### Workflow di deploy dal laptop
 
 ```bash
-# 1. Sync codice locale → VM
-rsync -avz --exclude node_modules --exclude .git --exclude uploads/employees \
-  -e "ssh -i /home/vanilla/laboratorio/myVm_key.pem" \
-  /home/vanilla/laboratorio/target/logsy/ \
-  vanilla@4.180.2.156:/home/vanilla/logsy/
+# 1. Crea tarball (escludendo node_modules, .git, uploads)
+cd /home/vanilla/laboratorio/target/logsy
+tar czf /tmp/logsy-deploy.tar.gz \
+  --exclude=node_modules --exclude=.git --exclude=uploads/employees \
+  docker-compose.yml auth-api/ mini-logistics-app/ driver-mobile/ gateway/
 
-# 2. Rebuild e restart sulla VM
-ssh -i /home/vanilla/laboratorio/myVm_key.pem vanilla@4.180.2.156 << 'EOF'
+# 2. Upload sulla VM
+scp -i ~/laboratorio/myVm_key.pem /tmp/logsy-deploy.tar.gz vanilla@4.180.2.156:/tmp/
+
+# 3. Deploy sulla VM
+ssh -i ~/laboratorio/myVm_key.pem vanilla@4.180.2.156 << 'EOF'
 cd /home/vanilla/logsy
-docker compose build --no-cache auth_api frontend
-docker compose up -d --force-recreate --remove-orphans
+docker compose down --remove-orphans
+find . -maxdepth 1 ! -name '.env' ! -name '.git' ! -name '.' -exec rm -rf {} +
+tar xzf /tmp/logsy-deploy.tar.gz
+docker compose build --no-cache
+docker compose up -d
 docker image prune -f
-sleep 15
+sleep 20
 docker compose ps
-curl -s http://localhost:8080/api/auth/csrf-token
+curl -s http://localhost/api/auth/csrf-token
 EOF
 ```
 

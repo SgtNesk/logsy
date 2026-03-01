@@ -1,35 +1,30 @@
-# ── Logsy Gateway ──
+# ── Logsy Gateway — reverse proxy puro ──
 # HTTP-only per ora (IP diretto), auto-HTTPS quando i domini saranno pronti
 :80 {
 	# Compressione
 	encode gzip zstd
 
-	# ── API reverse proxy ──
+	# ── API + WebSocket ──
 	handle /api/* {
 		reverse_proxy auth_api:3000
 	}
-
-	# ── Socket.io reverse proxy ──
 	handle /socket.io/* {
-		reverse_proxy auth_api:3000
+		reverse_proxy auth_api:3000 {
+			header_up Upgrade {http.request.header.Upgrade}
+			header_up Connection {http.request.header.Connection}
+		}
 	}
-
-	# ── Uploads reverse proxy ──
 	handle /uploads/* {
 		reverse_proxy auth_api:3000
 	}
 
-	# ── Driver PWA sotto /driver/ ──
+	# ── Driver PWA sotto /driver/ → container driver (strip prefix) ──
 	handle_path /driver/* {
-		root * /srv/driver
-		try_files {path} /index.html
-		file_server
+		reverse_proxy driver:80
 	}
 
-	# ── Frontend Admin (default) ──
+	# ── Frontend Admin (default) → container frontend ──
 	handle {
-		root * /srv/frontend
-		try_files {path} /index.html
-		file_server
+		reverse_proxy frontend:80
 	}
 }

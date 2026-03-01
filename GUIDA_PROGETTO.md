@@ -8,35 +8,31 @@ Questo documento spiega come è strutturato il progetto, come funziona e come la
 
 ## Architettura
 
-Il sistema è composto da 6 servizi Docker orchestrati con `docker-compose`:
+Il sistema è composto da 5 servizi Docker orchestrati con `docker compose`:
 
 ```
-┌─────────────┐     ┌──────────────┐     ┌──────────────┐
-│  Frontend    │     │ Driver Mobile │     │   Adminer    │
-│  :8080       │     │  :3001        │     │   :8081      │
-└──────┬───────┘     └──────┬────────┘     └──────┬───────┘
-       │                    │                     │
-       └────────────┬───────┘                     │
-                    ▼                             │
-             ┌─────────────┐                      │
-             │   Auth API  │◄─────────────────────┘
-             │   :3000     │
-             └──┬──────┬───┘
-                │      │
-          ┌─────▼┐  ┌──▼────┐
-          │ Redis│  │Postgres│
-          │ :6379│  │ :5433  │
-          └──────┘  └────────┘
+Internet
+   │
+   └── :80 ──→ [Caddy Gateway]
+                 ├── /           ──→ Frontend SPA (file statici /srv/frontend)
+                 ├── /driver/*   ──→ Driver PWA  (file statici /srv/driver)
+                 ├── /api/*      ──→ [auth_api:3000] (reverse proxy)
+                 ├── /socket.io/*──→ [auth_api:3000] (WebSocket)
+                 └── /uploads/*  ──→ [auth_api:3000] (file upload)
+
+Docker internal network:
+   ├── auth_api     (Node.js 20 :3000)  ← NON esposta pubblicamente
+   ├── db           (PostgreSQL :5432)   ← solo interno
+   └── redis        (Redis :6379)        ← solo interno
 ```
 
-| Servizio | Tecnologia | Porta | Cosa fa |
+| Servizio | Tecnologia | Porta pubblica | Cosa fa |
 |---|---|---|---|
-| `logsy_api` | Node.js 18 + Express | 3000 | API REST, autenticazione, Socket.io |
-| `logsy_frontend` | React + Vite, servito da nginx | 8080 | Pannello gestionale (admin/dispatcher) |
-| `logsy_driver_mobile` | React + Vite, servito da nginx | 3001 | App mobile per gli autisti |
-| `logsy_db` | PostgreSQL 15 | 5433 | Database relazionale |
-| `logsy_redis` | Redis 7 | 6379 | Cache delle risposte API |
-| `logsy_adminer` | Adminer | 8081 | Interfaccia web per ispezionare il database |
+| `logsy_gateway` | Caddy 2 (multi-stage build con React) | 80/443 | Reverse proxy + serve frontend e driver come file statici |
+| `logsy_api` | Node.js 20 + Express + Prisma | interna (3000) | API REST, autenticazione, Socket.io |
+| `logsy_db` | PostgreSQL 15 | interna (5432) | Database relazionale |
+| `logsy_redis` | Redis 7 | interna (6379) | Cache delle risposte API |
+| `logsy_adminer` | Adminer (profilo dev) | 127.0.0.1:8081 | Interfaccia web per ispezionare il database |
 
 ---
 
@@ -44,35 +40,31 @@ Il sistema è composto da 6 servizi Docker orchestrati con `docker-compose`:
 
 ```bash
 # Dalla root del progetto (/logsy)
-docker-compose up -d
+docker compose up -d
 
 # Verifica che tutti i container siano attivi
-docker-compose ps
+docker compose ps
 
 # Per vedere i log dell'API in tempo reale
 docker logs -f logsy_api
+
+# Per vedere i log del gateway Caddy
+docker logs -f logsy_gateway
 ```
 
 Al primo avvio, l'API esegue automaticamente:
 1. `prisma migrate deploy` — applica le migrazioni al database
-2. `prisma db seed` — popola il database con dati di test
+2. `prisma db seed` — popola il database con dati di test (se `RUN_SEED=true`)
 3. `node index.js` — avvia il server
 
 Per ricostruire tutto da zero:
 
 ```bash
-# IMPORTANTE: docker-compose v1.29 crasha con "ContainerConfig" se prova a
-# ricreare container esistenti costruiti con Docker Engine recente.
-# La procedura corretta è rimuovere prima i container, poi fare up (non up --build):
-
-docker stop $(docker ps -q --filter "name=logsy")
-docker rm $(docker ps -aq --filter "name=logsy")
-docker system prune -f
-docker-compose build
-docker-compose up -d
+docker compose down --remove-orphans
+docker compose build --no-cache
+docker compose up -d
+docker image prune -f   # pulizia immagini vecchie
 ```
-
-> **Nota su `docker-compose start` (VS Code):** Il comando `start` riavvia container già esistenti senza ricrearli — questo funziona sempre. Usarlo per i riavvii normali. Usare la procedura sopra solo quando si ricostruiscono le immagini.
 
 ---
 
@@ -114,6 +106,9 @@ logsy/
 │       ├── schema.prisma       # Schema del database (modelli, relazioni, enum)
 │       ├── seed.js             # Dati di test iniziali
 │       └── migrations/         # Migrazioni SQL versionate
+├── gateway/                    # Caddy reverse proxy + build multi-stage
+│   ├── Dockerfile              # Stage 1: build frontend, Stage 2: build driver, Stage 3: Caddy
+│   └── Caddyfile               # Configurazione Caddy (:80, routing /api, /driver, /)
 ├── mini-logistics-app/         # Frontend React (pannello admin)
 │   ├── src/
 │   │   ├── App.jsx
@@ -121,7 +116,8 @@ logsy/
 │   │   ├── components/         # Componenti riutilizzabili (Navbar, Modal, ecc.)
 │   │   └── utils/              # Socket.io client, helpers
 │   └── public/
-└── driver-mobile/              # App driver (container indipendente)
+└── driver-mobile/              # App driver PWA (servita sotto /driver/)
+    ├── vite.config.js          # base: '/driver/' per asset path
     └── src/
         ├── pages/              # Login, DeliveryApp, DeliveryStatus, RouteOverview
         └── components/
@@ -407,9 +403,9 @@ Tutti i trigger sono non-bloccanti (`.catch(() => {})`): un errore SMTP non impa
 
 | Porta | Servizio | URL |
 |---|---|---|
-| 3000 | API REST | `http://localhost:3000` |
-| 8080 | Pannello gestionale | `http://localhost:8080` |
-| 3001 | App driver mobile | `http://localhost:3001` |
-| 8081 | Adminer (DB browser) | `http://localhost:8081` |
-| 5433 | PostgreSQL | `localhost:5433` (user: `logistics_user`, pass: `strongpass`, db: `logistics`) |
-| 6379 | Redis | `localhost:6379` |
+| 80 | Gateway Caddy (frontend + driver + reverse proxy API) | `http://<IP>/` (admin), `http://<IP>/driver/` (driver) |
+| 443 | Gateway Caddy (HTTPS, attivo quando configurato dominio) | `https://<dominio>/` |
+| 3000 | API REST (solo rete Docker interna) | non esposta pubblicamente |
+| 5432 | PostgreSQL (solo rete Docker interna) | non esposta pubblicamente |
+| 6379 | Redis (solo rete Docker interna) | non esposta pubblicamente |
+| 8081 | Adminer (solo localhost, profilo dev) | `http://127.0.0.1:8081` |

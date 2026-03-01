@@ -67,6 +67,34 @@ services:
         max-size: "20m"
         max-file: "5"
 
+  frontend:
+    build:
+      context: ./mini-logistics-app
+      dockerfile: Dockerfile
+    container_name: logsy_frontend
+    restart: unless-stopped
+    expose:
+      - "80"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  driver:
+    build:
+      context: ./driver-mobile
+      dockerfile: Dockerfile
+    container_name: logsy_driver
+    restart: unless-stopped
+    expose:
+      - "80"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   gateway:
     build:
       context: .
@@ -81,6 +109,8 @@ services:
       - caddy_config:/config
     depends_on:
       - auth_api
+      - frontend
+      - driver
     logging:
       driver: json-file
       options:

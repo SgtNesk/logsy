@@ -55,13 +55,18 @@ Target: passaggio da ambiente dev/staging a produzione
 
 ### 3.2 Docker & runtime
 
-- In questo host è disponibile `docker-compose` legacy (non `docker compose` plugin).
-- Procedura raccomandata deploy locale:
-  1. `docker-compose build --no-cache auth_api frontend driver-mobile`
-  2. `docker-compose down --remove-orphans`
-  3. `docker-compose up -d`
-  4. smoke test health/auth/csrf
-- Valutare migrazione a Compose v2 + BuildKit per pipeline più robusta.
+- Gateway: **Caddy 2** (sostituisce nginx) con build multi-stage (frontend + driver + Caddy in un solo container).
+- Porta unica: **:80** (e :443 pronto per auto-HTTPS quando i domini saranno attivi).
+- Frontend admin servito su `/`, Driver PWA su `/driver/`, API proxied su `/api/*`.
+- Usa `docker compose` (Compose v2 plugin).
+- Procedura raccomandata deploy:
+  1. Creare tarball locale ed inviare via SCP alla VM
+  2. `docker compose down --remove-orphans`
+  3. Estrarre codice (preservando `.env`)
+  4. `docker compose build --no-cache`
+  5. `docker compose up -d`
+  6. Smoke test: `curl http://localhost/api/auth/csrf-token`
+- Caddy gestirà automaticamente i certificati Let's Encrypt quando i DNS punteranno alla VM.
 
 ### 3.3 Observability & operations
 
@@ -110,7 +115,7 @@ Target: passaggio da ambiente dev/staging a produzione
 ### T-1
 
 - Release candidate tag + changelog finale.
-- Checklist finale: secrets, CORS, rate-limit, monitoring, DNS/proxy.
+- Checklist finale: secrets, CORS, rate-limit, monitoring, Caddy gateway.
 
 ### T0
 

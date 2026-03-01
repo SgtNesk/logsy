@@ -221,3 +221,37 @@ File modificati: `Vehicles.jsx`, `Refuels.jsx`, `Maintenance.jsx`, `Fines.jsx`,
 ### Rimanenze note (non bloccanti)
 - Possibile hardening ulteriore: role-scoping su alcune liste driver (`parcels/routes/refuels/fines/maintenance`) se richiesto dal briefing
 - Possibile rifinitura validazioni input su endpoint `employees` (POST / metrics PATCH)
+
+==========================================
+## 📋 Day 5 — Caddy Gateway + Fix Driver PWA 404
+
+### Problema: Driver 404 sugli asset
+- L'app driver su `/driver/` richiedeva gli asset da `/assets/index-xxx.js` invece di `/driver/assets/index-xxx.js`
+- **Root cause**: `vite.config.js` del driver-mobile non aveva `base: '/driver/'`
+- **Fix**: aggiunto `base: '/driver/'` in `driver-mobile/vite.config.js`
+- Aggiornato anche `manifest.json` con i path corretti per icone e start_url
+
+### Migrazione da nginx a Caddy
+- Gateway unificato: un solo container Caddy serve frontend admin + driver PWA + reverse proxy API
+- **Dockerfile** (`gateway/Dockerfile`): build multi-stage in 3 step
+  1. Stage 1: build frontend (mini-logistics-app) con Node 20
+  2. Stage 2: build driver (driver-mobile) con Node 18, `base: '/driver/'`
+  3. Stage 3: `caddy:2-alpine`, copia i dist + Caddyfile
+- **Caddyfile** (`gateway/Caddyfile`): routing su porta :80
+  - `/api/*`, `/socket.io/*`, `/uploads/*` → reverse_proxy auth_api:3000
+  - `/driver/*` → file_server da /srv/driver con SPA fallback (handle_path strips prefix)
+  - `/` → file_server da /srv/frontend con SPA fallback
+  - Compressione gzip + zstd
+- **docker-compose.yml**: porta 80+443, volumi caddy_data + caddy_config
+- File obsoleti rimasti nel repo (non più usati): `gateway/nginx.conf`, `gateway/entrypoint.sh`
+
+### Accesso produzione (VM 4.180.2.156)
+- Admin: `http://4.180.2.156/`
+- Driver: `http://4.180.2.156/driver/`
+- API: `http://4.180.2.156/api/auth/csrf-token`
+
+### Note per dopo
+- Quando i DNS di `logsway.it`/`app.logsway.it` punteranno alla VM → aggiornare Caddyfile con domini → auto-HTTPS Let's Encrypt
+- Aggiornare `.env` con URL https
+- Rimuovere `gateway/nginx.conf` e `gateway/entrypoint.sh` dal repo
+- Aggiornare pipeline CI/CD per riflettere il nuovo gateway Caddy
