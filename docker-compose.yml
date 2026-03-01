@@ -54,8 +54,8 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD:-changeme_redis}@mini_redis_cache:6379
       RUN_SEED: ${RUN_SEED:-false}
       NODE_ENV: ${NODE_ENV:-production}
-      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
-      DRIVER_MOBILE_URL: ${DRIVER_MOBILE_URL:-http://localhost:3001}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
+      DRIVER_MOBILE_URL: ${DRIVER_MOBILE_URL:-http://localhost/driver}
     volumes:
       - ./auth-api/uploads:/app/uploads
     depends_on:
@@ -75,10 +75,6 @@ services:
     restart: unless-stopped
     ports:
       - "80:80"
-      - "443:443"
-    volumes:
-      - certs:/etc/letsencrypt
-      - certbot_www:/var/www/certbot
     depends_on:
       - auth_api
     logging:
@@ -87,18 +83,6 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  certbot:
-    image: certbot/certbot
-    container_name: logsy_certbot
-    volumes:
-      - certs:/etc/letsencrypt
-      - certbot_www:/var/www/certbot
-    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --quiet; sleep 12h & wait $${!}; done;'"
-    depends_on:
-      - gateway
-
 volumes:
   pgdata:
   redis_data:
-  certs:
-  certbot_www:
