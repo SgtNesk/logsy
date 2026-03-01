@@ -75,6 +75,10 @@ services:
     restart: unless-stopped
     ports:
       - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
     depends_on:
       - auth_api
     logging:
@@ -86,3 +90,5 @@ services:
 volumes:
   pgdata:
   redis_data:
+  caddy_data:
+  caddy_config:

@@ -15,16 +15,14 @@ COPY driver-mobile/ .
 ENV VITE_API_URL=
 RUN npm run build
 
-# ── Stage 3: Nginx gateway (HTTP only) ──
-FROM nginx:alpine
+# ── Stage 3: Caddy gateway ──
+FROM caddy:2-alpine
 
-RUN rm -f /etc/nginx/conf.d/default.conf
+COPY --from=build-frontend /app/dist /srv/frontend
+COPY --from=build-driver   /app/dist /srv/driver
 
-COPY --from=build-frontend /app/dist /usr/share/nginx/html/frontend
-COPY --from=build-driver   /app/dist /usr/share/nginx/html/driver
+COPY gateway/Caddyfile /etc/caddy/Caddyfile
 
-COPY gateway/nginx.conf /etc/nginx/conf.d/default.conf
+EXPOSE 80 443
 
-EXPOSE 80
-
-CMD ["nginx", "-g", "daemon off;"]
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
