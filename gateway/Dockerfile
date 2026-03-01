@@ -31,6 +31,13 @@ COPY gateway/nginx.conf /etc/nginx/conf.d/default.conf
 # Create directories for SSL and certbot challenge
 RUN mkdir -p /etc/letsencrypt /var/www/certbot
 
+# Install openssl for self-signed cert generation on first boot
+RUN apk add --no-cache openssl
+
+# Copy entrypoint that generates dummy certs if missing
+COPY gateway/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
 EXPOSE 80 443
 
-CMD ["nginx", "-g", "daemon off;"]
+ENTRYPOINT ["/entrypoint.sh"]
