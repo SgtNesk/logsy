@@ -1,7 +1,7 @@
-# ── Caddy gateway (puro reverse proxy) ──
+# ── Caddy Gateway (reverse proxy only) ──
 FROM caddy:2-alpine
 
-COPY gateway/Caddyfile /etc/caddy/Caddyfile
+COPY Caddyfile /etc/caddy/Caddyfile
 
 EXPOSE 80 443
 
