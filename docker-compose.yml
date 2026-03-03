@@ -56,6 +56,9 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
       DRIVER_MOBILE_URL: ${DRIVER_MOBILE_URL:-http://localhost/driver}
+      APP_URL: ${FRONTEND_URL:-http://localhost}
+      BASE_URL: ${FRONTEND_URL:-http://localhost}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
     volumes:
       - ./auth-api/uploads:/app/uploads
     depends_on:

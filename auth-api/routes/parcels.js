@@ -502,7 +502,7 @@ router.put("/:id/mark-delivered", authenticateToken, csrfProtection, validateId,
     let locationParsed = null;
     try { locationParsed = location ? JSON.parse(location) : null; } catch {}
 
-    const base = process.env.BASE_URL || 'http://localhost:3000';
+    const base = process.env.BASE_URL || process.env.FRONTEND_URL || 'http://localhost:3000';
 
     // Validate uploaded files are real images (magic bytes)
     const uploadedFiles = [...(req.files?.photo || []), ...(req.files?.signature || [])];
@@ -632,7 +632,7 @@ router.get('/:id/label', authenticateToken, validateId, async (req, res) => {
     });
     if (!parcel) return res.status(404).json({ error: 'Pacco non trovato' });
 
-    const trackingUrl = `${process.env.APP_URL || 'http://localhost:8080'}/tracking/${parcel.code}`;
+    const trackingUrl = `${process.env.APP_URL || process.env.FRONTEND_URL || 'http://localhost:8080'}/tracking/${parcel.code}`;
     const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(trackingUrl)}`;
 
     const statusLabels = {

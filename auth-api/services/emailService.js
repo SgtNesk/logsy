@@ -30,7 +30,7 @@ function getTransporter() {
 }
 
 const FROM = process.env.SMTP_FROM || 'Logsy <noreply@logsy.it>';
-const APP_URL = process.env.APP_URL || 'http://localhost:8080';
+const APP_URL = process.env.APP_URL || process.env.FRONTEND_URL || 'http://localhost:8080';
 
 // ─── Sanitisation helpers ────────────────────────────────────────────────────
 

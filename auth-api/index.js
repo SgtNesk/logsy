@@ -41,6 +41,8 @@ const PORT = process.env.PORT || 3000;
 const allowedOrigins = [
   process.env.FRONTEND_URL,
   process.env.DRIVER_MOBILE_URL,
+  // CORS_ORIGINS: comma-separated extra origins (e.g. IP fallback)
+  ...(process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',').map(s => s.trim()) : []),
 ].filter(Boolean);
 
 if (process.env.NODE_ENV !== 'production') {
@@ -52,11 +54,14 @@ if (process.env.NODE_ENV !== 'production') {
   );
 }
 
+logger.info('[CORS] Allowed origins:', allowedOrigins);
+
 const corsOptions = {
   origin: function(origin, callback) {
     if (!origin || allowedOrigins.includes(origin)) {
       callback(null, true);
     } else {
+      logger.warn(`[CORS] Blocked origin: ${origin}`);
       callback(new Error('Not allowed by CORS'), false);
     }
   },
@@ -69,6 +74,9 @@ const io = new Server(httpServer, { cors: corsOptions });
 
 // Esposta io globalmente per access da rotte
 global.io = io;
+
+// Expose logger on app for routes
+app.set('logger', logger);
 
 // CORS — deve stare prima di helmet e rate limiter
 app.use(cors(corsOptions));

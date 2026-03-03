@@ -110,7 +110,7 @@ router.post('/register', rateLimiters.register, validateRegister, async (req, re
       return res.status(400).json({ message: "Email già registrata" });
     }
 
-    const hashed = await bcrypt.hash(password, 10);
+    const hashed = await bcrypt.hash(password, 12);
     const newUser = await prisma.user.create({
       data: {
         name,
@@ -189,8 +189,8 @@ router.post('/reset-password', rateLimiters.passwordChange, async (req, res) => 
     if (!resetToken || !password) {
       return res.status(400).json({ message: 'Token e nuova password obbligatori' });
     }
-    if (password.length < 6) {
-      return res.status(400).json({ message: 'La password deve avere almeno 6 caratteri' });
+    if (password.length < 8 || !/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(password)) {
+      return res.status(400).json({ message: 'La password deve avere almeno 8 caratteri con maiuscola, minuscola e numero' });
     }
 
     const user = await prisma.user.findFirst({
@@ -205,7 +205,7 @@ router.post('/reset-password', rateLimiters.passwordChange, async (req, res) => 
       return res.status(400).json({ message: 'Token non valido o scaduto' });
     }
 
-    const hashed = await bcrypt.hash(password, 10);
+    const hashed = await bcrypt.hash(password, 12);
 
     await prisma.user.update({
       where: { id: user.id },

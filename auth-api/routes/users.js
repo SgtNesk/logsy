@@ -96,7 +96,7 @@ router.get("/", authenticateToken, requireAdmin, validateSearch, async (req, res
 router.post("/", authenticateToken, requireAdmin, csrfProtection, validateRegister, async (req, res) => {
   const { name, surname, email, password, roleId } = req.body; // <-- CAMBIATO QUI
   try {
-    const hashed = await bcrypt.hash(password, 10);
+    const hashed = await bcrypt.hash(password, 12);
     const newUser = await prisma.user.create({
       data: {
         name,

@@ -9,13 +9,20 @@
 		reverse_proxy auth_api:3000
 	}
 
-	# ── Socket.io ──
+	# ── Socket.io (WebSocket + long-polling) ──
 	handle /socket.io/* {
-		reverse_proxy auth_api:3000
+		reverse_proxy auth_api:3000 {
+			flush_interval -1
+		}
 	}
 
 	# ── Uploads ──
 	handle /uploads/* {
+		reverse_proxy auth_api:3000
+	}
+
+	# ── Tracking pubblico ──
+	handle /tracking/* {
 		reverse_proxy auth_api:3000
 	}
 

@@ -218,7 +218,7 @@ async function main() {
 
   // Admin users
   const adminUsers = [
-    { name: 'Giovanni', surname: 'Marchetti', email: 'admin@logsy.it', phone: '+39 3401234567',
+    { name: 'Elio', surname: 'Ciancio', email: 'admin@logsy.it', phone: '+39 3401234567',
       fiscalCode: 'MRCGNN80A01F205X', birthDate: new Date('1980-01-01'), birthPlace: 'Milano',
       address: 'Via Montenapoleone 12', city: 'Milano', province: 'MI', zip: '20121',
       hireDate: new Date('2018-03-01'), badgeNumber: 'LGS-A001', department: 'Direzione', position: 'Amministratore',
@@ -347,9 +347,11 @@ async function main() {
   });
 
   console.log('✅ Utenti creati: 2 Admin, 3 Dispatcher, 8 Driver (+1 inattivo)');
-  console.log('   📧 admin@logsy.it          / Admin@Logsy2025!');
-  console.log('   📧 giulia.neri@logsy.it     / Dispatcher@2025!');
-  console.log('   📧 marco.rossi@logsy.it     / Driver@Logsy2025!');
+  if (process.env.NODE_ENV !== 'production') {
+    console.log('   📧 admin@logsy.it          / Admin@Logsy2025!');
+    console.log('   📧 giulia.neri@logsy.it     / Dispatcher@2025!');
+    console.log('   📧 marco.rossi@logsy.it     / Driver@Logsy2025!');
+  }
 
   // ──────────────────────────────────────
   //  3. VEHICLES (12 mezzi con metriche)

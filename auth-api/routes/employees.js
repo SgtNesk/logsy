@@ -346,7 +346,7 @@ router.post('/', authenticateToken, csrfProtection, async (req, res) => {
 
     // Hash password
     const bcrypt = require('bcrypt');
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, 12);
 
     const employee = await prisma.user.create({
       data: {

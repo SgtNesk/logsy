@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useParcels } from '../context/ParcelsContext';
+import { fetchAPI } from '../utils/api';
 import { initSocket, getSocket } from '../utils/socket';
 
 const STATUS_LABELS = {

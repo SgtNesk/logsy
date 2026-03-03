@@ -67,7 +67,9 @@ jobs:
       - name: Build Docker images
         run: |
           docker build -t logsy-api:test ./auth-api
-          docker build -t logsy-gateway:test -f gateway/Dockerfile .
+          docker build -t logsy-frontend:test ./mini-logistics-app
+          docker build -t logsy-driver:test ./driver-mobile
+          docker build -t logsy-gateway:test ./gateway
 
   # ── Stage 3: Deploy to Azure VM ─────────────────────────
   deploy:
@@ -88,18 +90,29 @@ jobs:
           script: |
             set -e
 
-            echo "📦 Pulling latest code..."
-            cd /home/vanilla/logsy
-            git pull origin master
+            echo "📦 Syncing code..."
+            cd /home/vanilla
+            if [ -d "logsy/.git" ]; then
+              cd logsy
+              git fetch origin master
+              git reset --hard origin/master
+            else
+              echo "No git repo found — cloning fresh..."
+              [ -d logsy ] && cp logsy/.env /tmp/logsy-env-backup 2>/dev/null || true
+              rm -rf logsy
+              git clone https://github.com/SgtNesk/logsy.git logsy
+              [ -f /tmp/logsy-env-backup ] && cp /tmp/logsy-env-backup logsy/.env
+              cd logsy
+            fi
 
             echo "🔨 Building images..."
-            docker compose build --no-cache
+            docker compose build
 
             echo "🚀 Restarting services..."
             docker compose up -d --force-recreate --remove-orphans
 
             echo "⏳ Waiting for API health..."
-            sleep 20
+            sleep 25
 
             echo "🩺 Health check..."
             curl -sf http://localhost/api/auth/csrf-token > /dev/null \

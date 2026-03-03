@@ -229,7 +229,7 @@ router.get('/recent-documents', authenticateToken, requireAdminOrDispatcher, asy
 
     res.json(allDocs);
   } catch (error) {
-    console.error('Recent Documents Error:', error);
+    req.app.get('logger') ? req.app.get('logger').error('Recent Documents Error:', error) : console.error('Recent Documents Error:', error);
     res.status(500).json({ error: 'Failed to fetch recent documents' });
   }
 });
