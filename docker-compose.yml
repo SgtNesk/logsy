@@ -11,6 +11,12 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-logistics_user} -d logistics"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     logging:
       driver: json-file
       options:
@@ -24,7 +30,8 @@ services:
     ports:
       - "127.0.0.1:8081:8080"
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
   mini_redis_cache:
     image: redis:7-alpine
@@ -35,6 +42,11 @@ services:
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-changeme_redis}
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-changeme_redis}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     logging:
       driver: json-file
       options:
@@ -62,8 +74,10 @@ services:
     volumes:
       - ./auth-api/uploads:/app/uploads
     depends_on:
-      - db
-      - mini_redis_cache
+      db:
+        condition: service_healthy
+      mini_redis_cache:
+        condition: service_healthy
     logging:
       driver: json-file
       options:
@@ -76,8 +90,6 @@ services:
     restart: unless-stopped
     expose:
       - "80"
-    depends_on:
-      - auth_api
     logging:
       driver: json-file
       options:
@@ -90,8 +102,6 @@ services:
     restart: unless-stopped
     expose:
       - "80"
-    depends_on:
-      - auth_api
     logging:
       driver: json-file
       options:
