@@ -16,6 +16,15 @@ const { emailPasswordReset } = require('../services/emailService');
 // 2FA TOTP
 const { authenticator } = require('otplib');
 
+// JWT expiry configurable via env (default 8h for comfortable testing sessions)
+const JWT_EXPIRY = process.env.JWT_EXPIRY || '8h';
+const JWT_EXPIRY_MS = (() => {
+  const m = JWT_EXPIRY.match(/^(\d+)(h|m|d)$/);
+  if (!m) return 8 * 3600_000;
+  const n = Number(m[1]);
+  return m[2] === 'h' ? n * 3600_000 : m[2] === 'd' ? n * 86400_000 : n * 60_000;
+})();
+
 // GET CSRF token
 router.get('/csrf-token', addCSRFToken, (req, res) => {
   res.json({ csrfToken: res.locals.csrfToken });
@@ -66,7 +75,7 @@ router.post('/login', rateLimiters.login, validateLogin, async (req, res) => {
         role: user.role.name // 👈 leggibile nel frontend
       },
       process.env.JWT_SECRET,
-      { expiresIn: '1h' }
+      { expiresIn: JWT_EXPIRY }
     );
     
     auditLog('USER_LOGIN', user.id, { email, roleId: user.roleId });
@@ -76,7 +85,7 @@ router.post('/login', rateLimiters.login, validateLogin, async (req, res) => {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
-      maxAge: 60 * 60 * 1000, // 1h — matches JWT expiry
+      maxAge: JWT_EXPIRY_MS,
       path: '/'
     });
 
@@ -333,7 +342,7 @@ router.post('/2fa/validate', rateLimiters.login, async (req, res) => {
     const token = jwt.sign(
       { id: user.id, email: user.email, roleId: user.roleId, role: user.role.name },
       process.env.JWT_SECRET,
-      { expiresIn: '1h' }
+      { expiresIn: JWT_EXPIRY }
     );
 
     auditLog('USER_LOGIN_2FA', user.id, { email: user.email });
@@ -342,7 +351,7 @@ router.post('/2fa/validate', rateLimiters.login, async (req, res) => {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
-      maxAge: 60 * 60 * 1000,
+      maxAge: JWT_EXPIRY_MS,
       path: '/'
     });
 
