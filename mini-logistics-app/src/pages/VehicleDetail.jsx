@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
+import VehicleFormModal from "../components/VehicleFormModal";
 import QRCode from "qrcode.react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 
@@ -22,6 +23,7 @@ export default function VehicleDetail() {
   const [refuels, setRefuels] = useState([]);
   const [maintenanceList, setMaintenanceList] = useState([]);
   const fileInputRef = useRef();
+  const [showEdit, setShowEdit] = useState(false);
 
   const ensureCsrfToken = async () => {
     const token = getCSRFToken();
@@ -227,7 +229,18 @@ export default function VehicleDetail() {
               <QRCode value={`VEHICLE:${vehicle.plate}`} size={120} level="H" includeMargin={true} />
             </div>
           </div>
+          <button onClick={() => setShowEdit(true)} className="btn-primary mt-4 inline-flex items-center gap-2">
+            ✏️ Modifica veicolo
+          </button>
         </div>
+
+        {showEdit && (
+          <VehicleFormModal
+            vehicle={vehicle}
+            onClose={() => setShowEdit(false)}
+            onSaved={() => { setShowEdit(false); window.location.reload(); }}
+          />
+        )}
 
         <div className="card border border-slate-200 mb-8">
           <div className="flex border-b border-slate-200">

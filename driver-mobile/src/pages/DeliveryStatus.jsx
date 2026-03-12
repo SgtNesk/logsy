@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { fetchAPI, getAuthHeaders, API_URL, getCsrf } from '../utils/api';
 import { emitParcelUpdate } from '../utils/socket';
 import { useParcels } from '../context/ParcelsContext';
+import BackHeader from '../components/BackHeader';
 
 const STATUS_FLOW   = ['PENDING','ASSIGNED','PICKED_UP','IN_TRANSIT','DELIVERED'];
 const STATUS_LABELS = {
@@ -494,17 +495,17 @@ export default function DeliveryStatus() {
 
   // ─── STEP: DETAIL (default) ────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-surface-2 pb-40">
-      <header className="bg-white px-4 pt-10 pb-4 flex items-center gap-3 shadow-sm border-b border-slate-200">
-        <button onClick={() => navigate('/')} className="text-2xl text-slate-600">←</button>
-        <div className="flex-1">
-          <h1 className="font-bold text-slate-900">#{parcel.code}</h1>
-          <p className="text-xs text-slate-500">{parcel.recipientName}</p>
-        </div>
-        <span className={`text-xs px-3 py-1 rounded-full font-semibold ${STATUS_COLOR[parcel.status] || 'bg-slate-100 text-slate-700'}`}>
-          {STATUS_LABELS[parcel.status]}
-        </span>
-      </header>
+    <div className="min-h-screen bg-surface-2 pb-40 page-enter">
+      <BackHeader
+        title={`#${parcel.code}`}
+        subtitle={parcel.recipientName}
+        onBack={() => navigate('/')}
+        rightAction={
+          <span className={`text-xs px-3 py-1 rounded-full font-semibold ${STATUS_COLOR[parcel.status] || 'bg-slate-100 text-slate-700'}`}>
+            {STATUS_LABELS[parcel.status]}
+          </span>
+        }
+      />
 
       <div className="px-4 py-5 space-y-4">
         {error && <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-700 text-sm">{error}</div>}

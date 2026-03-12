@@ -1,16 +1,19 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { API_URL, getAuthHeaders } from '../utils/api';
 import Layout from '../components/Layout';
 
 const TYPE_ICONS = { vehicle: '🚛', employee: '👤' };
 
 export default function Scadenzario() {
+  const navigate = useNavigate();
   const [alerts, setAlerts] = useState([]);
   const [total, setTotal]   = useState(0);
   const [days, setDays]     = useState(30);
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState(false);
   const [checkMsg, setCheckMsg] = useState('');
+  const [notifiedCount, setNotifiedCount] = useState(null);
 
   useEffect(() => { fetchAlerts(); }, [days]);
 
@@ -31,6 +34,7 @@ export default function Scadenzario() {
     try {
       const r = await fetch(`${API_URL}/api/doc-expiry/check`, { method: 'POST', headers: getAuthHeaders() });
       const d = await r.json();
+      setNotifiedCount(d.notified);
       setCheckMsg(`✅ Notifiche inviate: ${d.notified}`);
       await fetchAlerts();
     } catch { setCheckMsg('❌ Errore invio notifiche'); }
@@ -73,8 +77,25 @@ export default function Scadenzario() {
       </div>
 
       {checkMsg && (
-        <div className={`alert mb-4 text-sm ${checkMsg.startsWith('✅') ? 'alert-success' : 'alert-error'}`}><span>{checkMsg}</span></div>
+        <div className={`alert mb-4 text-sm ${checkMsg.startsWith('✅') ? 'alert-success' : 'alert-error'}`}>
+          <span>{checkMsg}</span>
+          {notifiedCount !== null && notifiedCount > 0 && (
+            <button onClick={() => navigate('/notifications')} className="btn btn-xs btn-ghost ml-2">
+              Vedi notifiche →
+            </button>
+          )}
+        </div>
       )}
+
+      {/* Quick links to notification system */}
+      <div className="flex flex-wrap gap-3 mb-6">
+        <button onClick={() => navigate('/notification-rules')} className="btn btn-sm btn-outline gap-1">
+          ⚙️ Regole automatiche
+        </button>
+        <button onClick={() => navigate('/notifications')} className="btn btn-sm btn-outline gap-1">
+          🔔 Centro notifiche
+        </button>
+      </div>
 
       {/* Summary cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">

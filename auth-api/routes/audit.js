@@ -129,4 +129,49 @@ router.get('/parcel/:id', authenticateToken, requireAdmin, async (req, res) => {
   }
 });
 
+// ═══════════════════════════════════════════
+//  BACKUP FILES — listing + download
+// ═══════════════════════════════════════════
+
+// GET /api/audit/backups — lista file di backup JSON
+router.get('/backups', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { listBackupFiles } = require('../services/auditBackupScheduler');
+    const files = await listBackupFiles();
+    res.json(files);
+  } catch (err) {
+    logger.error('Errore lista backup audit', { error: err.message });
+    res.status(500).json({ error: 'Errore interno' });
+  }
+});
+
+// GET /api/audit/backups/:filename — scarica un file di backup
+router.get('/backups/:filename', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { getBackupContent } = require('../services/auditBackupScheduler');
+    const content = await getBackupContent(req.params.filename);
+    if (!content) {
+      return res.status(404).json({ error: 'File non trovato' });
+    }
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Content-Disposition', `attachment; filename="${req.params.filename}"`);
+    res.send(content);
+  } catch (err) {
+    logger.error('Errore download backup audit', { error: err.message });
+    res.status(500).json({ error: 'Errore interno' });
+  }
+});
+
+// POST /api/audit/backups/generate — genera backup manuale
+router.post('/backups/generate', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const { exportDailyAuditLogs } = require('../services/auditBackupScheduler');
+    const result = await exportDailyAuditLogs();
+    res.json(result);
+  } catch (err) {
+    logger.error('Errore generazione backup audit', { error: err.message });
+    res.status(500).json({ error: 'Errore interno' });
+  }
+});
+
 module.exports = router;

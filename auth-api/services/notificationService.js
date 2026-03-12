@@ -14,9 +14,12 @@ const prisma = require('../lib/prisma');
  * @param {string}  opts.message    - notification body
  * @param {string}  [opts.type]     - info | success | warning | error | alert
  * @param {number}  [opts.parcelId] - related parcel ID
+ * @param {number}  [opts.ruleId]   - notification rule that generated this
+ * @param {string}  [opts.actionUrl]   - URL for interactive action
+ * @param {string}  [opts.actionLabel] - Label for action button
  * @returns {Promise<object>} created Notification record
  */
-async function sendNotification({ userId, title, message, type = 'info', parcelId = null }) {
+async function sendNotification({ userId, title, message, type = 'info', parcelId = null, ruleId = null, actionUrl = null, actionLabel = null }) {
   try {
     const notification = await prisma.notification.create({
       data: {
@@ -25,6 +28,9 @@ async function sendNotification({ userId, title, message, type = 'info', parcelI
         message,
         type,
         parcelId: parcelId || null,
+        ruleId: ruleId || null,
+        actionUrl: actionUrl || null,
+        actionLabel: actionLabel || null,
       },
     });
 
@@ -36,6 +42,8 @@ async function sendNotification({ userId, title, message, type = 'info', parcelI
         message,
         type,
         parcelId,
+        actionUrl,
+        actionLabel,
         createdAt: notification.createdAt,
       });
     }

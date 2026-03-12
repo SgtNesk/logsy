@@ -1,7 +1,9 @@
 # ── Logsy Gateway ──
 # Caddy reverse proxy — ogni app ha il suo container
-# HTTP-only per ora (IP diretto), auto-HTTPS quando i domini saranno pronti
-:80 {
+# Auto-HTTPS via Let's Encrypt
+
+# ── Admin Panel + API ──
+logsy.it {
 	encode gzip zstd
 
 	# ── API ──
@@ -26,13 +28,23 @@
 		reverse_proxy auth_api:3000
 	}
 
-	# ── Driver PWA sotto /driver/ ──
-	handle_path /driver/* {
-		reverse_proxy driver:80
-	}
-
 	# ── Frontend Admin (default) ──
 	handle {
 		reverse_proxy frontend:80
 	}
+}
+
+# ── Driver PWA (subdomain dedicato) ──
+# Il container driver ha il suo nginx con proxy interno verso auth_api:3000
+driver.logsy.it {
+	encode gzip zstd
+	reverse_proxy driver:80
+}
+
+# ── Tracking pubblico (subdomain dedicato) ──
+# Riscrive / in /tracking/ per l'API, così tracker.logsy.it/ABC123 funziona diretto
+tracker.logsy.it {
+	encode gzip zstd
+	rewrite * /tracking{uri}
+	reverse_proxy auth_api:3000
 }

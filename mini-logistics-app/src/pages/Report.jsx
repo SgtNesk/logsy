@@ -5,7 +5,7 @@ import {
   Tooltip, Legend, ResponsiveContainer
 } from "recharts";
 
-import { API_URL } from "../utils/api";
+import { API_URL, getAuthHeaders } from "../utils/api";
 
 export default function Report() {
   const [dateStart, setDateStart] = useState(
@@ -22,6 +22,48 @@ export default function Report() {
   const [driverPerformance, setDriverPerformance] = useState([]);
   const [kmPerVehicle, setKmPerVehicle] = useState([]);
   const [fuelConsumption, setFuelConsumption] = useState([]);
+
+  // ── Backup state ──────────────────────────────────────────
+  const [backups, setBackups] = useState([]);
+  const [backupLoading, setBackupLoading] = useState(false);
+  const [generating, setGenerating] = useState('');
+
+  const fetchBackups = async () => {
+    setBackupLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/api/reports/backups`, { headers: getAuthHeaders() });
+      if (res.ok) setBackups(await res.json());
+    } catch { /* ignore */ } finally {
+      setBackupLoading(false);
+    }
+  };
+
+  const generateBackup = async (type) => {
+    setGenerating(type);
+    try {
+      const res = await fetch(`${API_URL}/api/reports/backups/generate`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        credentials: 'include',
+        body: JSON.stringify({ type }),
+      });
+      if (res.ok) fetchBackups();
+    } catch { /* ignore */ } finally {
+      setGenerating('');
+    }
+  };
+
+  const deleteBackup = async (id) => {
+    if (!confirm('Eliminare questo backup?')) return;
+    try {
+      await fetch(`${API_URL}/api/reports/backups/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+        credentials: 'include',
+      });
+      fetchBackups();
+    } catch { /* ignore */ }
+  };
 
   const fetchReportData = async () => {
     try {
@@ -54,6 +96,7 @@ export default function Report() {
 
   useEffect(() => {
     fetchReportData();
+    fetchBackups();
   }, [dateStart, dateEnd]);
 
   const filteredDrivers = driverFilter
@@ -250,7 +293,7 @@ export default function Report() {
         </div>
 
         {/* Tabella dettagliata driver */}
-        <div className="card p-6 border border-slate-200">
+        <div className="card p-6 border border-slate-200 mb-8">
           <h3 className="text-lg font-bold text-slate-900 mb-4">Performance dettagliata driver</h3>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -282,6 +325,67 @@ export default function Report() {
               </tbody>
             </table>
           </div>
+        </div>
+
+        {/* ── Report Backup Section ─────────────────────────────────── */}
+        <div className="card p-6 border border-slate-200">
+          <div className="flex justify-between items-center mb-4">
+            <h3 className="text-lg font-bold text-slate-900">💾 Backup Report</h3>
+            <div className="flex gap-2">
+              {['daily', 'weekly', 'monthly'].map((type) => (
+                <button
+                  key={type}
+                  onClick={() => generateBackup(type)}
+                  disabled={!!generating}
+                  className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-medium hover:bg-slate-200 disabled:opacity-40"
+                >
+                  {generating === type ? '⏳' : '➕'} {type === 'daily' ? 'Giornaliero' : type === 'weekly' ? 'Settimanale' : 'Mensile'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {backupLoading ? (
+            <p className="text-sm text-slate-500 py-4 text-center">⏳ Caricamento backup...</p>
+          ) : backups.length === 0 ? (
+            <p className="text-sm text-slate-400 py-4 text-center">Nessun backup disponibile</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200">
+                    <th className="text-left py-2 px-3 font-semibold text-slate-600">Tipo</th>
+                    <th className="text-left py-2 px-3 font-semibold text-slate-600">Periodo</th>
+                    <th className="text-left py-2 px-3 font-semibold text-slate-600">Generato</th>
+                    <th className="text-left py-2 px-3 font-semibold text-slate-600">Dati</th>
+                    <th className="py-2 px-3"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {backups.map((b) => {
+                    const d = b.data || {};
+                    return (
+                      <tr key={b.id} className="border-b border-slate-100 hover:bg-slate-50">
+                        <td className="py-2 px-3">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${b.type === 'daily' ? 'bg-blue-100 text-blue-700' : b.type === 'weekly' ? 'bg-purple-100 text-purple-700' : 'bg-green-100 text-green-700'}`}>
+                            {b.type === 'daily' ? '📅 Giorn.' : b.type === 'weekly' ? '📆 Sett.' : '🗓️ Mens.'}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 font-mono text-xs">{b.period}</td>
+                        <td className="py-2 px-3 text-xs text-slate-600">{new Date(b.generatedAt).toLocaleString('it-IT')}</td>
+                        <td className="py-2 px-3 text-xs text-slate-600">
+                          📦 {d.parcelsDelivered || 0} cons. | ⛽ {d.fuelLiters || 0}L | 🔧 €{d.maintenanceCost || 0}
+                        </td>
+                        <td className="py-2 px-3">
+                          <button onClick={() => deleteBackup(b.id)} className="text-red-500 hover:text-red-700 text-xs">🗑️</button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </Layout>

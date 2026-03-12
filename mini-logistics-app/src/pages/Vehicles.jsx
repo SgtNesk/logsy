@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Layout from "../components/Layout";
+import VehicleFormModal from "../components/VehicleFormModal";
 
 import { API_URL } from "../utils/api";
 
@@ -18,6 +19,7 @@ export default function Vehicles() {
   const [sortBy, setSortBy] = useState("plate");
   const [sortOrder, setSortOrder] = useState("asc");
   const [viewMode, setViewMode] = useState(() => localStorage.getItem('vehicles_view') || 'grid');
+  const [showCreate, setShowCreate] = useState(false);
 
   const fetchVehicles = async () => {
     try {
@@ -81,7 +83,17 @@ export default function Vehicles() {
           <p className="text-slate-600 mt-2">
             Visualizza e gestisci tutti i veicoli della flotta
           </p>
+          <button onClick={() => setShowCreate(true)} className="btn-primary mt-3 inline-flex items-center gap-2">
+            ➕ Nuovo Veicolo
+          </button>
         </div>
+
+        {showCreate && (
+          <VehicleFormModal
+            onClose={() => setShowCreate(false)}
+            onSaved={() => { setShowCreate(false); fetchVehicles(); }}
+          />
+        )}
 
         {/* Filtri */}
         <div className="card p-6 border border-slate-200 mb-8">

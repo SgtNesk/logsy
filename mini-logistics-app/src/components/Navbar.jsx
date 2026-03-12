@@ -47,6 +47,8 @@ const SIDEBAR_GROUPS = [
       { label: "Report", icon: "📊", href: "/report" },
       { label: "Audit Log", icon: "📋", href: "/audit" },
       { label: "Scadenzario", icon: "📅", href: "/scadenzario" },
+      { label: "Notifiche", icon: "🔔", href: "/notifications" },
+      { label: "Regole Notifica", icon: "⚙️", href: "/notification-rules" },
     ],
   },
 ];

@@ -297,4 +297,47 @@ router.delete('/rules/:id', authenticateToken, csrfProtection, async (req, res) 
   }
 });
 
+// POST /api/notifications/rules/:id/execute — esecuzione manuale regola
+router.post('/rules/:id/execute', authenticateToken, csrfProtection, async (req, res) => {
+  try {
+    const userRole = req.user.role?.toLowerCase();
+    if (userRole !== 'admin') {
+      return res.status(403).json({ error: 'Solo admin può eseguire regole manualmente' });
+    }
+
+    const id = parseInt(req.params.id);
+    const rule = await prisma.notificationRule.findUnique({ where: { id } });
+    if (!rule) return res.status(404).json({ error: 'Regola non trovata' });
+    if (!rule.active) return res.status(400).json({ error: 'Regola disattivata' });
+
+    const { executeRule } = require('../services/notificationRuleEngine');
+    const sent = await executeRule(rule);
+
+    logger.info('Notification rule executed manually', { ruleId: id, sent, triggeredBy: req.user.id });
+    res.json({ success: true, notificationsSent: sent });
+  } catch (err) {
+    logger.error('Error executing notification rule:', { error: err.message });
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/notifications/rules/run-all — esecuzione manuale di tutte le regole attive
+router.post('/rules/run-all', authenticateToken, csrfProtection, async (req, res) => {
+  try {
+    const userRole = req.user.role?.toLowerCase();
+    if (userRole !== 'admin') {
+      return res.status(403).json({ error: 'Solo admin' });
+    }
+
+    const { runAllRules } = require('../services/notificationRuleEngine');
+    const total = await runAllRules();
+
+    logger.info('All notification rules executed manually', { total, triggeredBy: req.user.id });
+    res.json({ success: true, totalNotificationsSent: total });
+  } catch (err) {
+    logger.error('Error running all notification rules:', { error: err.message });
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 module.exports = router;

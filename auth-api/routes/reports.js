@@ -236,66 +236,36 @@ router.get('/backups', authenticateToken, requireAdminOrDispatcher, async (req, 
 
 /**
  * POST /api/reports/backups/generate
- * Genera un report backup manuale
+ * Genera un report backup manuale (delega al servizio condiviso)
  * Body: { type: 'daily' | 'weekly' | 'monthly' }
  */
 router.post('/backups/generate', authenticateToken, requireAdminOrDispatcher, csrfProtection, async (req, res) => {
   try {
     const { type = 'daily' } = req.body;
-    const now = new Date();
-    let period, from, to;
-
-    if (type === 'daily') {
-      period = now.toISOString().slice(0, 10);
-      from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      to = new Date(from.getTime() + 86400000);
-    } else if (type === 'weekly') {
-      const weekStart = new Date(now);
-      weekStart.setDate(now.getDate() - now.getDay() + 1);
-      period = `${now.getFullYear()}-W${String(Math.ceil((now.getTime() - new Date(now.getFullYear(), 0, 1).getTime()) / 604800000)).padStart(2, '0')}`;
-      from = weekStart;
-      to = new Date(weekStart.getTime() + 7 * 86400000);
-    } else {
-      period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-      from = new Date(now.getFullYear(), now.getMonth(), 1);
-      to = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-    }
-
-    // Gather data
-    const [parcelsCreated, parcelsDelivered, fuelAgg, totalMaintenance] = await Promise.all([
-      prisma.parcel.count({ where: { createdAt: { gte: from, lt: to } } }),
-      prisma.parcel.count({ where: { deliveredAt: { gte: from, lt: to } } }),
-      prisma.refuel.aggregate({
-        _sum: { liters: true, cost: true },
-        where: { date: { gte: from, lt: to } },
-      }),
-      prisma.maintenance.aggregate({
-        _sum: { cost: true },
-        where: { date: { gte: from, lt: to } },
-      }),
-    ]);
-
-    const data = {
-      parcelsCreated,
-      parcelsDelivered,
-      fuelLiters: Math.round((fuelAgg._sum.liters || 0) * 10) / 10,
-      fuelCost: Math.round((fuelAgg._sum.cost || 0) * 100) / 100,
-      maintenanceCost: Math.round((totalMaintenance._sum.cost || 0) * 100) / 100,
-      deliveryRate: parcelsCreated > 0 ? +(parcelsDelivered / parcelsCreated).toFixed(2) : 0,
-      generatedBy: `${req.user.name || 'Admin'}`,
-    };
-
-    const backup = await prisma.reportBackup.upsert({
-      where: { type_period: { type, period } },
-      update: { data, generatedAt: now },
-      create: { type, period, data, generatedAt: now },
-    });
-
-    logger.info('Report backup generated', { type, period, generatedBy: req.user.id });
+    const { generateReportBackup } = require('../services/reportScheduler');
+    const backup = await generateReportBackup(type);
+    logger.info('Report backup generated (manual)', { type, period: backup.period, generatedBy: req.user.id });
     res.json(backup);
   } catch (error) {
     logger.error('Report Backup Generate Error', { error: error.message });
     res.status(500).json({ error: 'Failed to generate report backup' });
+  }
+});
+
+/**
+ * DELETE /api/reports/backups/:id
+ * Elimina un report backup
+ */
+router.delete('/backups/:id', authenticateToken, requireAdminOrDispatcher, csrfProtection, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    await prisma.reportBackup.delete({ where: { id } });
+    logger.info('Report backup deleted', { backupId: id, deletedBy: req.user.id });
+    res.json({ success: true });
+  } catch (error) {
+    if (error.code === 'P2025') return res.status(404).json({ error: 'Backup non trovato' });
+    logger.error('Report Backup Delete Error', { error: error.message });
+    res.status(500).json({ error: 'Failed to delete report backup' });
   }
 });
 

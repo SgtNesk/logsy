@@ -26,6 +26,8 @@ import Maintenance from './pages/Maintenance';
 import Fines from './pages/Fines';
 import AuditLog from './pages/AuditLog';
 import Scadenzario from './pages/Scadenzario';
+import NotificationRules from './pages/NotificationRules';
+import NotificationCenter from './pages/NotificationCenter';
 import Tracking from './pages/Tracking';
 import Shipments from './pages/Shipments';
 import TrackingPage from './pages/TrackingPage';
@@ -100,6 +102,10 @@ function App() {
             {/* L3 — Audit & Scadenzario */}
             <Route path="/audit" element={<AuditLog />} />
             <Route path="/scadenzario" element={<Scadenzario />} />
+
+            {/* Notifications */}
+            <Route path="/notification-rules" element={<NotificationRules />} />
+            <Route path="/notifications" element={<NotificationCenter />} />
 
             {/* L9 — Shipping module */}
             <Route path="/shipments" element={<Shipments />} />

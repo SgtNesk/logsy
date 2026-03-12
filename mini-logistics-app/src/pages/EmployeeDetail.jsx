@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
+import EmployeeFormModal from "../components/EmployeeFormModal";
 import {
   BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
 } from "recharts";
@@ -22,6 +23,7 @@ export default function EmployeeDetail() {
   const [assignedVehicles, setAssignedVehicles] = useState([]);
   const [routeHistory, setRouteHistory] = useState([]);
   const fileInputRef = useRef();
+  const [showEdit, setShowEdit] = useState(false);
 
   const ensureCsrfToken = async () => {
     const token = getCSRFToken();
@@ -226,7 +228,18 @@ export default function EmployeeDetail() {
               </div>
             </div>
           </div>
+          <button onClick={() => setShowEdit(true)} className="btn-primary mt-4 inline-flex items-center gap-2">
+            ✏️ Modifica dipendente
+          </button>
         </div>
+
+        {showEdit && (
+          <EmployeeFormModal
+            employee={employee}
+            onClose={() => setShowEdit(false)}
+            onSaved={() => { setShowEdit(false); window.location.reload(); }}
+          />
+        )}
 
         <div className="card border border-slate-200 mb-8">
           <div className="flex border-b border-slate-200 overflow-x-auto">

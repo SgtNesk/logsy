@@ -27,7 +27,12 @@ export default function AuditLog() {
   const [offset, setOffset]     = useState(0);
   const LIMIT = 50;
 
-  useEffect(() => { fetchLogs(); }, [entityType, action, offset]);
+  // Backup state
+  const [backups, setBackups]       = useState([]);
+  const [backupLoading, setBackupLoading] = useState(false);
+  const [generating, setGenerating] = useState(false);
+
+  useEffect(() => { fetchLogs(); fetchBackups(); }, [entityType, action, offset]);
 
   const fetchLogs = async () => {
     setLoading(true);
@@ -45,6 +50,35 @@ export default function AuditLog() {
       console.error(e);
     }
     setLoading(false);
+  };
+
+  const fetchBackups = async () => {
+    setBackupLoading(true);
+    try {
+      const r = await fetch(`${API_URL}/api/audit/backups`, { headers: getAuthHeaders() });
+      if (r.ok) setBackups(await r.json());
+    } catch (e) { console.error(e); }
+    setBackupLoading(false);
+  };
+
+  const generateBackup = async () => {
+    setGenerating(true);
+    try {
+      const r = await fetch(`${API_URL}/api/audit/backups/generate`, { method: 'POST', headers: getAuthHeaders() });
+      if (r.ok) fetchBackups();
+    } catch (e) { console.error(e); }
+    setGenerating(false);
+  };
+
+  const downloadBackup = (filename) => {
+    window.open(`${API_URL}/api/audit/backups/${encodeURIComponent(filename)}`, '_blank');
+  };
+
+  const formatSize = (bytes) => {
+    if (!bytes) return '—';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
   };
 
   const formatVal = (v) => {
@@ -135,6 +169,54 @@ export default function AuditLog() {
           </div>
         </div>
       )}
+
+      {/* Audit Backup Files */}
+      <div className="card bg-base-100 shadow border border-slate-200 mt-8">
+        <div className="card-body p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-lg font-bold">🗄️ Backup Audit Log</h2>
+              <p className="text-xs text-slate-400">Export giornaliero JSON · Auto-pulizia dopo 30 giorni</p>
+            </div>
+            <button onClick={generateBackup} disabled={generating} className="btn btn-sm btn-primary gap-1">
+              {generating ? <span className="loading loading-spinner loading-xs" /> : '⚡'} Genera ora
+            </button>
+          </div>
+
+          {backupLoading ? (
+            <div className="flex justify-center py-8"><span className="loading loading-spinner loading-md text-primary" /></div>
+          ) : backups.length === 0 ? (
+            <div className="text-center py-8 text-slate-400">
+              <div className="text-3xl mb-2">📂</div>
+              <p className="text-sm">Nessun backup disponibile</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="table table-sm">
+                <thead>
+                  <tr>
+                    <th>File</th><th>Data</th><th>Dimensione</th><th className="text-right">Azione</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {backups.map(b => (
+                    <tr key={b.filename} className="hover">
+                      <td className="font-mono text-sm">{b.filename}</td>
+                      <td className="text-sm text-slate-500">{b.date ? new Date(b.date).toLocaleDateString('it-IT') : '—'}</td>
+                      <td className="text-sm text-slate-500">{formatSize(b.size)}</td>
+                      <td className="text-right">
+                        <button onClick={() => downloadBackup(b.filename)} className="btn btn-xs btn-ghost gap-1">
+                          ⬇️ Scarica
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
     </Layout>
   );
 }

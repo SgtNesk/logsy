@@ -13,6 +13,15 @@ export default function Archivio() {
   const navigate = useNavigate();
   const token = localStorage.getItem("token");
 
+  // ── Parcel archive state ──────────────────────────────────
+  const [archivedParcels, setArchivedParcels] = useState([]);
+  const [parcelSearch, setParcelSearch] = useState('');
+  const [parcelStatus, setParcelStatus] = useState('');
+  const [parcelLoading, setParcelLoading] = useState(false);
+  const [parcelTotal, setParcelTotal] = useState(0);
+  const [parcelPage, setParcelPage] = useState(1);
+  const [selectedParcel, setSelectedParcel] = useState(null);
+
   const fetchDocuments = async () => {
     setLoading(true);
     try {
@@ -53,6 +62,34 @@ export default function Archivio() {
   useEffect(() => {
     fetchStats();
   }, []);
+
+  // ── Fetch archived parcels ──────────────────────────────────
+  const fetchArchivedParcels = async () => {
+    setParcelLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (parcelSearch) params.append('search', parcelSearch);
+      if (parcelStatus) params.append('status', parcelStatus);
+      params.append('page', parcelPage);
+      params.append('limit', 20);
+      const res = await fetch(`${API_URL}/api/archive/parcels?${params}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      setArchivedParcels(data.data || []);
+      setParcelTotal(data.total || 0);
+    } catch {
+      setArchivedParcels([]);
+    } finally {
+      setParcelLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const timer = setTimeout(fetchArchivedParcels, 300);
+    return () => clearTimeout(timer);
+  }, [parcelSearch, parcelStatus, parcelPage]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -102,6 +139,127 @@ export default function Archivio() {
         </div>
 
         <div className="mb-6"><h2 className="text-2xl font-semibold text-slate-900">📄 Documenti</h2></div>
+
+        {/* ── Archived Parcels Section ─────────────────────────────── */}
+        <div className="mb-10">
+          <h2 className="text-2xl font-semibold text-slate-900 mb-4">📦 Archivio Spedizioni</h2>
+          <p className="text-slate-600 text-sm mb-4">Spedizioni consegnate da più di 5 giorni — archiviate automaticamente</p>
+
+          <div className="card p-4 border border-slate-200 mb-4">
+            <div className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="text"
+                placeholder="Cerca per codice, destinatario, indirizzo..."
+                value={parcelSearch}
+                onChange={(e) => { setParcelSearch(e.target.value); setParcelPage(1); }}
+                className="flex-1 px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+              />
+              <select
+                value={parcelStatus}
+                onChange={(e) => { setParcelStatus(e.target.value); setParcelPage(1); }}
+                className="px-4 py-2 border border-slate-300 rounded-lg text-sm"
+              >
+                <option value="">Tutti gli stati</option>
+                <option value="DELIVERED">Consegnati</option>
+                <option value="RETURNED">Resi</option>
+                <option value="FAILED">Falliti</option>
+              </select>
+            </div>
+          </div>
+
+          {parcelLoading ? (
+            <div className="text-center py-8 text-slate-500">⏳ Caricamento...</div>
+          ) : archivedParcels.length === 0 ? (
+            <div className="text-center py-8 text-slate-400">Nessuna spedizione archiviata</div>
+          ) : (
+            <>
+              <div className="card overflow-x-auto border border-slate-200 mb-3">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-50 border-b">
+                    <tr>
+                      <th className="px-4 py-3 text-left font-semibold">Codice</th>
+                      <th className="px-4 py-3 text-left font-semibold">Destinatario</th>
+                      <th className="px-4 py-3 text-left font-semibold">Indirizzo</th>
+                      <th className="px-4 py-3 text-left font-semibold">Stato</th>
+                      <th className="px-4 py-3 text-left font-semibold">Consegnato</th>
+                      <th className="px-4 py-3 text-left font-semibold">Archiviato</th>
+                      <th className="px-4 py-3"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {archivedParcels.map((p) => (
+                      <tr key={p.id} className="hover:bg-slate-50">
+                        <td className="px-4 py-3 font-mono text-xs">{p.originalCode || p.code}</td>
+                        <td className="px-4 py-3 font-medium">{p.recipientName}</td>
+                        <td className="px-4 py-3 text-slate-600 text-xs">{p.recipientAddress}, {p.recipientCity}</td>
+                        <td className="px-4 py-3">
+                          <span className={`badge ${p.originalStatus === 'DELIVERED' ? 'badge-success' : p.originalStatus === 'FAILED' ? 'badge-error' : 'badge-warning'}`}>
+                            {p.originalStatus || p.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-600">
+                          {p.deliveredAt ? new Date(p.deliveredAt).toLocaleDateString('it-IT') : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-600">
+                          {p.archivedAt ? new Date(p.archivedAt).toLocaleDateString('it-IT') : new Date(p.createdAt).toLocaleDateString('it-IT')}
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            onClick={() => setSelectedParcel(selectedParcel?.id === p.id ? null : p)}
+                            className="text-blue-600 hover:text-blue-800 text-xs font-medium"
+                          >
+                            {selectedParcel?.id === p.id ? 'Chiudi' : 'Dettagli'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination */}
+              <div className="flex items-center justify-between text-sm text-slate-600">
+                <span>Totale: {parcelTotal} spedizioni archiviate</span>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setParcelPage((p) => Math.max(1, p - 1))}
+                    disabled={parcelPage <= 1}
+                    className="px-3 py-1 border border-slate-300 rounded-lg disabled:opacity-40"
+                  >
+                    ← Prec
+                  </button>
+                  <span className="px-3 py-1">Pag. {parcelPage}</span>
+                  <button
+                    onClick={() => setParcelPage((p) => p + 1)}
+                    disabled={archivedParcels.length < 20}
+                    className="px-3 py-1 border border-slate-300 rounded-lg disabled:opacity-40"
+                  >
+                    Succ →
+                  </button>
+                </div>
+              </div>
+
+              {/* Detail expand */}
+              {selectedParcel && (
+                <div className="mt-4 card p-6 border border-blue-200 bg-blue-50">
+                  <h3 className="font-bold text-slate-900 mb-3">Dettaglio: {selectedParcel.originalCode || selectedParcel.code}</h3>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                    <div><span className="text-slate-500">Mittente:</span><br />{selectedParcel.senderName}</div>
+                    <div><span className="text-slate-500">Tel. mittente:</span><br />{selectedParcel.senderPhone || '—'}</div>
+                    <div><span className="text-slate-500">Destinatario:</span><br />{selectedParcel.recipientName}</div>
+                    <div><span className="text-slate-500">Tel. dest.:</span><br />{selectedParcel.recipientPhone || '—'}</div>
+                    <div><span className="text-slate-500">Peso:</span><br />{selectedParcel.weight} kg</div>
+                    <div><span className="text-slate-500">Corriere:</span><br />{selectedParcel.corriere || '—'}</div>
+                    <div><span className="text-slate-500">Descrizione:</span><br />{selectedParcel.description || '—'}</div>
+                    <div><span className="text-slate-500">Note:</span><br />{selectedParcel.istruzioniSpeciali || '—'}</div>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* ── Documents Section (original) ─────────────────────────── */}
 
         {stats && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">

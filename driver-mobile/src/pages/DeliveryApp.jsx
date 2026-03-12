@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useParcels } from '../context/ParcelsContext';
 import { fetchAPI } from '../utils/api';
 import { initSocket, getSocket } from '../utils/socket';
+import QrScanner from '../components/QrScanner';
 
 const STATUS_LABELS = {
   PENDING:'In attesa', ASSIGNED:'Assegnato', PICKED_UP:'Ritirato',
@@ -73,24 +74,20 @@ export default function DeliveryApp() {
     };
   }, []);
 
-  const handleScanSubmit = (e) => {
-    e.preventDefault();
-    const code = scanInput.trim().toUpperCase();
-    if (!code) return;
-    const found = parcels.find(p => p.code === code || p.numeroTracking === code);
+  const handleScanResult = (code) => {
+    const found = parcels.find(p => p.code === code.toUpperCase() || p.numeroTracking === code.toUpperCase());
     if (found) {
       navigate(`/delivery/${found.id}`);
-      setScanMode(false); setScanInput(''); setScanError('');
+      setScanMode(false);
     } else {
+      // If not found, keep scanner open with error
       setScanError('❌ Codice non trovato');
-      setScanInput('');
       setTimeout(() => setScanError(''), 2000);
     }
   };
 
-  const handleVehicleScan = async (e) => {
-    e.preventDefault();
-    const plate = vehiclePlateInput.trim().toUpperCase();
+  const handleVehicleScanResult = async (plate) => {
+    plate = plate.trim().toUpperCase();
     if (!plate || !activeRoute) return;
     setVehicleAssigning(true); setVehicleScanError(''); setVehicleScanSuccess('');
     try {
@@ -102,12 +99,11 @@ export default function DeliveryApp() {
       if (!r.ok) throw new Error(data.error || 'Errore assegnazione veicolo');
       setVehicleScanSuccess(`✅ Veicolo ${data.vehicle?.plate || plate} preso in carico!`);
       setTimeout(() => {
-        setVehicleScanMode(false); setVehiclePlateInput(''); setVehicleScanSuccess('');
+        setVehicleScanMode(false); setVehicleScanSuccess('');
         fetchParcels();
       }, 1500);
     } catch (err) {
       setVehicleScanError(`❌ ${err.message}`);
-      setVehiclePlateInput('');
       setTimeout(() => setVehicleScanError(''), 3000);
     } finally {
       setVehicleAssigning(false);
@@ -128,61 +124,28 @@ export default function DeliveryApp() {
   return (
     <div className="min-h-screen bg-surface-2 pb-safe">
 
-      {/* ── QR Scan overlay ─────────────────────────────────────────── */}
+      {/* ── QR Scan overlay (real camera) ──────────────────────────── */}
       {scanMode && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur z-50 flex flex-col items-center justify-center px-6 gap-5">
-          <div className="text-5xl mb-1">📷</div>
-          <p className="text-white text-xl font-bold">Scansiona pacco</p>
-          <p className="text-slate-400 text-sm text-center">Digita il codice o scansiona il QR sull'etichetta</p>
-          <form onSubmit={handleScanSubmit} className="w-full max-w-sm flex flex-col gap-3">
-            <input
-              ref={scanRef}
-              type="text"
-              value={scanInput}
-              onChange={e => { setScanInput(e.target.value.toUpperCase()); setScanError(''); }}
-              placeholder="PKG-XXXXXX"
-              autoFocus
-              className="w-full bg-white border-2 border-primary text-slate-900 placeholder-slate-400 rounded-2xl px-4 py-4 text-center font-mono text-2xl tracking-widest focus:outline-none"
-            />
-            {scanError && <p className="text-center text-red-400 font-semibold animate-fade-in">{scanError}</p>}
-            <button type="submit" className="w-full py-4 bg-primary rounded-2xl text-white font-bold text-lg">
-              Apri pacco ↗
-            </button>
-          </form>
-          <button onClick={() => { setScanMode(false); setScanInput(''); setScanError(''); }} className="text-slate-400 underline text-sm mt-2">
-            Annulla
-          </button>
-        </div>
+        <QrScanner
+          title="Scansiona pacco"
+          subtitle="Inquadra il QR sull'etichetta o inserisci il codice"
+          placeholder="PKG-XXXXXX"
+          accentColor="bg-primary"
+          onResult={handleScanResult}
+          onClose={() => setScanMode(false)}
+        />
       )}
 
-      {/* ── Vehicle QR Scan overlay ─────────────────────────────────────── */}
+      {/* ── Vehicle QR Scan overlay (real camera) ───────────────────── */}
       {vehicleScanMode && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur z-50 flex flex-col items-center justify-center px-6 gap-5">
-          <div className="text-5xl mb-1">🚐</div>
-          <p className="text-white text-xl font-bold">Scansiona veicolo</p>
-          <p className="text-slate-400 text-sm text-center">Scansiona il QR sulla targa o digita la targa del furgone</p>
-          <form onSubmit={handleVehicleScan} className="w-full max-w-sm flex flex-col gap-3">
-            <input
-              ref={vehicleScanRef}
-              type="text"
-              value={vehiclePlateInput}
-              onChange={e => { setVehiclePlateInput(e.target.value.toUpperCase()); setVehicleScanError(''); }}
-              placeholder="AB 123 CD"
-              autoFocus
-              disabled={vehicleAssigning}
-              className="w-full bg-white border-2 border-amber-400 text-slate-900 placeholder-slate-400 rounded-2xl px-4 py-4 text-center font-mono text-2xl tracking-widest focus:outline-none"
-            />
-            {vehicleScanError && <p className="text-center text-red-400 font-semibold animate-fade-in">{vehicleScanError}</p>}
-            {vehicleScanSuccess && <p className="text-center text-green-400 font-semibold animate-fade-in">{vehicleScanSuccess}</p>}
-            <button type="submit" disabled={vehicleAssigning || !vehiclePlateInput.trim()}
-              className="w-full py-4 bg-amber-500 rounded-2xl text-white font-bold text-lg disabled:opacity-40">
-              {vehicleAssigning ? 'Assegnando...' : 'Prendi in carico veicolo'}
-            </button>
-          </form>
-          <button onClick={() => { setVehicleScanMode(false); setVehiclePlateInput(''); setVehicleScanError(''); }} className="text-slate-400 underline text-sm mt-2">
-            Annulla
-          </button>
-        </div>
+        <QrScanner
+          title="Scansiona veicolo"
+          subtitle="Inquadra il QR sulla targa o inserisci la targa del furgone"
+          placeholder="AB 123 CD"
+          accentColor="bg-amber-500"
+          onResult={handleVehicleScanResult}
+          onClose={() => setVehicleScanMode(false)}
+        />
       )}
 
       {/* ── Header ──────────────────────────────────────────────────── */}

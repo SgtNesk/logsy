@@ -1,7 +1,7 @@
 # Logsy — Runbook Operativo
 
 > Documento vivente unico — aggiornare ad ogni modifica infrastrutturale o funzionale.
-> Ultimo aggiornamento: 2026-03-01 • Schema v3.0 • Seed v3.0 • Gateway: Caddy 2
+> Ultimo aggiornamento: 2026-03-05 • Schema v3.0 • Seed v3.0 • Gateway: Caddy 2
 
 ---
 
@@ -17,8 +17,11 @@
 8. [Database — Schema & Modelli](#8-database--schema--modelli)
 9. [API Endpoints](#9-api-endpoints)
 10. [Utenti di test](#10-utenti-di-test-dal-seed)
-11. [Troubleshooting](#11-troubleshooting)
-12. [Sicurezza — Checklist](#12-sicurezza--checklist)
+11. [Scheduler & Servizi backend](#11-scheduler--servizi-backend-node-cron)
+12. [Frontend — Pagine e componenti](#12-frontend--pagine-e-componenti)
+13. [Troubleshooting](#13-troubleshooting)
+14. [Sicurezza — Checklist](#14-sicurezza--checklist)
+15. [Note di deploy](#15-note-di-deploy)
 
 ---
 
@@ -304,6 +307,9 @@ Tutti gli endpoint (tranne login/register/csrf-token) richiedono header:
 | GET | `/audit/stats` | Statistiche (totals, bySeverity, exported, expiring) |
 | POST | `/audit/export` | Esporta log non esportati (JSON) |
 | DELETE | `/audit/cleanup` | Pulizia log scaduti+esportati |
+| GET | `/audit/backups` | Lista file backup JSON giornalieri |
+| GET | `/audit/backups/:filename` | Download file backup JSON |
+| POST | `/audit/backups/generate` | Genera backup audit manuale |
 
 ### Reports
 | Metodo | Path | Descrizione |
@@ -311,22 +317,41 @@ Tutti gli endpoint (tranne login/register/csrf-token) richiedono header:
 | GET | `/reports/dashboard` | KPI dashboard |
 | GET | `/reports/backups` | Lista backup report (filtro: type) |
 | POST | `/reports/backups/generate` | Genera backup report (body: `{type: "daily"}`) |
+| DELETE | `/reports/backups/:id` | Elimina backup report |
 
 ### Notifications
 | Metodo | Path | Descrizione |
 |---|---|---|
-| GET | `/notifications` | Notifiche utente corrente |
+| GET | `/notifications` | Notifiche utente corrente (filtri: type, read) |
+| GET | `/notifications/count/unread` | Conteggio notifiche non lette |
 | PUT | `/notifications/:id/read` | Segna come letta |
 | PUT | `/notifications/:id/dismiss` | Archivia/nascondi notifica |
+| PUT | `/notifications/read/all` | Segna tutte come lette |
+| DELETE | `/notifications/:id` | Elimina notifica |
 | GET | `/notifications/rules` | Regole notifica (admin) |
 | POST | `/notifications/rules` | Crea regola |
 | PATCH | `/notifications/rules/:id` | Modifica regola |
 | DELETE | `/notifications/rules/:id` | Elimina regola |
+| POST | `/notifications/rules/:id/execute` | Esegui singola regola manualmente |
+| POST | `/notifications/rules/run-all` | Esegui tutte le regole attive |
+
+### Shipments (Spedizioni)
+| Metodo | Path | Descrizione |
+|---|---|---|
+| GET | `/shipments` | Lista spedizioni (filtri, paginazione) |
+| GET | `/shipments/:codice` | Dettaglio spedizione |
+| POST | `/shipments` | Crea spedizione |
+| PUT | `/shipments/:codice` | Aggiorna spedizione |
+| GET | `/shipments/export/csv` | Export CSV completo (42 colonne) |
+| GET | `/shipments/export/csv-simple` | Export CSV semplificato (15 colonne) |
+| GET | `/shipments/template/csv` | Template CSV (?schema=simple\|full) |
+| POST | `/shipments/import/csv` | Import CSV |
+| GET | `/shipments/:codice/qr` | QR code spedizione |
+| GET | `/shipments/:codice/label` | Etichetta spedizione |
 
 ### Altri endpoint
 | Gruppo | Path | Note |
 |---|---|---|
-| Shipments | `/shipments` | CRUD spedizioni + tracking |
 | Parcels | `/parcels` | CRUD pacchi |
 | Routes | `/routes` | CRUD percorsi |
 | Refuels | `/refuels` | Rifornimenti + statistiche |
@@ -371,7 +396,55 @@ sleep 20 && docker logs logsy_api --tail 30
 sed -i 's/RUN_SEED=true/RUN_SEED=false/' .env
 ```
 
-## 11. Troubleshooting
+## 11. Scheduler & Servizi backend (node-cron)
+
+I seguenti servizi partono automaticamente all'avvio del server (`index.js` → `httpServer.listen()`):
+
+| Servizio | File | Schedule | Descrizione |
+|---|---|---|---|
+| **Notification Rule Engine** | `services/notificationRuleEngine.js` | `0 8,18 * * *` (08:00, 18:00) | Valuta tutte le regole attive e invia notifiche. 6 trigger: DOCUMENT_EXPIRY, MAINTENANCE_DUE, CONTRACT_EXPIRY, PARCEL_DELAYED, VEHICLE_KM_THRESHOLD, FINE_UNPAID. Dedup 24h via cache in-memory. |
+| **Report Scheduler** | `services/reportScheduler.js` | Daily `0 1 * * *`, Weekly `0 2 * * 1`, Monthly `0 3 1 * *` | Genera backup aggregati (pacchi, carburante, manutenzione) e salva in `ReportBackup`. Upsert per tipo+periodo. |
+| **Audit Backup Scheduler** | `services/auditBackupScheduler.js` | `30 2 * * *` (02:30) | Esporta audit log del giorno in JSON sotto `/uploads/audit-backups/`. Pulizia automatica DB (log esportati >30g) e file vecchi >30g. |
+| **Archive Scheduler** | `services/archiveScheduler.js` | `0 2 * * *` (02:00) | Auto-archivia pacchi DELIVERED con `deliveredAt` > 5 giorni → `ArchivedParcel`. |
+
+### Dipendenze
+
+- `node-cron ^3.0.3` (auth-api)
+- `html5-qrcode ^2.3.8` (driver-mobile)
+
+---
+
+## 12. Frontend — Pagine e componenti
+
+### Admin (mini-logistics-app)
+
+| Route | Pagina | Descrizione |
+|---|---|---|
+| `/` | Home | Landing page |
+| `/dashboard` | Dashboard | KPI e grafici |
+| `/vehicles` | Vehicles | Lista veicoli + **"Nuovo Veicolo"** (VehicleFormModal) |
+| `/vehicles/:plate` | VehicleDetail | Dettaglio + **"Modifica veicolo"** (VehicleFormModal) + QR |
+| `/employees` | Employees | Lista dipendenti + **"Nuovo Dipendente"** (EmployeeFormModal) |
+| `/employees/:id` | EmployeeDetail | Dettaglio + **"Modifica dipendente"** (EmployeeFormModal) |
+| `/notifications` | **NotificationCenter** | Centro notifiche con filtri (lette/non lette/tipo), azioni (segna letta/archivia/elimina) |
+| `/notification-rules` | **NotificationRules** | CRUD regole + esecuzione manuale singola/tutte |
+| `/report` | Report | Grafici + **sezione backup** (genera daily/weekly/monthly, preview dati, elimina) |
+| `/audit` | AuditLog | Tabella audit + **sezione backup file** (lista, download, genera manuale) |
+| `/archivio` | Archivio | Flotta + documenti + **sezione pacchi archiviati** (ricerca, filtri, paginazione, dettaglio espandibile) |
+| `/scadenzario` | Scadenzario | Scadenze documenti + **link a Regole automatiche e Centro notifiche** |
+| `/shipments` | Shipments | Spedizioni + **export CSV semplificato** (15 colonne) + template |
+
+### Driver Mobile (driver-mobile)
+
+| Componente | Descrizione |
+|---|---|
+| **QrScanner** | Scansione QR reale via fotocamera (html5-qrcode) con fallback input manuale |
+| **BackHeader** | Header sticky con back button, titolo, sottotitolo, slot azione destra |
+| Animazioni CSS | `page-enter`, `page-exit`, `animate-fade-in` (index.css) |
+
+---
+
+## 13. Troubleshooting
 
 ### Container non parte
 ```bash
@@ -408,7 +481,7 @@ docker exec -it logsy_db psql -U logistics_user logistics -c \
 # Oppure: Reset completo (vedi sezione 6)
 ```
 
-## 12. Sicurezza — Checklist
+## 14. Sicurezza — Checklist
 
 - [x] `.env` in `.gitignore`
 - [x] Secrets rigenerati (non quelli del repo)
@@ -426,7 +499,7 @@ docker exec -it logsy_db psql -U logistics_user logistics -c \
 
 ---
 
-## 13. Note di deploy
+## 15. Note di deploy
 
 ### Workflow di deploy dal laptop
 

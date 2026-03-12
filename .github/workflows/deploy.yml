@@ -1,16 +1,18 @@
 # ─────────────────────────────────────────────────────────
-#  Logsy CI/CD Pipeline
-#  Trigger: push to master
-#  Steps: lint → build → deploy to Azure VM via SSH
+#  Logsy CI/CD Pipeline (DISABILITATO — deploy manuale via deploy.sh)
+#  Attivabile manualmente da GitHub → Actions → Run workflow
 # ─────────────────────────────────────────────────────────
 
-name: CI/CD Deploy
+name: CI/CD Deploy (manual)
 
 on:
-  push:
-    branches: [master]
-  pull_request:
-    branches: [master]
+  workflow_dispatch:
+    inputs:
+      skip_build_check:
+        description: 'Salta lint & build check'
+        required: false
+        default: 'false'
+        type: boolean
 
 env:
   NODE_VERSION: "18"

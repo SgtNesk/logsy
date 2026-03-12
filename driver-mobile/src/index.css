@@ -25,6 +25,30 @@
 @layer utilities {
   .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
   .pb-safe { padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
+
+  /* Page transition animation */
+  .page-enter {
+    animation: pageSlideIn 0.25s ease-out forwards;
+  }
+  .page-exit {
+    animation: pageSlideOut 0.2s ease-in forwards;
+  }
+}
+
+@keyframes pageSlideIn {
+  0% { opacity: 0; transform: translateX(40px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+@keyframes pageSlideOut {
+  0% { opacity: 1; transform: translateX(0); }
+  100% { opacity: 0; transform: translateX(-40px); }
+}
+@keyframes fade-in {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+.animate-fade-in {
+  animation: fade-in 0.3s ease-out forwards;
 }
 
 @media (max-width: 640px) {

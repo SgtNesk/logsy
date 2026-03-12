@@ -245,6 +245,68 @@ router.get('/export/csv', authenticateToken, async (req, res) => {
   }
 });
 
+// ─── CSV Schema semplificato (~15 colonne) ─────────────────────────────────────
+const CSV_SIMPLE_HEADERS = [
+  'descrizione', 'peso', 'quantita',
+  'mittente_nome', 'mittente_telefono', 'mittente_indirizzo', 'mittente_citta', 'mittente_cap',
+  'destinatario_nome', 'destinatario_telefono', 'destinatario_indirizzo', 'destinatario_citta', 'destinatario_cap',
+  'corriere', 'stato',
+];
+
+function parcelToSimpleCsvRow(p) {
+  return {
+    descrizione: p.description,
+    peso: p.weight,
+    quantita: p.quantity,
+    mittente_nome: p.senderName,
+    mittente_telefono: p.senderPhone,
+    mittente_indirizzo: p.senderAddress,
+    mittente_citta: p.senderCity,
+    mittente_cap: p.senderZip,
+    destinatario_nome: p.recipientName,
+    destinatario_telefono: p.recipientPhone,
+    destinatario_indirizzo: p.recipientAddress,
+    destinatario_citta: p.recipientCity,
+    destinatario_cap: p.recipientZip,
+    corriere: p.corriere || 'LOGSY',
+    stato: p.status,
+  };
+}
+
+// GET /api/shipments/export/csv-simple — Export CSV semplificato
+router.get('/export/csv-simple', authenticateToken, async (req, res) => {
+  try {
+    const parcels = await prisma.parcel.findMany({
+      where: { status: { not: undefined } },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const rows = parcels.map(parcelToSimpleCsvRow);
+    const csv = stringify(rows, { header: true, columns: CSV_SIMPLE_HEADERS });
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="spedizioni-semplice-${new Date().toISOString().split('T')[0]}.csv"`);
+    res.send('\uFEFF' + csv);
+  } catch (err) {
+    res.status(500).json({ error: 'Errore export CSV semplificato' });
+  }
+});
+
+// GET /api/shipments/template/csv — Template CSV vuoto (semplificato)
+router.get('/template/csv', authenticateToken, async (req, res) => {
+  try {
+    const { schema = 'simple' } = req.query;
+    const headers = schema === 'full' ? CSV_HEADERS : CSV_SIMPLE_HEADERS;
+    const csv = stringify([], { header: true, columns: headers });
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="template-spedizioni-${schema}.csv"`);
+    res.send('\uFEFF' + csv);
+  } catch (err) {
+    res.status(500).json({ error: 'Errore generazione template' });
+  }
+});
+
 // ─── POST /api/shipments/import/csv ───────────────────────────────────────────
 router.post('/import/csv', authenticateToken, csrfProtection, async (req, res) => {
   if (!req.headers['content-type']?.includes('text/csv') &&

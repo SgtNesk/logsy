@@ -33,6 +33,12 @@ const shipmentsRoutes = require('./routes/shipments');
 const webhooksRoutes = require('./routes/webhooks');
 const trackingRoutes = require('./routes/tracking');
 
+// ── Scheduler services ──
+const { startRuleEngine } = require('./services/notificationRuleEngine');
+const { startReportScheduler } = require('./services/reportScheduler');
+const { startAuditBackupScheduler } = require('./services/auditBackupScheduler');
+const { startArchiveScheduler } = require('./services/archiveScheduler');
+
 const app = express();
 const httpServer = createServer(app);
 const prisma = require('./lib/prisma');
@@ -310,6 +316,12 @@ io.on('connection', (socket) => {
     await initRedis();
     httpServer.listen(PORT, () => {
       logger.info(`Server listening on port ${PORT}`);
+
+      // Start all cron-based schedulers
+      startRuleEngine();
+      startReportScheduler();
+      startAuditBackupScheduler();
+      startArchiveScheduler();
     });
   } catch (err) {
     logger.error('Failed to start server:', { error: err.message });

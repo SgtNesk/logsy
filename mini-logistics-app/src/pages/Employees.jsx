@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Layout from "../components/Layout";
+import EmployeeFormModal from "../components/EmployeeFormModal";
 
 import { API_URL } from "../utils/api";
 
@@ -22,6 +23,7 @@ export default function Employees() {
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [viewMode, setViewMode] = useState(() => localStorage.getItem('employees_view') || 'grid');
+  const [showCreate, setShowCreate] = useState(false);
 
   const fetchEmployees = async () => {
     try {
@@ -83,7 +85,17 @@ export default function Employees() {
           <p className="text-slate-600 mt-2">
             Visualizza e gestisci tutti i dipendenti
           </p>
+          <button onClick={() => setShowCreate(true)} className="btn-primary mt-3 inline-flex items-center gap-2">
+            ➕ Nuovo Dipendente
+          </button>
         </div>
+
+        {showCreate && (
+          <EmployeeFormModal
+            onClose={() => setShowCreate(false)}
+            onSaved={() => { setShowCreate(false); fetchEmployees(); }}
+          />
+        )}
 
         {/* Filtri */}
         <div className="card p-6 border border-slate-200 mb-8">
