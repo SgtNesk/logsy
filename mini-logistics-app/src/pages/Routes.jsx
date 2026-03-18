@@ -16,11 +16,25 @@ export default function Routes() {
   const [editingRoute, setEditingRoute] = useState(null);
   const [editForm, setEditForm] = useState({ origin: "", destination: "", status: "planned" });
 
+  // Filters
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [sortBy, setSortBy] = useState("departure_time");
+  const [sortOrder, setSortOrder] = useState("desc");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+
   const loadRoutes = async () => {
     try {
       setLoading(true);
-      const data = await fetchRoutes();
-      setRoutes(Array.isArray(data) ? data : []);
+      const result = await fetchRoutes({
+        search, status: statusFilter, sortBy, sortOrder, page, limit: 20,
+      });
+      const data = Array.isArray(result) ? result : (result.data ?? []);
+      setRoutes(data);
+      setTotalPages(result.total ? Math.ceil(result.total / 20) : 1);
+      setTotalCount(result.total || data.length);
     } catch (err) {
       console.error("Errore fetch rotte:", err);
       setError("Errore nel recupero delle rotte.");
@@ -87,15 +101,66 @@ export default function Routes() {
   };
 
   useEffect(() => {
-    loadRoutes();
+    setPage(1);
+  }, [search, statusFilter, sortBy, sortOrder]);
+
+  useEffect(() => {
+    const timer = setTimeout(loadRoutes, 300);
+    return () => clearTimeout(timer);
+  }, [search, statusFilter, sortBy, sortOrder, page]);
+
+  useEffect(() => {
     loadDrivers();
   }, []);
 
   return (
     <Layout>
-      <h2 className="text-2xl font-bold mb-4">🚚 Gestione Rotte</h2>
+      <div className="mb-6">
+        <h2 className="text-2xl font-bold text-slate-900">🚚 Gestione Rotte</h2>
+        <p className="text-sm text-slate-500 mt-1">{totalCount} rotte totali</p>
+      </div>
 
-      {error && <p className="text-red-600">{error}</p>}
+      {error && <p className="text-red-600 mb-4">{error}</p>}
+
+      {/* Filter bar */}
+      <div className="card p-4 border border-slate-200 mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <input
+            type="text"
+            placeholder="Cerca nome, origine, destinazione..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+          />
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+          >
+            <option value="">Tutti gli stati</option>
+            <option value="planned">🟡 Planned</option>
+            <option value="assigned">🟣 Assigned</option>
+            <option value="in_transit">🔵 In Transit</option>
+            <option value="completed">🟢 Completed</option>
+            <option value="cancelled">⚫ Cancelled</option>
+          </select>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            className="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+          >
+            <option value="departure_time">Ordina per data</option>
+            <option value="name">Ordina per nome</option>
+            <option value="status">Ordina per stato</option>
+          </select>
+          <button
+            onClick={() => setSortOrder((o) => (o === "asc" ? "desc" : "asc"))}
+            className="px-3 py-2 border border-slate-300 rounded-lg text-sm hover:bg-slate-50 transition"
+          >
+            {sortOrder === "asc" ? "↑ Crescente" : "↓ Decrescente"}
+          </button>
+        </div>
+      </div>
 
       {loading ? (
         <p>Caricamento...</p>
@@ -186,6 +251,31 @@ export default function Routes() {
             ))}
           </tbody>
         </table>
+      )}
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between mt-4 px-2">
+          <span className="text-sm text-slate-500">
+            Pagina {page} di {totalPages}
+          </span>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1}
+              className="px-4 py-2 text-sm font-medium border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              ← Precedente
+            </button>
+            <button
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={page >= totalPages}
+              className="px-4 py-2 text-sm font-medium border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Successiva →
+            </button>
+          </div>
+        </div>
       )}
 
       {selectedRouteId && (

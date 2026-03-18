@@ -7,6 +7,9 @@ export default function Refuels() {
   const [vehicles, setVehicles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [vehicleFilter, setVehicleFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [selected, setSelected] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [editingRefuel, setEditingRefuel] = useState(null);
   const [formData, setFormData] = useState({
@@ -20,14 +23,18 @@ export default function Refuels() {
 
   const fetchRefuels = async () => {
     try {
-      const params = vehicleFilter ? `?vehicleId=${vehicleFilter}` : "";
-      const response = await fetch(`${API_URL}/api/refuels${params}`, {
+      const params = new URLSearchParams();
+      if (vehicleFilter) params.append("vehicleId", vehicleFilter);
+      if (dateFrom) params.append("dateFrom", dateFrom);
+      if (dateTo) params.append("dateTo", dateTo);
+      const response = await fetch(`${API_URL}/api/refuels?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
 
       if (!response.ok) throw new Error("Errore fetch rifornimenti");
       const data = await response.json();
       setRefuels(data.data || []);
+      setSelected([]);
     } catch (err) {
       console.error("Errore:", err);
     } finally {
@@ -55,7 +62,31 @@ export default function Refuels() {
 
   useEffect(() => {
     fetchRefuels();
-  }, [vehicleFilter]);
+  }, [vehicleFilter, dateFrom, dateTo]);
+
+  const handleExportCSV = () => {
+    const items = selected.length > 0 ? refuels.filter((r) => selected.includes(r.id)) : refuels;
+    if (items.length === 0) return alert("Nessun dato da esportare");
+    const headers = ["Data", "Veicolo", "Litri", "Costo", "€/L"];
+    const rows = items.map((r) => [
+      new Date(r.date).toLocaleDateString("it-IT"),
+      r.vehicle?.plate || "",
+      r.liters,
+      r.cost.toFixed(2),
+      (r.cost / r.liters).toFixed(3),
+    ]);
+    const csv = [headers, ...rows].map((r) => r.join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `rifornimenti_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const toggleSelect = (id) => setSelected((p) => p.includes(id) ? p.filter((x) => x !== id) : [...p, id]);
+  const toggleSelectAll = () => setSelected((p) => p.length === refuels.length ? [] : refuels.map((r) => r.id));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -156,7 +187,7 @@ export default function Refuels() {
 
         {/* Filters & Actions */}
         <div className="card p-6 border border-slate-200 mb-6">
-          <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
             <select
               value={vehicleFilter}
               onChange={(e) => setVehicleFilter(e.target.value)}
@@ -169,6 +200,17 @@ export default function Refuels() {
                 </option>
               ))}
             </select>
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">Da</label>
+              <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">A</label>
+              <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+            </div>
+            <button onClick={handleExportCSV} className="px-4 py-2 border border-slate-300 rounded-lg text-sm hover:bg-slate-50 transition">
+              📥 Esporta CSV {selected.length > 0 && `(${selected.length})`}
+            </button>
 
             <button
               onClick={() => setShowModal(true)}
@@ -187,6 +229,7 @@ export default function Refuels() {
             <table className="table w-full">
               <thead>
                 <tr>
+                  <th><input type="checkbox" className="checkbox checkbox-sm" checked={selected.length === refuels.length && refuels.length > 0} onChange={toggleSelectAll} /></th>
                   <th>Data</th>
                   <th>Veicolo</th>
                   <th>Litri</th>
@@ -204,7 +247,8 @@ export default function Refuels() {
                   </tr>
                 ) : (
                   refuels.map((refuel) => (
-                    <tr key={refuel.id}>
+                    <tr key={refuel.id} className={selected.includes(refuel.id) ? "bg-blue-50" : ""}>
+                      <td><input type="checkbox" className="checkbox checkbox-sm" checked={selected.includes(refuel.id)} onChange={() => toggleSelect(refuel.id)} /></td>
                       <td>{new Date(refuel.date).toLocaleDateString('it-IT')}</td>
                       <td>
                         <div className="font-medium">{refuel.vehicle.plate}</div>

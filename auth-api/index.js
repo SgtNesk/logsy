@@ -32,6 +32,7 @@ const docExpiryRoutes = require('./routes/docExpiry');
 const shipmentsRoutes = require('./routes/shipments');
 const webhooksRoutes = require('./routes/webhooks');
 const trackingRoutes = require('./routes/tracking');
+const settingsRoutes = require('./routes/settings');
 
 // ── Scheduler services ──
 const { startRuleEngine } = require('./services/notificationRuleEngine');
@@ -151,6 +152,7 @@ app.use('/api/audit', rateLimiters.api, auditRoutes);
 app.use('/api/doc-expiry', rateLimiters.api, docExpiryRoutes);
 app.use('/api/shipments', rateLimiters.api, shipmentsRoutes);
 app.use('/api/webhooks', rateLimiters.api, webhooksRoutes);
+app.use('/api/settings', rateLimiters.api, settingsRoutes);
 app.use('/tracking', rateLimiters.tracking, trackingRoutes); // pubblico, con rate limit anti-enumerazione
 
 // Static files — require authentication (downloads go through /api/*-docs/download routes)
@@ -182,31 +184,49 @@ app.get('/api/me', authenticateToken, async (req, res) => {
 // Parcels reach drivers through: Parcel → Waybill → Route → driver
 app.get('/api/my-deliveries', authenticateToken, async (req, res) => {
   try {
-    const parcels = await prisma.parcel.findMany({
-      where: {
-        waybill: {
-          route: {
-            driverId: req.user.id
-          }
-        }
-      },
-      include: {
-        waybill: {
-          include: {
-            route: {
-              include: {
-                vehicle: { select: { plate: true, model: true } }
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 50));
+    const skip = (page - 1) * limit;
+
+    // Filter by status if requested (e.g. active=true shows only non-delivered)
+    const { status, active } = req.query;
+    const where = {
+      waybill: { route: { driverId: req.user.id } }
+    };
+    if (status) {
+      where.status = status;
+    } else if (active === 'true') {
+      where.status = { notIn: ['DELIVERED', 'ARCHIVED', 'RETURNED', 'FAILED'] };
+    }
+
+    const [parcels, total] = await prisma.$transaction([
+      prisma.parcel.findMany({
+        where,
+        include: {
+          waybill: {
+            include: {
+              route: {
+                include: {
+                  vehicle: { select: { plate: true, model: true } }
+                }
               }
             }
           }
-        }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
+        },
+        orderBy: [{ status: 'asc' }, { routeOrder: 'asc' }, { createdAt: 'desc' }],
+        skip,
+        take: limit,
+      }),
+      prisma.parcel.count({ where }),
+    ]);
 
     res.json({
       success: true,
       count: parcels.length,
+      total,
+      page,
+      limit,
+      pages: Math.ceil(total / limit),
       parcels: parcels.map(p => ({
         id: p.id,
         code: p.code,
@@ -231,9 +251,38 @@ app.get('/api/my-deliveries', authenticateToken, async (req, res) => {
   }
 });
 
-// Health check
-app.get('/health', (req, res) => {
-  res.json({ status: 'ok' });
+// Health check — verifica DB + Redis + Email
+app.get('/health', async (req, res) => {
+  const checks = { api: 'ok', db: 'ok', redis: 'ok', email: 'not configured' };
+  let status = 200;
+
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+  } catch {
+    checks.db = 'error';
+    status = 503;
+  }
+
+  try {
+    const { getRedisClient } = require('./middleware/cache');
+    const client = getRedisClient();
+    if (client) {
+      await client.ping();
+    } else {
+      checks.redis = 'not configured';
+    }
+  } catch {
+    checks.redis = 'error';
+    status = 503;
+  }
+
+  try {
+    const { isSmtpConfigured } = require('./services/emailService');
+    checks.email = isSmtpConfigured() ? 'configured' : 'not configured';
+  } catch {}
+
+  checks.status = status === 200 ? 'healthy' : 'degraded';
+  res.status(status).json(checks);
 });
 
 // Global error handler

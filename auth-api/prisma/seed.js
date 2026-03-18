@@ -133,9 +133,12 @@ function generateEmployeeMetrics(role) {
 //                     MAIN SEED
 // ═══════════════════════════════════════════════════════
 async function main() {
+  const SEED_MODE = process.env.RUN_SEED || 'true'; // 'true' = full, 'minimal' = roles + admin only
+
   console.log('');
   console.log('╔═══════════════════════════════════════╗');
-  console.log('║   🌱 LOGSY — Database Seed v2.0      ║');
+  console.log(`║   🌱 LOGSY — Database Seed v2.0      ║`);
+  console.log(`║   Mode: ${SEED_MODE.padEnd(29)}║`);
   console.log('╚═══════════════════════════════════════╝');
   console.log('');
 
@@ -208,6 +211,24 @@ async function main() {
   }
 
   console.log('✅ Ruoli e permessi configurati (Admin: all, Dispatcher: 10, Driver: 5)');
+
+  // ─── MINIMAL MODE: solo admin bootstrap ───
+  if (SEED_MODE === 'minimal') {
+    const adminPwd = await bcrypt.hash('Admin@Logsy2025!', 12);
+    await prisma.user.upsert({
+      where: { email: 'admin@logsy.it' },
+      update: {},
+      create: {
+        name: 'Admin', surname: 'Logsy', email: 'admin@logsy.it',
+        password: adminPwd, roleId: admin.id, phone: '+39 0000000000',
+        department: 'Direzione', position: 'Amministratore',
+      },
+    });
+    console.log('✅ Utente admin creato: admin@logsy.it / Admin@Logsy2025!');
+    console.log('');
+    console.log('🎉 Seed minimale completato — piattaforma pronta per l\'uso.');
+    return;
+  }
 
   // ──────────────────────────────────────
   //  2. USERS

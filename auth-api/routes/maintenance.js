@@ -13,10 +13,21 @@ const DEFAULT_PAGE_SIZE = 100;
 // 📋 GET /api/maintenance - Lista tutte le manutenzioni (paginazione + filtro veicolo)
 router.get('/', authenticateToken, async (req, res) => {
   try {
-    const { vehicleId } = req.query;
+    const { vehicleId, dateFrom, dateTo, sortBy, sortOrder } = req.query;
     const page = Math.max(parseInt(req.query.page || '1', 10), 1);
     const limit = Math.min(Math.max(parseInt(req.query.limit || `${DEFAULT_PAGE_SIZE}`, 10), 1), MAX_PAGE_SIZE);
-    const where = vehicleId ? { vehicleId: parseInt(vehicleId) } : {};
+    const where = {};
+    if (vehicleId) where.vehicleId = parseInt(vehicleId);
+    if (dateFrom || dateTo) {
+      where.date = {};
+      if (dateFrom) where.date.gte = new Date(dateFrom);
+      if (dateTo) where.date.lte = new Date(dateTo + 'T23:59:59.999Z');
+    }
+
+    const allowedSort = ['date', 'cost', 'type'];
+    const orderBy = allowedSort.includes(sortBy)
+      ? { [sortBy]: sortOrder === 'asc' ? 'asc' : 'desc' }
+      : { date: 'desc' };
 
     const [total, maintenances] = await prisma.$transaction([
       prisma.maintenance.count({ where }),
@@ -27,7 +38,7 @@ router.get('/', authenticateToken, async (req, res) => {
             select: { id: true, plate: true, model: true }
           }
         },
-        orderBy: { date: 'desc' },
+        orderBy,
         skip: (page - 1) * limit,
         take: limit,
       }),

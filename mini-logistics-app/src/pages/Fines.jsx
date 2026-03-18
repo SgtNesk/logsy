@@ -8,6 +8,9 @@ export default function Fines() {
   const [loading, setLoading] = useState(true);
   const [vehicleFilter, setVehicleFilter] = useState("");
   const [paidFilter, setPaidFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [selected, setSelected] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [editingFine, setEditingFine] = useState(null);
   const [formData, setFormData] = useState({
@@ -25,6 +28,8 @@ export default function Fines() {
       const params = new URLSearchParams();
       if (vehicleFilter) params.append('vehicleId', vehicleFilter);
       if (paidFilter !== "") params.append('paid', paidFilter);
+      if (dateFrom) params.append('dateFrom', dateFrom);
+      if (dateTo) params.append('dateTo', dateTo);
       
       const response = await fetch(`${API_URL}/api/fines?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -33,6 +38,7 @@ export default function Fines() {
       if (!response.ok) throw new Error("Errore fetch multe");
       const data = await response.json();
       setFines(data.data || []);
+      setSelected([]);
     } catch (err) {
       console.error("Errore:", err);
     } finally {
@@ -60,7 +66,50 @@ export default function Fines() {
 
   useEffect(() => {
     fetchFines();
-  }, [vehicleFilter, paidFilter]);
+  }, [vehicleFilter, paidFilter, dateFrom, dateTo]);
+
+  const handleExportCSV = () => {
+    const items = selected.length > 0 ? fines.filter((f) => selected.includes(f.id)) : fines;
+    if (items.length === 0) return alert("Nessun dato da esportare");
+    const headers = ["Data", "Veicolo", "Motivo", "Importo", "Pagata"];
+    const rows = items.map((f) => [
+      new Date(f.date).toLocaleDateString("it-IT"),
+      f.vehicle?.plate || "",
+      `"${(f.reason || "").replace(/"/g, '""')}"`,
+      (f.amount || 0).toFixed(2),
+      f.paid ? "Si" : "No",
+    ]);
+    const csv = [headers, ...rows].map((r) => r.join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `multe_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const toggleSelect = (id) => setSelected((p) => p.includes(id) ? p.filter((x) => x !== id) : [...p, id]);
+  const toggleSelectAll = () => setSelected((p) => p.length === fines.length ? [] : fines.map((f) => f.id));
+
+  const handleDownloadPDF = async (fineId) => {
+    try {
+      const token = localStorage.getItem("token");
+      const resp = await fetch(`${API_URL}/fines/${fineId}/letter`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!resp.ok) throw new Error("Errore generazione PDF");
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `multa_${fineId}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert(err.message);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -190,31 +239,40 @@ export default function Fines() {
 
         {/* Filters & Actions */}
         <div className="card p-6 border border-slate-200 mb-6">
-          <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
-            <div className="flex gap-4">
-              <select
-                value={vehicleFilter}
-                onChange={(e) => setVehicleFilter(e.target.value)}
-                className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-              >
-                <option value="">Tutti i veicoli</option>
-                {vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.plate} - {v.model}
-                  </option>
-                ))}
-              </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+            <select
+              value={vehicleFilter}
+              onChange={(e) => setVehicleFilter(e.target.value)}
+              className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+            >
+              <option value="">Tutti i veicoli</option>
+              {vehicles.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.plate} - {v.model}
+                </option>
+              ))}
+            </select>
 
-              <select
-                value={paidFilter}
-                onChange={(e) => setPaidFilter(e.target.value)}
-                className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-              >
-                <option value="">Tutte</option>
-                <option value="false">Non pagate</option>
-                <option value="true">Pagate</option>
-              </select>
+            <select
+              value={paidFilter}
+              onChange={(e) => setPaidFilter(e.target.value)}
+              className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+            >
+              <option value="">Tutte</option>
+              <option value="false">Non pagate</option>
+              <option value="true">Pagate</option>
+            </select>
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">Da</label>
+              <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
             </div>
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">A</label>
+              <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+            </div>
+            <button onClick={handleExportCSV} className="px-4 py-2 border border-slate-300 rounded-lg text-sm hover:bg-slate-50 transition">
+              📥 Esporta CSV {selected.length > 0 && `(${selected.length})`}
+            </button>
 
             <button
               onClick={() => setShowModal(true)}
@@ -233,6 +291,7 @@ export default function Fines() {
             <table className="table w-full">
               <thead>
                 <tr>
+                  <th><input type="checkbox" className="checkbox checkbox-sm" checked={selected.length === fines.length && fines.length > 0} onChange={toggleSelectAll} /></th>
                   <th>Data</th>
                   <th>Veicolo</th>
                   <th>Motivo</th>
@@ -244,13 +303,14 @@ export default function Fines() {
               <tbody>
                 {fines.length === 0 ? (
                   <tr>
-                    <td colSpan="6" className="text-center py-8 text-slate-500">
+                    <td colSpan="8" className="text-center py-8 text-slate-500">
                       Nessuna multa trovata
                     </td>
                   </tr>
                 ) : (
                   fines.map((fine) => (
-                    <tr key={fine.id}>
+                    <tr key={fine.id} className={selected.includes(fine.id) ? "bg-blue-50" : ""}>
+                      <td><input type="checkbox" className="checkbox checkbox-sm" checked={selected.includes(fine.id)} onChange={() => toggleSelect(fine.id)} /></td>
                       <td>{new Date(fine.date).toLocaleDateString('it-IT')}</td>
                       <td>
                         <div className="font-medium">{fine.vehicle.plate}</div>
@@ -271,6 +331,13 @@ export default function Fines() {
                         </button>
                       </td>
                       <td className="flex gap-2">
+                        <button
+                          onClick={() => handleDownloadPDF(fine.id)}
+                          className="btn btn-sm btn-ghost"
+                          title="Genera comunicazione PDF"
+                        >
+                          📄
+                        </button>
                         <button
                           onClick={() => openEditModal(fine)}
                           className="btn btn-sm btn-primary"

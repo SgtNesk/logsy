@@ -308,6 +308,25 @@ router.get("/", authenticateToken, async (req, res) => {
     if (req.query.driverId) where.driverId = parseInt(req.query.driverId);
     if (req.query.vehicleId) where.vehicleId = parseInt(req.query.vehicleId);
 
+    // Search by name, origin, destination, or driver name
+    if (req.query.search) {
+      const s = req.query.search.trim();
+      where.OR = [
+        { name: { contains: s, mode: 'insensitive' } },
+        { origin: { contains: s, mode: 'insensitive' } },
+        { destination: { contains: s, mode: 'insensitive' } },
+        { driver: { name: { contains: s, mode: 'insensitive' } } },
+      ];
+    }
+
+    // Sort
+    const sortField = req.query.sortBy || 'departure_time';
+    const sortOrder = req.query.sortOrder === 'asc' ? 'asc' : 'desc';
+    const allowedSortFields = ['departure_time', 'name', 'status', 'createdAt'];
+    const orderBy = allowedSortFields.includes(sortField)
+      ? { [sortField]: sortOrder }
+      : { departure_time: 'desc' };
+
     const [total, routes] = await prisma.$transaction([
       prisma.route.count({ where }),
       prisma.route.findMany({
@@ -321,7 +340,7 @@ router.get("/", authenticateToken, async (req, res) => {
             }
           }
         },
-        orderBy: { departure_time: "desc" },
+        orderBy,
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -581,6 +600,83 @@ router.post("/:id/optimize-order", authenticateToken, requireAdmin, csrfProtecti
   } catch (err) {
     logger.error("Errore ottimizzazione ordine rotta", { error: err.message, stack: err.stack, routeId });
     res.status(500).json({ error: "Errore durante l'ottimizzazione: " + err.message });
+  }
+});
+
+// 📦 POST /api/routes/:id/parcels - Aggiungi pacchi a una rotta esistente
+router.post("/:id/parcels", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
+  try {
+    const routeId = parseInt(req.params.id);
+    const { parcelIds } = req.body;
+
+    if (!Array.isArray(parcelIds) || parcelIds.length === 0) {
+      return res.status(400).json({ error: "Fornire almeno un parcelId" });
+    }
+
+    const route = await prisma.route.findUnique({
+      where: { id: routeId },
+      include: { waybills: true },
+    });
+    if (!route) return res.status(404).json({ error: "Rotta non trovata" });
+    if (!['planned', 'assigned'].includes(route.status)) {
+      return res.status(400).json({ error: "Puoi aggiungere pacchi solo a rotte in stato planned o assigned" });
+    }
+
+    // Use existing waybill or create one
+    let waybill = route.waybills[0];
+    if (!waybill) {
+      waybill = await prisma.waybill.create({
+        data: {
+          code: `WBL-${routeId}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
+          userId: req.user.id,
+          routeId,
+        },
+      });
+    }
+
+    const ids = parcelIds.map((id) => parseInt(id));
+    const updated = await prisma.parcel.updateMany({
+      where: { id: { in: ids }, waybillId: null },
+      data: { waybillId: waybill.id, status: "ASSIGNED" },
+    });
+
+    res.json({ success: true, assigned: updated.count });
+  } catch (err) {
+    logger.error("Errore aggiunta pacchi a rotta", { error: err.message, stack: err.stack });
+    res.status(500).json({ error: "Errore aggiunta pacchi" });
+  }
+});
+
+// 🗑️ DELETE /api/routes/:id/parcels/:parcelId - Rimuovi un pacco da una rotta
+router.delete("/:id/parcels/:parcelId", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
+  try {
+    const routeId = parseInt(req.params.id);
+    const parcelId = parseInt(req.params.parcelId);
+
+    const route = await prisma.route.findUnique({
+      where: { id: routeId },
+      include: { waybills: true },
+    });
+    if (!route) return res.status(404).json({ error: "Rotta non trovata" });
+    if (!['planned', 'assigned'].includes(route.status)) {
+      return res.status(400).json({ error: "Puoi rimuovere pacchi solo da rotte in stato planned o assigned" });
+    }
+
+    const waybillIds = route.waybills.map((w) => w.id);
+    const parcel = await prisma.parcel.findFirst({
+      where: { id: parcelId, waybillId: { in: waybillIds } },
+    });
+    if (!parcel) return res.status(404).json({ error: "Pacco non trovato in questa rotta" });
+
+    await prisma.parcel.update({
+      where: { id: parcelId },
+      data: { waybillId: null, status: "REGISTERED" },
+    });
+
+    res.json({ success: true });
+  } catch (err) {
+    logger.error("Errore rimozione pacco da rotta", { error: err.message, stack: err.stack });
+    res.status(500).json({ error: "Errore rimozione pacco" });
   }
 });
 

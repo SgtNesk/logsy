@@ -70,7 +70,9 @@ export const fetchWithAuth = async (endpoint, options = {}) => {
   if (response.status === 401) {
     localStorage.removeItem('token');
     localStorage.removeItem('userRole');
-    window.location.href = '/login';
+    // Dispatch a custom event so the UI can show a session-expired modal
+    // instead of silently redirecting and losing unsaved work.
+    window.dispatchEvent(new CustomEvent('session-expired'));
     throw new Error('Unauthorized');
   }
   

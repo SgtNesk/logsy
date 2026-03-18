@@ -24,6 +24,9 @@ export default function Employees() {
   const [statusFilter, setStatusFilter] = useState("");
   const [viewMode, setViewMode] = useState(() => localStorage.getItem('employees_view') || 'grid');
   const [showCreate, setShowCreate] = useState(false);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
 
   const fetchEmployees = async () => {
     try {
@@ -32,6 +35,8 @@ export default function Employees() {
       if (search) params.append("search", search);
       if (roleFilter) params.append("role", roleFilter);
       if (statusFilter) params.append("status", statusFilter);
+      params.append("page", page);
+      params.append("limit", "50");
 
       const response = await fetch(`${API_URL}/api/employees?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -39,7 +44,9 @@ export default function Employees() {
 
       if (!response.ok) throw new Error("Errore fetch dipendenti");
       const data = await response.json();
-      setEmployees(data);
+      setEmployees(data.data || data);
+      setTotalPages(data.pages || 1);
+      setTotalCount(data.total || (data.data || data).length);
     } catch (err) {
       console.error("❌ Errore:", err);
     } finally {
@@ -48,10 +55,14 @@ export default function Employees() {
   };
 
   useEffect(() => {
+    setPage(1);
+  }, [search, roleFilter, statusFilter]);
+
+  useEffect(() => {
     setLoading(true);
     const timer = setTimeout(fetchEmployees, 300);
     return () => clearTimeout(timer);
-  }, [search, roleFilter, statusFilter]);
+  }, [search, roleFilter, statusFilter, page]);
 
   const handleExportCSV = () => {
     if (employees.length === 0) {
@@ -274,6 +285,31 @@ export default function Employees() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between mt-6 px-2">
+            <span className="text-sm text-slate-500">
+              Pagina {page} di {totalPages} — {totalCount} dipendenti totali
+            </span>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setPage(p => Math.max(1, p - 1))}
+                disabled={page <= 1}
+                className="px-4 py-2 text-sm font-medium border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                ← Precedente
+              </button>
+              <button
+                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+                className="px-4 py-2 text-sm font-medium border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Successiva →
+              </button>
+            </div>
           </div>
         )}
       </div>

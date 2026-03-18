@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import RequireAuth from './components/RequireAuth';
 import ErrorBoundary from './components/ErrorBoundary';
 import { SidebarProvider } from './context/SidebarContext';
@@ -34,12 +34,18 @@ import TrackingPage from './pages/TrackingPage';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import Security from './pages/Security';
+import Settings from './pages/Settings';
 
 function App() {
+  const [sessionExpired, setSessionExpired] = useState(false);
+
   // Fetch CSRF token and initialize Socket.io on app load
   useEffect(() => {
     fetchCSRFToken();
     initSocket();
+
+    const onSessionExpired = () => setSessionExpired(true);
+    window.addEventListener('session-expired', onSessionExpired);
 
     const onParcelStatusChanged = () => {
       // event relay hook reserved for future cross-page sync
@@ -47,12 +53,31 @@ function App() {
     document.addEventListener('parcelStatusChanged', onParcelStatusChanged);
 
     return () => {
+      window.removeEventListener('session-expired', onSessionExpired);
       document.removeEventListener('parcelStatusChanged', onParcelStatusChanged);
     };
   }, []);
 
   return (
     <ErrorBoundary>
+    <>
+    {sessionExpired && (
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60">
+        <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-sm w-full mx-4 text-center">
+          <div className="text-4xl mb-4">⏱️</div>
+          <h2 className="text-xl font-bold text-slate-900 mb-2">Sessione scaduta</h2>
+          <p className="text-slate-600 mb-6">
+            La tua sessione è scaduta dopo 8 ore di inattività. Effettua di nuovo il login per continuare.
+          </p>
+          <button
+            onClick={() => { setSessionExpired(false); window.location.href = '/login'; }}
+            className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition-colors"
+          >
+            Vai al Login
+          </button>
+        </div>
+      </div>
+    )}
     <Router>
       <SidebarProvider>
         <Routes>
@@ -61,8 +86,8 @@ function App() {
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
 
-          {/* Protected routes */}
-          <Route element={<RequireAuth />}>
+          {/* Protected routes — solo Admin, Dispatcher, Warehouse Manager */}
+          <Route element={<RequireAuth allowedRoles={['Admin', 'Dispatcher', 'Warehouse Manager']} />}>
             {/* Dashboard */}
             <Route path="/" element={<Home />} />
             <Route path="/dashboard" element={<Dashboard />} />
@@ -112,6 +137,9 @@ function App() {
 
             {/* Security — 2FA setup */}
             <Route path="/security" element={<Security />} />
+
+            {/* Settings — Admin only */}
+            <Route path="/settings" element={<Settings />} />
           </Route>
 
           {/* Fallback */}
@@ -126,6 +154,7 @@ function App() {
         </Routes>
       </SidebarProvider>
     </Router>
+    </>
     </ErrorBoundary>
   );
 }

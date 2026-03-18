@@ -91,9 +91,25 @@ export default function VehicleFormModal({ open, onClose, onSaved, vehicle }) {
       const method = isEdit ? 'PATCH' : 'POST';
 
       const body = { ...form };
-      // Clean empty strings to null
+
+      // Normalize plate: uppercase, strip spaces
+      body.plate = (body.plate || '').trim().toUpperCase().replace(/\s+/g, '');
+
+      // Parse integer fields (HTML inputs return strings)
+      const toInt = (v) => (v !== '' && v !== null && v !== undefined ? parseInt(v, 10) : undefined);
+      const toFloat = (v) => (v !== '' && v !== null && v !== undefined ? parseFloat(v) : undefined);
+      body.year = toInt(body.year);
+      body.total_km = toInt(body.total_km);
+      body.engineDisplacement = toInt(body.engineDisplacement);
+      body.horsePower = toInt(body.horsePower);
+      body.numAxles = toInt(body.numAxles);
+      body.maxPayload = toFloat(body.maxPayload);
+      body.cargoVolume = toFloat(body.cargoVolume);
+      body.purchasePrice = toFloat(body.purchasePrice);
+
+      // Remove empty strings → undefined (Prisma ignores undefined fields)
       Object.keys(body).forEach((k) => {
-        if (body[k] === '') body[k] = undefined;
+        if (body[k] === '' || (typeof body[k] === 'number' && isNaN(body[k]))) body[k] = undefined;
       });
 
       const res = await fetch(url, {

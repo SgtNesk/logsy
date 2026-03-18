@@ -39,6 +39,18 @@ export default function QrScanner({
 
     const startCamera = async () => {
       try {
+        // Verifica supporto camera del browser
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Il browser non supporta l\'accesso alla fotocamera. Usa HTTPS.');
+        }
+
+        // Richiedi esplicitamente il permesso camera prima di html5-qrcode
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' }
+        });
+        // Rilascia lo stream — html5-qrcode ne creerà uno proprio
+        stream.getTracks().forEach(track => track.stop());
+
         // Lazy import — html5-qrcode is ESM-friendly via dynamic import
         const { Html5Qrcode } = await import('html5-qrcode');
 
@@ -63,7 +75,17 @@ export default function QrScanner({
         );
       } catch (err) {
         console.warn('[QrScanner] Camera error:', err);
-        setCameraError(err?.message || 'Impossibile accedere alla fotocamera');
+        let msg = err?.message || 'Impossibile accedere alla fotocamera';
+        if (err?.name === 'NotAllowedError') {
+          msg = 'Permesso fotocamera negato. Controlla le impostazioni del browser.';
+        } else if (err?.name === 'NotFoundError') {
+          msg = 'Nessuna fotocamera trovata sul dispositivo.';
+        } else if (err?.name === 'NotReadableError') {
+          msg = 'Fotocamera in uso da un\'altra app.';
+        } else if (window.location.protocol === 'http:' && window.location.hostname !== 'localhost') {
+          msg = 'La fotocamera richiede HTTPS. Accedi tramite il dominio sicuro.';
+        }
+        setCameraError(msg);
         setManualMode(true);
       }
     };

@@ -615,3 +615,10 @@ model ReportBackup {
   @@index([type])
   @@index([generatedAt])
 }
+
+// ⚙️ Impostazioni applicazione (key-value)
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}

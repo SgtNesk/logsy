@@ -1,8 +1,16 @@
 import { API_URL, getAuthHeaders } from "./api";
 
-// 📥 Ottieni tutte le rotte
-export async function fetchRoutes() {
-  const res = await fetch(`${API_URL}/api/routes`, {
+// 📥 Ottieni tutte le rotte (con filtri opzionali)
+export async function fetchRoutes(params = {}) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.append('status', params.status);
+  if (params.search) qs.append('search', params.search);
+  if (params.sortBy) qs.append('sortBy', params.sortBy);
+  if (params.sortOrder) qs.append('sortOrder', params.sortOrder);
+  if (params.page) qs.append('page', params.page);
+  if (params.limit) qs.append('limit', params.limit);
+
+  const res = await fetch(`${API_URL}/api/routes?${qs}`, {
     headers: getAuthHeaders()
   });
 
@@ -12,8 +20,7 @@ export async function fetchRoutes() {
   }
 
   const json = await res.json();
-  // API returns paginated { data, total, page, limit }
-  return Array.isArray(json) ? json : (json.data ?? []);
+  return json;
 }
 
 // 🗑️ Elimina una rotta

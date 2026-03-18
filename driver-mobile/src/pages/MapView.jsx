@@ -1,93 +1,76 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useParcels } from '../context/ParcelsContext';
+import mapboxgl from 'mapbox-gl';
+import 'mapbox-gl/dist/mapbox-gl.css';
 
-// Leaflet CSS
-import 'leaflet/dist/leaflet.css';
-import L from 'leaflet';
+const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || '';
 
 const STATUS_COLOR = {
   PENDING:'#facc15', ASSIGNED:'#a78bfa', PICKED_UP:'#fb923c',
   IN_TRANSIT:'#60a5fa', DELIVERED:'#4ade80', FAILED:'#f87171', RETURNED:'#9ca3af',
 };
-const STATUS_LABELS = {
-  PENDING:'In attesa', ASSIGNED:'Assegnato', PICKED_UP:'Ritirato',
-  IN_TRANSIT:'In transito', DELIVERED:'Consegnato', FAILED:'Fallito', RETURNED:'Reso',
-};
 
-function makeIcon(color, number) {
-  return L.divIcon({
-    className: '',
-    iconAnchor: [16, 16],
-    html: `<div style="
-      width:32px;height:32px;border-radius:50%;
-      background:${color};border:3px solid white;
-      display:flex;align-items:center;justify-content:center;
-      font-weight:bold;font-size:12px;color:#0f172a;
-      box-shadow:0 2px 8px rgba(0,0,0,0.5);
-    ">${number}</div>`,
-  });
-}
-
-function driverIcon() {
-  return L.divIcon({
-    className: '',
-    iconAnchor: [20, 20],
-    html: `<div style="
-      width:40px;height:40px;border-radius:50%;
-      background:#3b82f6;border:3px solid white;
-      display:flex;align-items:center;justify-content:center;
-      font-size:18px;
-      box-shadow:0 2px 12px rgba(59,130,246,0.7);
-    ">🚗</div>`,
-  });
+function geocodeMapbox(address, city, province) {
+  const q = encodeURIComponent(`${address}, ${city}, ${province || ''}, Italy`);
+  return fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${q}.json?access_token=${MAPBOX_TOKEN}&limit=1&country=it`)
+    .then(r => r.json())
+    .then(j => {
+      if (j.features && j.features[0]) {
+        const [lng, lat] = j.features[0].center;
+        return [lat, lng];
+      }
+      return null;
+    })
+    .catch(() => null);
 }
 
 export default function MapView() {
   const { parcels } = useParcels();
   const [position, setPosition] = useState(null);
   const [selected, setSelected] = useState(null);
-  const [geoCoords, setGeoCoords] = useState({}); // parcel.code → [lat, lng]
+  const [geoCoords, setGeoCoords] = useState({});
   const navigate = useNavigate();
   const mapRef = useRef(null);
   const mapInstance = useRef(null);
   const markersRef = useRef([]);
-  const geocodeCache = useRef({}); // address key → [lat, lng]
+  const geocodeCache = useRef({});
 
-  // L8: Nominatim geocoding with cache and rate-limiting
   const geocodeAddress = useCallback(async (address, city, province) => {
     const key = `${address},${city}`.toLowerCase();
     if (geocodeCache.current[key]) return geocodeCache.current[key];
-    try {
-      const q = encodeURIComponent(`${address}, ${city}, ${province || ''}, Italy`);
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&q=${q}&limit=1`,
-        { headers: { 'User-Agent': 'Logsy-Driver-App/1.0 (logistics@logsy.app)' } }
-      );
-      const data = await res.json();
-      if (data && data[0]) {
-        const coords = [parseFloat(data[0].lat), parseFloat(data[0].lon)];
-        geocodeCache.current[key] = coords;
-        return coords;
-      }
-    } catch {
-      // silently fall back to null
+
+    let coords = null;
+    if (MAPBOX_TOKEN) {
+      coords = await geocodeMapbox(address, city, province);
+    } else {
+      // Nominatim fallback
+      try {
+        const q = encodeURIComponent(`${address}, ${city}, ${province || ''}, Italy`);
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&q=${q}&limit=1`,
+          { headers: { 'User-Agent': 'Logsy-Driver-App/1.0' } }
+        );
+        const data = await res.json();
+        if (data && data[0]) coords = [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+      } catch { /* ignore */ }
     }
-    return null;
+
+    if (coords) geocodeCache.current[key] = coords;
+    return coords;
   }, []);
 
   useEffect(() => {
     if ('geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
         p => setPosition([p.coords.latitude, p.coords.longitude]),
-        () => setPosition([41.9028, 12.4964]), // Roma fallback
+        () => setPosition([41.9028, 12.4964]),
       );
     } else {
       setPosition([41.9028, 12.4964]);
     }
   }, []);
 
-  // Geocode addresses after parcels are loaded
   useEffect(() => {
     if (!parcels.length) return;
     const delay = (ms) => new Promise(r => setTimeout(r, ms));
@@ -97,7 +80,7 @@ export default function MapView() {
         if (!p.recipientAddress) continue;
         const coords = await geocodeAddress(p.recipientAddress, p.recipientCity, p.recipientProvince);
         if (coords) results[p.code] = coords;
-        await delay(1100); // Nominatim ToS: max 1 request/sec
+        if (!MAPBOX_TOKEN) await delay(1100); // Nominatim rate limit
       }
       setGeoCoords(prev => ({ ...prev, ...results }));
     })();
@@ -105,42 +88,75 @@ export default function MapView() {
 
   useEffect(() => {
     if (!mapRef.current || !position) return;
+    if (!MAPBOX_TOKEN) return; // Will render no-token message
 
     if (mapInstance.current) {
+      markersRef.current.forEach(m => m.marker.remove());
+      markersRef.current = [];
       mapInstance.current.remove();
+      mapInstance.current = null;
     }
 
-    const map = L.map(mapRef.current, { zoomControl: false }).setView(position, 13);
+    mapboxgl.accessToken = MAPBOX_TOKEN;
+    const map = new mapboxgl.Map({
+      container: mapRef.current,
+      style: 'mapbox://styles/mapbox/streets-v12',
+      center: [position[1], position[0]],
+      zoom: 13,
+    });
     mapInstance.current = map;
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© OpenStreetMap contributors',
-      subdomains: 'abcd', maxZoom: 19,
-    }).addTo(map);
-
-    L.control.zoom({ position: 'bottomright' }).addTo(map);
+    map.addControl(new mapboxgl.NavigationControl(), 'bottom-right');
 
     // Driver marker
-    L.marker(position, { icon: driverIcon() })
-      .addTo(map)
-      .bindPopup('<b>La tua posizione</b>');
+    const driverEl = document.createElement('div');
+    driverEl.innerHTML = `<div style="width:40px;height:40px;border-radius:50%;background:#3b82f6;border:3px solid white;display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 2px 12px rgba(59,130,246,0.7)">🚗</div>`;
+    new mapboxgl.Marker({ element: driverEl })
+      .setLngLat([position[1], position[0]])
+      .setPopup(new mapboxgl.Popup().setHTML('<b>La tua posizione</b>'))
+      .addTo(map);
 
-    // Parcel markers — use geocoded coordinates, fall back to jitter
-    markersRef.current = [];
+    // Parcel markers
     parcels.forEach((p, idx) => {
       if (!p.recipientAddress) return;
       const geocoded = geoCoords[p.code];
       const lat = geocoded ? geocoded[0] : position[0] + (Math.random() - 0.5) * 0.08;
       const lng = geocoded ? geocoded[1] : position[1] + (Math.random() - 0.5) * 0.08;
       const color = STATUS_COLOR[p.status] || '#9ca3af';
-      const marker = L.marker([lat, lng], { icon: makeIcon(color, p.routeOrder || idx + 1) })
-        .addTo(map)
-        .on('click', () => setSelected(p));
+      const num = p.routeOrder || idx + 1;
+
+      const el = document.createElement('div');
+      el.innerHTML = `<div style="width:32px;height:32px;border-radius:50%;background:${color};border:3px solid white;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:12px;color:#0f172a;box-shadow:0 2px 8px rgba(0,0,0,0.5);cursor:pointer">${num}</div>`;
+      el.addEventListener('click', () => setSelected(p));
+
+      const marker = new mapboxgl.Marker({ element: el })
+        .setLngLat([lng, lat])
+        .addTo(map);
+
       markersRef.current.push({ parcel: p, marker, lat, lng });
     });
 
-    return () => { map.remove(); mapInstance.current = null; };
+    return () => {
+      markersRef.current.forEach(m => m.marker.remove());
+      markersRef.current = [];
+      map.remove();
+      mapInstance.current = null;
+    };
   }, [position, parcels, geoCoords]);
+
+  if (!MAPBOX_TOKEN) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
+        <div className="text-center max-w-sm">
+          <div className="text-5xl mb-4">🗺️</div>
+          <h2 className="text-lg font-bold text-slate-900 mb-2">Mappa non configurata</h2>
+          <p className="text-sm text-slate-500">
+            Imposta la variabile <code className="bg-slate-100 px-1 rounded">VITE_MAPBOX_TOKEN</code> per abilitare la mappa Mapbox.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-surface-2 flex flex-col">
@@ -150,10 +166,8 @@ export default function MapView() {
         <span className="ml-auto text-xs text-slate-500">{parcels.length} stop</span>
       </header>
 
-      {/* Map */}
       <div ref={mapRef} className="flex-1" style={{ minHeight: '55vh' }} />
 
-      {/* Selected parcel panel */}
       {selected ? (
         <div className="bg-white border-t border-slate-200 px-4 py-4 animate-slide-up">
           <div className="flex justify-between items-start mb-2">
@@ -183,7 +197,6 @@ export default function MapView() {
       ) : (
         <div className="bg-white border-t border-slate-200 px-4 py-3">
           <p className="text-xs text-slate-500 text-center">Tocca un marker per vedere i dettagli</p>
-          {/* Legend */}
           <div className="flex gap-3 justify-center mt-2 flex-wrap">
             {[['ASSIGNED','Assegnato'],['IN_TRANSIT','In transito'],['DELIVERED','Consegnato']].map(([s, l]) => (
               <div key={s} className="flex items-center gap-1">
@@ -194,7 +207,6 @@ export default function MapView() {
           </div>
         </div>
       )}
-
     </div>
   );
 }

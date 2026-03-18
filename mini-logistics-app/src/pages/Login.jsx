@@ -72,20 +72,26 @@ export default function Login() {
       }
 
       if (mode === "login" && data.token) {
-        localStorage.setItem("token", data.token);
-        
         // Decodifica JWT per estrarre il ruolo
+        let userRole = null;
         try {
           const parts = data.token.split('.');
           if (parts.length === 3) {
             const payload = JSON.parse(atob(parts[1]));
-            if (payload.role) {
-              localStorage.setItem("userRole", payload.role);
-            }
+            userRole = payload.role;
           }
         } catch (e) {
           console.warn("Non riesco a decodificare il token");
         }
+
+        // Blocco accesso per i driver — devono usare l'app driver
+        if (userRole === 'Driver') {
+          setError("⚠️ I driver devono accedere tramite l'app Driver dedicata.");
+          return;
+        }
+
+        localStorage.setItem("token", data.token);
+        if (userRole) localStorage.setItem("userRole", userRole);
         
         navigate("/");
       } else if (mode === "register") {
@@ -110,14 +116,23 @@ export default function Login() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || data.error || "Errore");
 
-      localStorage.setItem("token", data.token);
+      let userRole = null;
       try {
         const parts = data.token.split('.');
         if (parts.length === 3) {
           const payload = JSON.parse(atob(parts[1]));
-          if (payload.role) localStorage.setItem("userRole", payload.role);
+          userRole = payload.role;
         }
       } catch {}
+
+      if (userRole === 'Driver') {
+        setNeeds2FA(false);
+        setError("⚠️ I driver devono accedere tramite l'app Driver dedicata.");
+        return;
+      }
+
+      localStorage.setItem("token", data.token);
+      if (userRole) localStorage.setItem("userRole", userRole);
       navigate("/");
     } catch (err) {
       setError(err.message);

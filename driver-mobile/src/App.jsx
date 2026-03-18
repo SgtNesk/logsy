@@ -6,7 +6,9 @@ import DeliveryStatus from './pages/DeliveryStatus';
 import RouteOverview from './pages/RouteOverview';
 import MapView from './pages/MapView';
 import Profile from './pages/Profile';
+import RefuelForm from './pages/RefuelForm';
 import RequireAuth from './components/RequireAuth';
+import ErrorBoundary from './components/ErrorBoundary';
 import BottomNav from './components/BottomNav';
 import { ParcelsProvider } from './context/ParcelsContext';
 
@@ -78,6 +80,7 @@ function AuthShell() {
             { to: '/', label: '📦 Consegne' },
             { to: '/map', label: '🗺️ Mappa' },
             { to: '/route', label: '📋 Rotta' },
+            { to: '/refuel', label: '⛽ Rifornimento' },
             { to: '/profile', label: '👤 Profilo' },
           ].map(item => (
             <NavLink
@@ -132,6 +135,7 @@ export default function App() {
   }
 
   return (
+    <ErrorBoundary>
     <Router>
       <Routes>
         <Route path="/login" element={<Login />} />
@@ -143,11 +147,13 @@ export default function App() {
               <Route path="/delivery/:id" element={<DeliveryStatus />} />
               <Route path="/route"        element={<RouteOverview />} />
               <Route path="/map"          element={<MapView />} />
+              <Route path="/refuel"      element={<RefuelForm />} />
               <Route path="/profile"      element={<Profile />} />
             </Route>
           </Route>
         </Route>
       </Routes>
     </Router>
+    </ErrorBoundary>
   );
 }

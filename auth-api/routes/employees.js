@@ -62,8 +62,15 @@ router.get('/', authenticateToken, validateSearch, async (req, res) => {
       ];
     }
 
-    const employees = await prisma.user.findMany({
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit) || 50));
+    const skip = (page - 1) * limit;
+
+    const [employees, total] = await Promise.all([
+      prisma.user.findMany({
       where,
+      skip,
+      take: limit,
       select: {
         id: true,
         name: true,
@@ -109,9 +116,11 @@ router.get('/', authenticateToken, validateSearch, async (req, res) => {
         }
       },
       orderBy: { name: 'asc' }
-    });
+    }),
+    prisma.user.count({ where }),
+  ]);
 
-    res.json(employees);
+  res.json({ data: employees, total, page, limit, pages: Math.ceil(total / limit) });
   } catch (error) {
     logger.error('Error fetching employees', { error: error.message, stack: error.stack });
     res.status(500).json({ error: 'Internal server error' });
