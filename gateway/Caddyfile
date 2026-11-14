@@ -6,6 +6,11 @@
 logsy.it {
 	encode gzip zstd
 
+	# Health check points to upstream readiness instead of the SPA fallback.
+	handle /health {
+		reverse_proxy auth_api:3000
+	}
+
 	# ── API ──
 	handle /api/* {
 		reverse_proxy auth_api:3000
