@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { API_URL, getCSRFToken, fetchCSRFToken } from "../utils/api";
+import { useI18n } from "../i18n/I18nProvider";
+import LanguageSwitcher from "../components/LanguageSwitcher";
 
 export default function Login() {
+  const { t } = useI18n();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -145,11 +148,12 @@ export default function Login() {
   // 2FA OTP screen
   if (needs2FA) {
     return (
-      <div className="flex justify-center items-center h-screen bg-gray-100">
+      <div className="relative flex justify-center items-center min-h-screen bg-gray-100 px-3">
+        <div className="absolute right-4 top-4"><LanguageSwitcher /></div>
         <form onSubmit={handle2FASubmit} className="bg-white p-8 rounded-xl shadow-md w-80">
-          <h2 className="text-xl font-bold mb-1 text-center">🔑 Verifica 2FA</h2>
+          <h2 className="text-xl font-bold mb-1 text-center">🔑 {t("Verifica 2FA")}</h2>
           <p className="text-sm text-slate-500 text-center mb-5">
-            Inserisci il codice a 6 cifre dalla tua app authenticator
+            {t("Inserisci il codice a 6 cifre dalla tua app authenticator")}
           </p>
           {error && <p className="text-red-500 text-sm mb-3">⚠️ {error}</p>}
           <input
@@ -168,12 +172,12 @@ export default function Login() {
             disabled={otp.length < 6 || otpLoading}
             className="w-full bg-black text-white p-2.5 rounded-lg hover:bg-gray-800 disabled:opacity-50 font-medium"
           >
-            {otpLoading ? "Verifica..." : "Verifica"}
+            {otpLoading ? t("Verifica...") : t("Verifica")}
           </button>
           <p className="text-center text-sm mt-4">
             <button type="button" onClick={() => { setNeeds2FA(false); setOtp(""); setError(""); }}
               className="text-blue-600 hover:underline">
-              ← Torna al login
+              {t("← Torna al login")}
             </button>
           </p>
         </form>
@@ -182,17 +186,18 @@ export default function Login() {
   }
 
   return (
-    <div className="flex justify-center items-center h-screen bg-gray-100">
+    <div className="relative flex justify-center items-center min-h-screen bg-gray-100 px-3">
+        <div className="absolute right-4 top-4"><LanguageSwitcher /></div>
       <form onSubmit={handleSubmit} className="bg-white p-6 rounded shadow-md w-80">
         <h2 className="text-xl font-bold mb-4 text-center">
-          {mode === "login" ? "Login" : "Registrazione"}
+          {mode === "login" ? t("Login") : t("Registrazione")}
         </h2>
         {error && <p className="text-red-500 text-sm mb-3">{error}</p>}
         {mode === "register" && (
           <>
             <input
               type="text"
-              placeholder="Nome"
+              placeholder={t("Nome")}
               className="w-full p-2 mb-3 border rounded"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -200,7 +205,7 @@ export default function Login() {
             />
             <input
               type="text"
-              placeholder="Cognome"
+              placeholder={t("Cognome")}
               className="w-full p-2 mb-3 border rounded"
               value={surname}
               onChange={(e) => setSurname(e.target.value)}
@@ -225,28 +230,28 @@ export default function Login() {
           required
         />
         <button className="w-full bg-black text-white p-2 rounded hover:bg-gray-800">
-          {mode === "login" ? "Accedi" : "Registra"}
+          {mode === "login" ? t("Accedi") : t("Registra")}
         </button>
         {mode === "login" && (
           <p className="text-center text-sm mt-3">
             <Link to="/forgot-password" className="text-slate-500 hover:text-blue-600 hover:underline">
-              Password dimenticata?
+              {t("Password dimenticata?")}
             </Link>
           </p>
         )}
         <p className="text-center text-sm mt-4">
           {mode === "login" ? (
             <>
-              Nessun account?{" "}
+              {t("Nessun account?")}{" "}
               <span className="text-blue-600 cursor-pointer" onClick={() => setMode("register")}>
-                Registrati
+                {t("Registrati")}
               </span>
             </>
           ) : (
             <>
-              Hai già un account?{" "}
+              {t("Hai già un account?")}{" "}
               <span className="text-blue-600 cursor-pointer" onClick={() => setMode("login")}>
-                Accedi
+                {t("Accedi")}
               </span>
             </>
           )}
