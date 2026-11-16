@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_URL, getCsrf } from '../utils/api';
+import { useLocale, LanguageSwitcher } from '../i18n';
 
 export default function Login() {
+  const { t } = useLocale();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -114,12 +116,13 @@ export default function Login() {
   if (needs2FA) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-100 via-slate-50 to-slate-100 flex items-center justify-center px-4">
+      <div className="fixed top-3 right-3 z-50"><LanguageSwitcher /></div>
         <div className="w-full max-w-md">
           <div className="bg-white rounded-2xl shadow-2xl p-8">
             <div className="text-center mb-6">
               <div className="text-5xl mb-3">🔑</div>
-              <h1 className="text-xl font-bold text-slate-900">Verifica 2FA</h1>
-              <p className="text-sm text-slate-600 mt-1">Inserisci il codice dalla tua app authenticator</p>
+              <h1 className="text-xl font-bold text-slate-900">{t("Verifica 2FA")}</h1>
+              <p className="text-sm text-slate-600 mt-1">{t("Inserisci il codice dalla tua app authenticator")}</p>
             </div>
             <form onSubmit={handle2FASubmit} className="space-y-4">
               {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{error}</div>}
@@ -137,12 +140,12 @@ export default function Login() {
               />
               <button type="submit" disabled={otp.length < 6 || loading}
                 className="w-full bg-gradient-to-r from-primary to-secondary text-white font-semibold py-3 rounded-lg disabled:opacity-50">
-                {loading ? 'Verifica...' : 'Verifica'}
+                {loading ? t('Verifica...') : t('Verifica')}
               </button>
             </form>
             <p className="text-center mt-4">
               <button onClick={() => { setNeeds2FA(false); setOtp(''); setError(''); }} className="text-sm text-primary hover:underline">
-                ← Torna al login
+                {t("← Torna al login")}
               </button>
             </p>
           </div>
@@ -155,20 +158,21 @@ export default function Login() {
   if (forgotMode) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-100 via-slate-50 to-slate-100 flex items-center justify-center px-4">
+      <div className="fixed top-3 right-3 z-50"><LanguageSwitcher /></div>
         <div className="w-full max-w-md">
           <div className="bg-white rounded-2xl shadow-2xl p-8">
             <div className="text-center mb-6">
               <div className="text-5xl mb-3">🔐</div>
-              <h1 className="text-xl font-bold text-slate-900">Password dimenticata</h1>
-              <p className="text-sm text-slate-600 mt-1">Inserisci la tua email per ricevere il link di reset</p>
+              <h1 className="text-xl font-bold text-slate-900">{t("Password dimenticata")}</h1>
+              <p className="text-sm text-slate-600 mt-1">{t("Inserisci la tua email per ricevere il link di reset")}</p>
             </div>
             {forgotSent ? (
               <div className="text-center">
                 <div className="text-4xl mb-3">📧</div>
-                <p className="text-green-600 font-semibold mb-2">Email inviata!</p>
-                <p className="text-sm text-slate-500 mb-4">Se l'email è associata a un account, riceverai un link di reset.</p>
+                <p className="text-green-600 font-semibold mb-2">{t("Email inviata!")}</p>
+                <p className="text-sm text-slate-500 mb-4">{t("Se l'email è associata a un account, riceverai un link di reset.")}</p>
                 <button onClick={() => { setForgotMode(false); setForgotSent(false); setForgotEmail(''); }} className="text-sm text-primary hover:underline">
-                  ← Torna al login
+                  {t("← Torna al login")}
                 </button>
               </div>
             ) : (
@@ -185,14 +189,14 @@ export default function Login() {
                 />
                 <button type="submit" disabled={loading || !forgotEmail.trim()}
                   className="w-full bg-gradient-to-r from-primary to-secondary text-white font-semibold py-2.5 rounded-lg disabled:opacity-50">
-                  {loading ? 'Invio...' : 'Invia link di reset'}
+                  {loading ? t('Invio...') : t('Invia link di reset')}
                 </button>
               </form>
             )}
             {!forgotSent && (
               <p className="text-center mt-4">
                 <button onClick={() => { setForgotMode(false); setError(''); }} className="text-sm text-primary hover:underline">
-                  ← Torna al login
+                  {t("← Torna al login")}
                 </button>
               </p>
             )}
@@ -204,6 +208,7 @@ export default function Login() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-100 via-slate-50 to-slate-100 flex items-center justify-center px-4">
+      <div className="fixed top-3 right-3 z-50"><LanguageSwitcher /></div>
       <div className="w-full max-w-md">
         <div className="bg-white rounded-2xl shadow-2xl p-8">
           <div className="text-center mb-8">
@@ -252,7 +257,7 @@ export default function Login() {
               disabled={loading}
               className="w-full bg-gradient-to-r from-primary to-secondary text-white font-semibold py-2.5 rounded-lg hover:shadow-lg transition disabled:opacity-50"
             >
-              {loading ? 'Logging in...' : 'Login'}
+              {loading ? t('Logging in...') : t('Login')}
             </button>
           </form>
 
