@@ -328,30 +328,52 @@ io.on('connection', (socket) => {
   socket.join(`user:${userId}`);
   socket.join('fleet');
 
-  socket.on('joinFleet', (data) => {
-    // Validate data before broadcasting
-    if (data && typeof data === 'object') {
-      io.to('fleet').emit('fleetUpdate', { userId, ...data });
-    }
+  // Compatibility event: joining a room must not allow clients to broadcast fleet data.
+  socket.on('joinFleet', () => {
+    socket.join('fleet');
   });
 
-  // parcelStatusUpdate — only admin/dispatcher can emit; drivers use the REST endpoint
-  socket.on('parcelStatusUpdate', (data) => {
+  // WebSocket is a notification channel, never the source of truth for shipment state.
+  socket.on('parcelStatusUpdate', async (data) => {
     const role = socket.user?.role?.toLowerCase();
     if (role !== 'admin' && role !== 'dispatcher') {
       return socket.emit('error', { message: 'Not authorized to update parcel status via socket' });
     }
-    if (!data || typeof data !== 'object' || !data.parcelId) {
+    const parcelId = Number(data?.parcelId);
+    if (!Number.isSafeInteger(parcelId) || parcelId < 1 || typeof data?.status !== 'string') {
       return socket.emit('error', { message: 'Invalid parcelStatusUpdate payload' });
     }
-    io.emit('parcelStatusChanged', { ...data, changedBy: userId });
+    try {
+      const parcel = await prisma.parcel.findUnique({
+        where: { id: parcelId },
+        select: { id: true, code: true, status: true },
+      });
+      // Never rebroadcast a client-supplied status that is not committed in PostgreSQL.
+      if (!parcel || parcel.status !== data.status) {
+        return socket.emit('error', { message: 'Parcel status is stale. Reload and retry via REST.' });
+      }
+      io.to('fleet').emit('parcelStatusChanged', {
+        parcelId: parcel.id, code: parcel.code, newStatus: parcel.status,
+        changedBy: userId, timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      logger.error('Socket parcel verification failed', { error: error.message });
+      socket.emit('error', { message: 'Unable to verify parcel status' });
+    }
   });
 
+  let lastLocationBroadcast = 0;
   socket.on('locationUpdate', (data) => {
-    // Only emit if data has valid coordinates
-    if (data && typeof data === 'object' && typeof data.latitude === 'number' && typeof data.longitude === 'number') {
-      io.to('fleet').emit('driverLocation', { socketId: socket.id, userId, latitude: data.latitude, longitude: data.longitude, timestamp: new Date().toISOString() });
-    }
+    if (socket.user?.role?.toLowerCase() !== 'driver') return;
+    const lat = data?.latitude;
+    const lon = data?.longitude;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
+    const now = Date.now();
+    if (now - lastLocationBroadcast < 2000) return; // per-socket flood protection
+    lastLocationBroadcast = now;
+    io.to('fleet').emit('driverLocation', {
+      socketId: socket.id, userId, latitude: lat, longitude: lon, timestamp: new Date(now).toISOString(),
+    });
   });
 
   socket.on('disconnect', () => {
