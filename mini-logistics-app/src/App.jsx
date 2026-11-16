@@ -5,6 +5,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { SidebarProvider } from './context/SidebarContext';
 import { fetchCSRFToken } from './utils/api';
 import { initSocket } from './utils/socket';
+import { useI18n } from './i18n/I18nProvider';
 
 // Pages
 import Login from './pages/Login';
@@ -38,6 +39,7 @@ import Settings from './pages/Settings';
 
 function App() {
   const [sessionExpired, setSessionExpired] = useState(false);
+  const { t } = useI18n();
 
   // Fetch CSRF token and initialize Socket.io on app load
   useEffect(() => {
@@ -65,15 +67,15 @@ function App() {
       <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60">
         <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-sm w-full mx-4 text-center">
           <div className="text-4xl mb-4">⏱️</div>
-          <h2 className="text-xl font-bold text-slate-900 mb-2">Sessione scaduta</h2>
+          <h2 className="text-xl font-bold text-slate-900 mb-2">{t('Sessione scaduta')}</h2>
           <p className="text-slate-600 mb-6">
-            La tua sessione è scaduta dopo 8 ore di inattività. Effettua di nuovo il login per continuare.
+            {t('La tua sessione è scaduta dopo 8 ore di inattività. Effettua di nuovo il login per continuare.')}
           </p>
           <button
             onClick={() => { setSessionExpired(false); window.location.href = '/login'; }}
             className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition-colors"
           >
-            Vai al Login
+            {t('Vai al Login')}
           </button>
         </div>
       </div>
