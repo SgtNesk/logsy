@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import Layout from "../components/Layout";
 import { API_URL } from "../utils/api";
+import { useI18n } from "../i18n/I18nProvider";
 
 const NAV_SECTIONS = [
   {
@@ -47,6 +48,7 @@ const NAV_SECTIONS = [
 ];
 
 export default function Home() {
+  const { t, formatDate } = useI18n();
   const [user, setUser] = useState(null);
 
   useEffect(() => {
@@ -65,13 +67,13 @@ export default function Home() {
       {/* Welcome header */}
       <div className="mb-8">
         <h1 className="text-3xl font-bold">
-          Benvenuto{user ? `, ${user.name?.split(" ")[0] || user.email}` : ""}! 👋
+          {t("Benvenuto")}{user ? `, ${user.name?.split(" ")[0] || user.email}` : ""}! 👋
         </h1>
         <p className="text-slate-400 text-sm mt-1">
-          {new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+          {formatDate(new Date(), { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
           {role && <> · <span className="badge badge-info badge-sm ml-2">{role}</span></>}
         </p>
-        <p className="text-slate-400 text-sm mt-2">Seleziona un'area per iniziare.</p>
+        <p className="text-slate-400 text-sm mt-2">{t("Seleziona un'area per iniziare.")}</p>
       </div>
 
       {/* Navigation grid */}
@@ -85,8 +87,8 @@ export default function Home() {
             <div className="p-6 flex flex-col gap-3 h-full">
               <span className="text-5xl leading-none">{s.icon}</span>
               <div>
-                <h2 className="text-xl font-extrabold tracking-tight">{s.name}</h2>
-                <p className="text-sm opacity-80 mt-1 leading-snug">{s.desc}</p>
+                <h2 className="text-xl font-extrabold tracking-tight">{t(s.name)}</h2>
+                <p className="text-sm opacity-80 mt-1 leading-snug">{t(s.desc)}</p>
               </div>
             </div>
           </Link>
