@@ -11,12 +11,14 @@ import RequireAuth from './components/RequireAuth';
 import ErrorBoundary from './components/ErrorBoundary';
 import BottomNav from './components/BottomNav';
 import { ParcelsProvider } from './context/ParcelsContext';
+import { useLocale, LanguageSwitcher } from './i18n';
 
 function ParcelsLayout() {
   return <ParcelsProvider><Outlet /></ParcelsProvider>;
 }
 
 function AuthShell() {
+  const { t } = useLocale();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
@@ -42,17 +44,19 @@ function AuthShell() {
     <div className="min-h-screen bg-slate-50">
       <button
         type="button"
-        aria-label="Apri menu"
+        aria-label={t("Apri menu")}
         onClick={() => setSidebarOpen(true)}
         className="fixed top-3 left-3 z-40 inline-flex items-center justify-center rounded-xl p-2 text-slate-700 bg-white border border-slate-200 shadow"
       >
         ☰
       </button>
 
+      <div className="fixed top-3 right-3 z-40"><LanguageSwitcher /></div>
+
       {sidebarOpen && (
         <button
           type="button"
-          aria-label="Chiudi menu"
+          aria-label={t("Chiudi menu")}
           onClick={() => setSidebarOpen(false)}
           className="fixed inset-0 z-40 bg-slate-900/40"
         />
@@ -77,11 +81,11 @@ function AuthShell() {
 
         <nav className="p-3 space-y-1">
           {[
-            { to: '/', label: '📦 Consegne' },
-            { to: '/map', label: '🗺️ Mappa' },
-            { to: '/route', label: '📋 Rotta' },
-            { to: '/refuel', label: '⛽ Rifornimento' },
-            { to: '/profile', label: '👤 Profilo' },
+            { to: '/', icon: '📦', label: 'Consegne' },
+            { to: '/map', icon: '🗺️', label: 'Mappa' },
+            { to: '/route', icon: '📋', label: 'Rotta' },
+            { to: '/refuel', icon: '⛽', label: 'Rifornimento' },
+            { to: '/profile', icon: '👤', label: 'Profilo' },
           ].map(item => (
             <NavLink
               key={item.to}
@@ -90,7 +94,7 @@ function AuthShell() {
                 `block px-3 py-2 rounded-lg font-medium ${isActive ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-100'}`
               }
             >
-              {item.label}
+              {item.icon} {t(item.label)}
             </NavLink>
           ))}
         </nav>
@@ -101,7 +105,7 @@ function AuthShell() {
             onClick={logout}
             className="w-full rounded-lg bg-red-600 text-white py-2.5 font-semibold"
           >
-            Logout
+            {t("Logout")}
           </button>
         </div>
       </aside>
@@ -116,6 +120,7 @@ function AuthShell() {
 }
 
 export default function App() {
+  const { t } = useLocale();
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -128,7 +133,7 @@ export default function App() {
         <div className="text-center">
           <div className="text-5xl mb-4 animate-bounce">🚗</div>
           <p className="text-xl font-bold text-slate-900">Logsy Driver</p>
-          <p className="text-sm text-slate-500 mt-2">Caricamento...</p>
+          <p className="text-sm text-slate-500 mt-2">{t("Caricamento...")}</p>
         </div>
       </div>
     );
