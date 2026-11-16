@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Layout from "../components/Layout";
 import { API_URL, getCSRFToken } from "../utils/api";
+import { useI18n } from "../i18n/I18nProvider";
 
 const TABS = [
   { id: "company", label: "Azienda", icon: "🏢" },
@@ -23,6 +24,7 @@ const defaultCompany = {
 };
 
 export default function Settings() {
+  const { t } = useI18n();
   const token = localStorage.getItem("token");
   const [activeTab, setActiveTab] = useState("company");
   const [company, setCompany] = useState(defaultCompany);
@@ -155,7 +157,7 @@ export default function Settings() {
                   : "text-slate-500 hover:text-slate-700"
               }`}
             >
-              <span>{tab.icon}</span> {tab.label}
+              <span>{tab.icon}</span> {t(tab.label)}
             </button>
           ))}
         </div>
