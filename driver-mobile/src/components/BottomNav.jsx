@@ -1,4 +1,5 @@
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useLocale } from '../i18n';
 
 const TABS = [
   { path: '/',        icon: '📦', label: 'Consegne' },
@@ -8,6 +9,7 @@ const TABS = [
 ];
 
 export default function BottomNav() {
+  const { t } = useLocale();
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
@@ -20,13 +22,14 @@ export default function BottomNav() {
             <button
               key={path}
               onClick={() => navigate(path)}
+              aria-current={active ? "page" : undefined}
               className={`flex-1 flex flex-col items-center py-2 gap-0.5 transition-colors relative ${
                 active ? 'text-blue-600' : 'text-slate-500 hover:text-slate-700'
               }`}
             >
               <span className="text-xl leading-none">{icon}</span>
               <span className={`text-[10px] font-semibold ${active ? 'text-blue-600' : ''}`}>
-                {label}
+                {t(label)}
               </span>
               {active && (
                 <span className="absolute bottom-0 w-8 h-0.5 bg-blue-600 rounded-t-full" />
