@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useSidebar } from "../context/SidebarContext";
-import { API_URL } from "../utils/api";
+import { API_URL, fetchWithAuth } from "../utils/api";
 import { useI18n } from "../i18n/I18nProvider";
 import LanguageSwitcher from "./LanguageSwitcher";
 
@@ -167,6 +167,7 @@ export default function Navbar() {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [notificationError, setNotificationError] = useState(false);
   const { sidebarOpen, setSidebarOpen } = useSidebar();
   const navigate = useNavigate();
   const location = useLocation();
@@ -194,11 +195,16 @@ export default function Navbar() {
 
   const markAllAsRead = async () => {
     if (!token) return;
-    await fetch(`${API_URL}/api/notifications/read/all`, {
-      method: "PUT",
-      headers: { Authorization: `Bearer ${token}` },
-    }).catch(() => {});
-    await fetchNotifications();
+    setNotificationError(false);
+    try {
+      // Server requires CSRF; use the shared client for refresh and retry.
+      const response = await fetchWithAuth('/api/notifications/read/all', { method: 'PUT' });
+      if (!response.ok) throw new Error('mark read failed');
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      setUnreadCount(0);
+    } catch {
+      setNotificationError(true);
+    }
   };
 
   useEffect(() => {
@@ -224,11 +230,14 @@ export default function Navbar() {
       }
     };
     document.addEventListener("mousedown", onOutside);
+    const onEscape = (e) => { if (e.key === "Escape") setShowNotifications(false); };
+    document.addEventListener("keydown", onEscape);
 
     return () => {
       clearInterval(id);
       window.removeEventListener("newNotification", onNewNotif);
       document.removeEventListener("mousedown", onOutside);
+      document.removeEventListener("keydown", onEscape);
     };
   }, []);
 
@@ -290,6 +299,9 @@ export default function Navbar() {
                   onClick={() => setShowNotifications((p) => !p)}
                   className="relative p-2 rounded-lg bg-slate-700 hover:bg-slate-600 transition"
                   title={t("Notifiche")}
+                  aria-label={t("Notifiche")}
+                  aria-expanded={showNotifications}
+                  aria-controls="logsy-notification-panel"
                 >
                   🔔
                   {unreadCount > 0 && (
@@ -300,13 +312,14 @@ export default function Navbar() {
                 </button>
 
                 {showNotifications && (
-                  <div className="absolute right-0 mt-2 w-80 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
+                  <div id="logsy-notification-panel" className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-1rem))] bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
                     <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 bg-slate-50">
                       <p className="font-semibold text-sm">{t("Notifiche")}</p>
                       <button onClick={markAllAsRead} className="text-xs text-blue-600 hover:text-blue-800">
                         Segna tutte lette
                       </button>
                     </div>
+                    {notificationError && <p role="alert" className="p-2 text-xs text-red-700">{t("Impossibile aggiornare le notifiche")}</p>}
                     <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
                       {notifications.length === 0 ? (
                         <p className="px-4 py-6 text-sm text-slate-500 text-center">{t("Nessuna notifica")}</p>
