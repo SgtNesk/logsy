@@ -1,0 +1,44 @@
+name: Logsy quality gate
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - "auth-api/**"
+      - "mini-logistics-app/**"
+      - "driver-mobile/**"
+      - ".github/workflows/quality.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Build & test (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [auth-api, mini-logistics-app, driver-mobile]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ${{ matrix.service }}/package-lock.json
+      - name: Install locked dependencies
+        working-directory: ${{ matrix.service }}
+        run: npm ci --legacy-peer-deps
+      - name: Backend policy and syntax tests
+        if: matrix.service == 'auth-api'
+        working-directory: auth-api
+        run: |
+          node --check routes/parcels.js
+          node --check services/parcelWorkflow.js
+          npm test
+      - name: Build browser bundle
+        if: matrix.service != 'auth-api'
+        working-directory: ${{ matrix.service }}
+        run: npm run build
