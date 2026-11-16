@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useSidebar } from "../context/SidebarContext";
 import { API_URL } from "../utils/api";
+import { useI18n } from "../i18n/I18nProvider";
+import LanguageSwitcher from "./LanguageSwitcher";
 
 // ─── Struttura sidebar con sottomenu ──────────────────────────────────────────
 const SIDEBAR_GROUPS = [
@@ -64,6 +66,7 @@ const MACRO_NAV = [
 
 // ─── Componente gruppo sidebar ────────────────────────────────────────────────
 function SidebarGroup({ group, currentPath, onClose, defaultOpen }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(defaultOpen || false);
 
   // Auto-apri se un item del gruppo è attivo
@@ -79,7 +82,7 @@ function SidebarGroup({ group, currentPath, onClose, defaultOpen }) {
     return (
       <div className="mb-2">
         <p className="px-3 mb-1 text-[10px] uppercase tracking-widest text-slate-500 font-semibold">
-          {group.label}
+          {t(group.label)}
         </p>
         <ul className="space-y-0.5">
           {group.items.map((item) => {
@@ -98,7 +101,7 @@ function SidebarGroup({ group, currentPath, onClose, defaultOpen }) {
                   }`}
                 >
                   <span className="w-5 text-center">{item.icon}</span>
-                  {item.label}
+                  {t(item.label)}
                 </Link>
               </li>
             );
@@ -123,7 +126,7 @@ function SidebarGroup({ group, currentPath, onClose, defaultOpen }) {
       >
         <span className="flex items-center gap-3">
           <span className="w-5 text-center">{group.icon}</span>
-          {group.label}
+          {t(group.label)}
         </span>
         <span className={`text-xs transition-transform duration-200 ${open ? "rotate-90" : ""}`}>▶</span>
       </button>
@@ -146,7 +149,7 @@ function SidebarGroup({ group, currentPath, onClose, defaultOpen }) {
                   }`}
                 >
                   <span className="w-4 text-center text-base">{item.icon}</span>
-                  {item.label}
+                  {t(item.label)}
                 </Link>
               </li>
             );
@@ -159,6 +162,7 @@ function SidebarGroup({ group, currentPath, onClose, defaultOpen }) {
 
 // ─── Componente principale Navbar ─────────────────────────────────────────────
 export default function Navbar() {
+  const { t } = useI18n();
   const [user, setUser] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -269,7 +273,7 @@ export default function Navbar() {
                         : "text-slate-300 hover:bg-slate-700 hover:text-white"
                     }`}
                   >
-                    {item.label}
+                    {t(item.label)}
                   </Link>
                 );
               })}
@@ -279,12 +283,13 @@ export default function Navbar() {
           {/* Destra: notifiche + utente + logout */}
           {user && (
             <div className="flex items-center gap-2">
+              <LanguageSwitcher compact />
               {/* Campanella notifiche */}
               <div className="relative" ref={notifRef}>
                 <button
                   onClick={() => setShowNotifications((p) => !p)}
                   className="relative p-2 rounded-lg bg-slate-700 hover:bg-slate-600 transition"
-                  title="Notifiche"
+                  title={t("Notifiche")}
                 >
                   🔔
                   {unreadCount > 0 && (
@@ -297,14 +302,14 @@ export default function Navbar() {
                 {showNotifications && (
                   <div className="absolute right-0 mt-2 w-80 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
                     <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 bg-slate-50">
-                      <p className="font-semibold text-sm">Notifiche</p>
+                      <p className="font-semibold text-sm">{t("Notifiche")}</p>
                       <button onClick={markAllAsRead} className="text-xs text-blue-600 hover:text-blue-800">
                         Segna tutte lette
                       </button>
                     </div>
                     <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
                       {notifications.length === 0 ? (
-                        <p className="px-4 py-6 text-sm text-slate-500 text-center">Nessuna notifica</p>
+                        <p className="px-4 py-6 text-sm text-slate-500 text-center">{t("Nessuna notifica")}</p>
                       ) : (
                         notifications.map((n) => (
                           <div key={n.id} className={`px-4 py-2.5 ${n.read ? "" : "bg-blue-50"}`}>
@@ -327,10 +332,10 @@ export default function Navbar() {
               <button
                 onClick={handleLogout}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 rounded-lg transition text-sm font-medium"
-                title="Esci"
+                title={t("Esci")}
               >
                 <span>🚪</span>
-                <span className="hidden sm:inline">Esci</span>
+                <span className="hidden sm:inline">{t("Esci")}</span>
               </button>
             </div>
           )}
@@ -360,7 +365,7 @@ export default function Navbar() {
           <button
             onClick={() => setSidebarOpen(false)}
             className="p-1 rounded hover:bg-slate-700 transition text-slate-400 hover:text-white"
-            aria-label="Chiudi"
+            aria-label={t("Chiudi")}
           >
             ✕
           </button>
@@ -370,7 +375,7 @@ export default function Navbar() {
         <nav className="flex-1 overflow-y-auto py-4 px-2 space-y-1">
           {SIDEBAR_GROUPS.map((group) => (
             <SidebarGroup
-              key={group.label}
+              key={t(group.label)}
               group={group}
               currentPath={currentPath}
               onClose={() => setSidebarOpen(false)}
@@ -386,7 +391,7 @@ export default function Navbar() {
                 {(user.name || user.email || "?")[0].toUpperCase()}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium truncate">{user.name || "Utente"}</p>
+                <p className="text-sm font-medium truncate">{user.name || t("Utente")}</p>
                 <p className="text-xs text-slate-400 truncate">{user.email}</p>
               </div>
             </div>
@@ -394,14 +399,14 @@ export default function Navbar() {
               onClick={() => { setSidebarOpen(false); navigate('/security'); }}
               className="w-full flex items-center gap-2 px-3 py-2 hover:bg-slate-700 rounded-lg transition text-sm text-slate-300"
             >
-              <span>🔒</span> Sicurezza
+              <span>🔒</span> {t("Sicurezza")}
             </button>
             {user?.role?.name === 'Admin' && (
               <button
                 onClick={() => { setSidebarOpen(false); navigate('/settings'); }}
                 className="w-full flex items-center gap-2 px-3 py-2 hover:bg-slate-700 rounded-lg transition text-sm text-slate-300"
               >
-                <span>⚙️</span> Impostazioni
+                <span>⚙️</span> {t("Impostazioni")}
               </button>
             )}
             <button
@@ -409,7 +414,7 @@ export default function Navbar() {
               className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-red-600 hover:bg-red-700 rounded-lg transition text-sm font-medium"
             >
               <span>🚪</span>
-              Esci
+              {t("Esci")}
             </button>
           </div>
         )}
