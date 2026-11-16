@@ -13,6 +13,7 @@ const { sendNotification, notifyAdmins } = require('../services/notificationServ
 const { logAction } = require('../services/auditService');
 const { emailParcelCreated, emailParcelStatusChanged } = require('../services/emailService');
 const { dispatch, EVENTS } = require('../services/webhookService');
+const { validateParcelTransition } = require('../services/parcelWorkflow');
 
 const prisma = require('../lib/prisma');
 const crypto = require('crypto');
@@ -106,19 +107,7 @@ const uploadDelivery = multer({
   },
 });
 
-// ─── State machine ────────────────────────────────────────────────────────
-const STATUS_TRANSITIONS = {
-  admin: ["PENDING","ASSIGNED","PICKED_UP","IN_TRANSIT","DELIVERED","FAILED","RETURNED"],
-  driver: {
-    ASSIGNED:  ["PICKED_UP"],
-    PICKED_UP: ["IN_TRANSIT"],
-    IN_TRANSIT:["DELIVERED","FAILED"],
-    FAILED:    ["RETURNED"],
-    DELIVERED: [], RETURNED: [], PENDING: [],
-  },
-  dispatcher: ["PENDING","ASSIGNED","PICKED_UP","IN_TRANSIT"],
-};
-
+// Status transition decisions live in services/parcelWorkflow.js (unit-tested).
 const STATUS_LABELS = {
   PENDING:"In attesa", ASSIGNED:"Assegnato", PICKED_UP:"Ritirato",
   IN_TRANSIT:"In transito", DELIVERED:"Consegnato", FAILED:"Fallito", RETURNED:"Reso",
@@ -432,19 +421,38 @@ router.patch("/:id/status", authenticateToken, csrfProtection, validateId, async
     const userRole = req.user?.role?.toLowerCase();
     const currentStatus = parcel.status;
 
-    if (userRole === "driver") {
-      const allowed = STATUS_TRANSITIONS.driver[currentStatus] || [];
-      if (!allowed.includes(status))
-        return res.status(403).json({ error:`Transizione non consentita: ${currentStatus} → ${status}. Consentite: ${allowed.join(", ")||'nessuna'}` });
-    } else if (userRole === "dispatcher") {
-      if (!STATUS_TRANSITIONS.dispatcher.includes(status))
-        return res.status(403).json({ error:`Dispatcher può impostare solo: ${STATUS_TRANSITIONS.dispatcher.join(", ")}` });
-    } else if (userRole !== "admin") {
-      return res.status(403).json({ error:"Non autorizzato a cambiare lo status" });
+    let assignedDriverId = null;
+    if (userRole === 'driver' && parcel.waybillId) {
+      const assignment = await prisma.waybill.findUnique({
+        where: { id: parcel.waybillId },
+        select: { route: { select: { driverId: true } } },
+      });
+      assignedDriverId = assignment?.route?.driverId ?? null;
+    }
+    const decision = validateParcelTransition({
+      from: currentStatus, to: status, role: userRole,
+      actorId: req.user?.id, assignedDriverId,
+    });
+    if (!decision.ok) {
+      return res.status(decision.httpStatus).json({
+        error: decision.code === 'NOT_ASSIGNED'
+          ? 'Consegna non assegnata al driver corrente'
+          : decision.code === 'STATUS_UNCHANGED'
+            ? 'Il pacco è già nello stato richiesto'
+            : 'Transizione di stato non consentita',
+        code: decision.code,
+      });
     }
 
-    const extraData = status === 'DELIVERED' ? { deliveredAt: new Date() } : {};
-    const updatedParcel = await prisma.parcel.update({ where:{ id }, data:{ status, ...extraData } });
+    // Compare-and-swap: concurrent scanners/operators cannot overwrite a newer state.
+    const changed = await prisma.parcel.updateMany({
+      where: { id, status: currentStatus },
+      data: { status, deliveredAt: status === 'DELIVERED' ? new Date() : null },
+    });
+    if (changed.count !== 1) {
+      return res.status(409).json({ error: 'Stato modificato da un altro operatore. Ricarica il pacco.', code: 'CONCURRENT_UPDATE' });
+    }
+    const updatedParcel = await prisma.parcel.findUnique({ where: { id } });
 
     const who = `${req.user.name||''} ${req.user.surname||''}`.trim() || req.user.email;
     await logAction({ entityType:'parcel', entityId:id, action:'status_change', oldValue:{ status:currentStatus }, newValue:{ status }, performedBy:req.user.id, performedByName:who, note:note||null, parcelId:id });
@@ -493,9 +501,24 @@ router.put("/:id/mark-delivered", authenticateToken, csrfProtection, validateId,
     if (parcel.status === 'DELIVERED') return res.status(409).json({ error:"Pacco già consegnato" });
 
     if (userRole === 'driver') {
-      const allowed = STATUS_TRANSITIONS.driver[parcel.status] || [];
-      if (!allowed.includes('DELIVERED'))
-        return res.status(403).json({ error:`Non puoi consegnare un pacco in stato "${parcel.status}". Stato richiesto: IN_TRANSIT.` });
+      const assignment = parcel.waybillId
+        ? await prisma.waybill.findUnique({
+            where: { id: parcel.waybillId },
+            select: { route: { select: { driverId: true } } },
+          })
+        : null;
+      const decision = validateParcelTransition({
+        from: parcel.status, to: 'DELIVERED', role: userRole,
+        actorId: req.user?.id, assignedDriverId: assignment?.route?.driverId,
+      });
+      if (!decision.ok) {
+        return res.status(decision.httpStatus).json({
+          error: decision.code === 'NOT_ASSIGNED'
+            ? 'Consegna non assegnata al driver corrente'
+            : 'La consegna richiede lo stato IN_TRANSIT',
+          code: decision.code,
+        });
+      }
     }
 
     const { notes, location } = req.body;
@@ -519,16 +542,26 @@ router.put("/:id/mark-delivered", authenticateToken, csrfProtection, validateId,
     const photoUrl = req.files?.photo?.[0] ? `${base}/uploads/deliveries/${req.files.photo[0].filename}` : null;
     const signatureUrl = req.files?.signature?.[0] ? `${base}/uploads/deliveries/${req.files.signature[0].filename}` : null;
 
-    const updated = await prisma.parcel.update({
-      where:{ id },
-      data:{
-        status:'DELIVERED', deliveredAt: new Date(),
+    const changed = await prisma.parcel.updateMany({
+      where: { id, status: parcel.status },
+      data: {
+        status: 'DELIVERED', deliveredAt: new Date(),
         trackingNotes: notes || parcel.trackingNotes,
         ...(photoUrl && { proofPhotoUrl: photoUrl }),
         ...(signatureUrl && { signatureUrl }),
         ...(locationParsed && { deliveryLocation: locationParsed }),
       },
     });
+    if (changed.count !== 1) {
+      for (const file of uploadedFiles) {
+        try { fs.unlinkSync(file.path); } catch { /* already removed */ }
+      }
+      return res.status(409).json({
+        error: 'Consegna aggiornata da un altro operatore. Riprova dopo averla ricaricata.',
+        code: 'CONCURRENT_UPDATE',
+      });
+    }
+    const updated = await prisma.parcel.findUnique({ where: { id } });
 
     const who = `${req.user.name||''} ${req.user.surname||''}`.trim() || req.user.email;
     await logAction({ entityType:'parcel', entityId:id, action:'status_change', oldValue:{ status:parcel.status }, newValue:{ status:'DELIVERED', hasPhoto:!!photoUrl, hasSignature:!!signatureUrl, location:locationParsed }, performedBy:req.user.id, performedByName:who, note:notes||'Confermato da driver', parcelId:id });
