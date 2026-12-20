@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { fetchAPI, getAuthHeaders, API_URL, getCsrf } from '../utils/api';
-import { emitParcelUpdate } from '../utils/socket';
+import { fetchAPI } from '../utils/api';
 import { useParcels } from '../context/ParcelsContext';
 import BackHeader from '../components/BackHeader';
 
@@ -17,149 +16,57 @@ const STATUS_COLOR = {
   FAILED:'bg-red-100 text-red-700',
 };
 
-// ── Swipe-to-confirm button ───────────────────────────────────────────────
-function SwipeConfirm({ onConfirm, label = 'Scorri per confermare →', disabled }) {
-  const trackRef  = useRef(null);
-  const thumbRef  = useRef(null);
-  const startX    = useRef(0);
-  const isDragging = useRef(false);
-  const [progress, setProgress] = useState(0);
-  const [confirmed, setConfirmed] = useState(false);
+import QrScanner from '../components/QrScanner';
+import Guidance from '../components/Guidance';
+import { matchCode,active } from '../utils/driver';
 
-  const reset = () => { setProgress(0); isDragging.current = false; };
-
-  const onStart = (clientX) => {
-    if (disabled || confirmed) return;
-    isDragging.current = true;
-    startX.current = clientX;
-  };
-  const onMove = (clientX) => {
-    if (!isDragging.current) return;
-    const track = trackRef.current;
-    if (!track) return;
-    const maxW = track.offsetWidth - 64; // thumb 56px + padding
-    const dx = Math.max(0, Math.min(clientX - startX.current, maxW));
-    setProgress(dx / maxW);
-  };
-  const onEnd = () => {
-    if (!isDragging.current) return;
-    isDragging.current = false;
-    if (progress >= 0.85) {
-      setConfirmed(true);
-      setProgress(1);
-      onConfirm();
-    } else {
-      setProgress(0);
-    }
-  };
-
-  return (
-    <div
-      ref={trackRef}
-      className={`relative h-14 rounded-2xl overflow-hidden select-none ${
-        disabled ? 'bg-slate-700 opacity-40 cursor-not-allowed' : 'bg-surface-3 cursor-pointer'
-      }`}
-      onMouseDown={e => onStart(e.clientX)}
-      onMouseMove={e => onMove(e.clientX)}
-      onMouseUp={onEnd}
-      onMouseLeave={onEnd}
-      onTouchStart={e => onStart(e.touches[0].clientX)}
-      onTouchMove={e => { e.preventDefault(); onMove(e.touches[0].clientX); }}
-      onTouchEnd={onEnd}
-    >
-      {/* Fill */}
-      <div
-        className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-green-700 to-emerald-600 transition-none rounded-2xl"
-        style={{ width: `${progress * 100}%` }}
-      />
-      {/* Label */}
-      <p className={`absolute inset-0 flex items-center justify-center text-sm font-bold transition-opacity ${
-        progress > 0.4 ? 'text-white' : 'text-slate-400'
-      }`}>
-        {confirmed ? '✅ Confermato!' : label}
-      </p>
-      {/* Thumb */}
-      <div
-        ref={thumbRef}
-        className="absolute top-1 bottom-1 w-12 bg-white rounded-xl shadow-lg flex items-center justify-center text-slate-800 text-xl font-bold transition-none"
-        style={{ left: `${4 + progress * (trackRef.current ? (trackRef.current.offsetWidth - 64) : 200)}px` }}
-      >
-        {confirmed ? '✓' : '›'}
-      </div>
-    </div>
-  );
+function Slide({label,disabled,confirm}) {
+  const [offset,setOffset]=useState(0);
+  const start=useRef(null);
+  return <div className="relative select-none touch-none bg-slate-900 rounded-2xl h-16 flex items-center justify-center pl-12 text-white font-semibold aria-disabled:opacity-40"
+    role="button" aria-label={label} aria-disabled={disabled} tabIndex={disabled?-1:0}
+    onKeyDown={e=>{if(!disabled && !e.repeat && e.key==='Enter' && window.confirm(label+'?'))confirm();}}
+    onPointerDown={e=>{
+      if(disabled || !e.isPrimary || e.clientX-e.currentTarget.getBoundingClientRect().left>70)return;
+      start.current=e.clientX;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }}
+    onPointerMove={e=>{
+      if(start.current!==null && e.isPrimary)setOffset(Math.min(e.currentTarget.clientWidth-64,Math.max(0,e.clientX-start.current)));
+    }}
+    onPointerCancel={()=>{start.current=null;setOffset(0)}}
+    onPointerUp={e=>{
+      if(!e.isPrimary)return;
+      if(!disabled && start.current!==null && e.clientX-start.current>=(e.currentTarget.clientWidth-64)*.86)confirm();
+      start.current=null;setOffset(0);
+    }}>
+    <span>{label}</span>
+    <span className="absolute left-2 top-2 bg-blue-600 rounded-xl w-12 h-12 grid place-items-center text-2xl" style={{transform:'translateX('+offset+'px)'}}>→</span>
+  </div>
 }
-
-// ── Main component ────────────────────────────────────────────────────────
-export default function DeliveryStatus() {
-  const { id } = useParams();
-  const navigate = useNavigate();
-
-  const { parcels: allParcels, fetchParcels: ctxFetch } = useParcels();
-
-  const [parcel, setParcel]     = useState(null);
-  const [location, setLocation] = useState(null);
-  const [loading, setLoading]   = useState(false);
-  const [error, setError]       = useState('');
-
-  // steps: detail | scan_check | confirm_delivery | done
-  const [step, setStep] = useState('detail');
-
-  // Scan doublecheck
-  const [scanCode, setScanCode]     = useState('');
-  const [scanOk, setScanOk]         = useState(false);
-  const [scanErr, setScanErr]       = useState('');
-  const scanRef = useRef(null);
-
-  // Delivery proof
+export default function DeliveryStatus(){
+  const {id}=useParams();
+  return <Stop key={id} id={Number(id)}/>;
+}
+function Stop({id}){
+  const navigate=useNavigate();
+  const {parcels,loading,fetchParcels,pending,enqueue,sync}=useParcels();
+  const parcel=parcels.find(p=>p.id===id);
+  const [step,setStep]=useState('detail');
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [camera,setCamera]=useState(false);
+  const [parkedAt,park]=useState('');
+  const [scanCode,setCode]=useState('');
+  const [reason,setReason]=useState('Destinatario assente');
+  const [location,setLocation]=useState(null);
+  const [outcome,setOutcome]=useState('');
   const [photo, setPhoto]         = useState(null);
   const [photoFile, setPhotoFile] = useState(null);
   const [notes, setNotes]         = useState('');
   const [hasSig, setHasSig]       = useState(false);
   const canvasRef  = useRef(null);
   const isDrawing  = useRef(false);
-
-  // Status override
-  const [statusOverride, setStatusOverride] = useState('DELIVERED');
-
-  useEffect(() => { fetchParcel(); getLocation(); }, [id]);
-  useEffect(() => { if (step === 'scan_check') setTimeout(() => scanRef.current?.focus(), 200); }, [step]);
-
-  const fetchParcel = async () => {
-    try {
-      const r = await fetchAPI(`/api/parcels/${id}`);
-      if (!r.ok) throw new Error();
-      setParcel(await r.json());
-    } catch { setError('Impossibile caricare il pacco.'); }
-  };
-
-  const getLocation = () => {
-    navigator.geolocation?.getCurrentPosition(
-      p => setLocation({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
-      () => {}
-    );
-  };
-
-  const advanceStatus = async (newStatus) => {
-    setLoading(true); setError('');
-    try {
-      const r = await fetchAPI(`/api/parcels/${id}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status: newStatus }),
-      });
-      if (!r.ok) { const d = await r.json(); throw new Error(d.error || 'Errore'); }
-      await fetchParcel();
-      emitParcelUpdate(id, newStatus, location);
-    } catch (e) { setError(e.message); }
-    setLoading(false);
-  };
-
-  // Next undelivered parcel
-  const nextParcel = allParcels
-    .filter(p => String(p.id) !== String(id) && !['DELIVERED','RETURNED','FAILED'].includes(p.status))
-    .sort((a, b) => (a.routeOrder ?? 99) - (b.routeOrder ?? 99))[0] || null;
-
-  // ── Canvas signature ────────────────────────────────────────────────────
   const initCanvas = useCallback((node) => {
     if (!node) return;
     canvasRef.current = node;
@@ -193,306 +100,83 @@ export default function DeliveryStatus() {
     input.click();
   };
 
-  const submitDelivery = async () => {
-    if (!hasSig || !photo) { setError('Firma e foto obbligatorie.'); return; }
-    setLoading(true); setError('');
-    try {
-      const sigBlob = await new Promise(resolve => canvasRef.current.toBlob(resolve, 'image/png'));
-      const form = new FormData();
-      form.append('photo', photoFile, photoFile.name);
-      form.append('signature', sigBlob, 'signature.png');
-      if (notes)    form.append('notes', notes);
-      if (location) form.append('location', JSON.stringify(location));
-
-      const token = localStorage.getItem('token');
-      const csrf = await getCsrf();
-      const r = await fetch(`${API_URL}/api/parcels/${id}/mark-delivered`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}`, 'X-CSRF-Token': csrf },
-        credentials: 'include',
-        body: form,
-      });
-      if (r.status === 401) { localStorage.removeItem('token'); window.location.href = '/login'; return; }
-      if (r.status === 403) {
-        // CSRF expired — retry once
-        const { refreshCsrf } = await import('../utils/api.js');
-        const newCsrf = await refreshCsrf();
-        const retry = await fetch(`${API_URL}/api/parcels/${id}/mark-delivered`, {
-          method: 'PUT',
-          headers: { Authorization: `Bearer ${token}`, 'X-CSRF-Token': newCsrf },
-          credentials: 'include',
-          body: form,
-        });
-        if (retry.status === 401) { localStorage.removeItem('token'); window.location.href = '/login'; return; }
-        if (!retry.ok) { const d = await retry.json(); throw new Error(d.error || 'Errore'); }
-        emitParcelUpdate(id, 'DELIVERED', location);
-        setStep('done');
-        return;
-      }
-      if (!r.ok) { const d = await r.json(); throw new Error(d.error || 'Errore'); }
-      emitParcelUpdate(id, 'DELIVERED', location);
-      setStep('done');
-    } catch (e) { setError(e.message); }
-    setLoading(false);
-  };
-
-  const submitStatusOverride = async () => {
-    await advanceStatus(statusOverride);
-    setStep('done');
-  };
-
-  // ─── STEP: DONE ────────────────────────────────────────────────────────
-  if (step === 'done') return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-surface-2 px-6">
-      <div className="text-center animate-fade-in">
-        <div className="text-7xl mb-4">✅</div>
-        <h2 className="text-2xl font-bold text-slate-900 mb-2">
-          {statusOverride === 'DELIVERED' ? 'Consegnato!' : STATUS_LABELS[statusOverride] || 'Aggiornato!'}
-        </h2>
-        <p className="text-slate-500 mb-8">#{parcel?.code}</p>
-      </div>
-
-      {nextParcel ? (
-        <div className="w-full max-w-sm space-y-3">
-          <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-2xl p-4">
-            <p className="text-xs text-blue-700 font-semibold uppercase tracking-wider mb-1">Prossima fermata</p>
-            <p className="font-bold text-slate-900">{nextParcel.recipientName}</p>
-            <p className="text-sm text-slate-600 mt-0.5">📍 {nextParcel.recipientAddress}, {nextParcel.recipientCity}</p>
-          </div>
-          <a
-            href={`https://www.google.com/maps/search/${encodeURIComponent(`${nextParcel.recipientAddress}, ${nextParcel.recipientCity}`)}`}
-            target="_blank" rel="noopener noreferrer"
-            className="flex items-center justify-center gap-2 w-full py-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-lg rounded-2xl shadow-lg shadow-blue-900/40"
-          >
-            🗺️ Avvia navigazione →
-          </a>
-          <button
-            onClick={() => navigate(`/delivery/${nextParcel.id}`)}
-            className="w-full py-3 bg-white border border-slate-200 text-slate-800 font-semibold rounded-2xl"
-          >
-            Dettaglio fermata
-          </button>
-          <button onClick={() => navigate('/')} className="w-full py-2 text-slate-600 text-sm underline">
-            ← Torna alla lista
-          </button>
-        </div>
-      ) : (
-        <div className="w-full max-w-sm space-y-3 text-center">
-          <div className="bg-green-50 border border-green-200 rounded-2xl p-5">
-            <div className="text-3xl mb-2">🎉</div>
-            <p className="font-bold text-green-700">Tutte le consegne completate!</p>
-          </div>
-          <button onClick={() => navigate('/')} className="w-full py-4 bg-white border border-slate-200 text-slate-800 font-semibold rounded-2xl">
-            ← Torna alla lista
-          </button>
-        </div>
-      )}
-    </div>
-  );
-
-  // ─── LOADING / ERROR ───────────────────────────────────────────────────
-  if (error && !parcel) return (
-    <div className="min-h-screen flex items-center justify-center bg-surface-2 p-4">
-      <div className="text-center">
-        <p className="text-5xl mb-4">💔</p>
-        <p className="text-red-400 font-semibold mb-4">{error}</p>
-        <button onClick={() => navigate('/')} className="text-primary underline">← Torna indietro</button>
-      </div>
-    </div>
-  );
-  if (!parcel) return (
-    <div className="min-h-screen flex items-center justify-center bg-surface-2">
-      <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-    </div>
-  );
-
-  const stepIdx = STATUS_FLOW.indexOf(parcel.status);
-
-  // ─── STEP: SCAN_CHECK ─────────────────────────────────────────────────
-  if (step === 'scan_check') return (
-    <div className="min-h-screen bg-surface-2">
-      <header className="bg-white px-4 pt-10 pb-4 flex items-center gap-3 shadow-sm border-b border-slate-200">
-        <button onClick={() => setStep('detail')} className="text-2xl text-slate-600">←</button>
-        <h1 className="font-bold text-slate-900">Doublecheck pacco</h1>
-        <span className="ml-auto text-xs text-slate-500">#{parcel.code}</span>
-      </header>
-
-      <div className="px-4 py-8 flex flex-col items-center gap-6">
-        {/* Parcel recap */}
-        <div className="w-full bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
-          <div className="flex justify-between">
-            <span className="text-slate-500 text-sm">Destinatario</span>
-            <span className="text-slate-900 font-semibold">{parcel.recipientName}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-slate-500 text-sm">Indirizzo</span>
-            <span className="text-slate-800 text-sm text-right">{parcel.recipientAddress}, {parcel.recipientCity}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-slate-500 text-sm">Codice</span>
-            <span className="font-mono text-primary font-bold">{parcel.code}</span>
-          </div>
-        </div>
-
-        <div className="w-full text-center">
-          <div className="text-5xl mb-3">📦</div>
-          <p className="text-slate-900 font-bold text-lg">Scansiona l'etichetta del pacco</p>
-          <p className="text-slate-500 text-sm mt-1">Verifica che sia il pacco corretto prima di consegnare</p>
-        </div>
-
-        <form onSubmit={(e) => {
-          e.preventDefault();
-          const code = scanCode.trim().toUpperCase();
-          if (code === parcel.code || code === parcel.numeroTracking) {
-            setScanOk(true); setScanErr('');
-          } else {
-            setScanErr('⚠️ Codice non corrisponde! Verifica il pacco.');
-            setScanCode('');
-          }
-        }} className="w-full flex flex-col gap-3">
-          <input
-            ref={scanRef}
-            type="text"
-            value={scanCode}
-            onChange={e => { setScanCode(e.target.value.toUpperCase()); setScanErr(''); setScanOk(false); }}
-            placeholder={parcel.code}
-            autoFocus
-            className={`w-full rounded-2xl px-4 py-4 text-center font-mono text-xl tracking-widest focus:outline-none border-2 ${
-              scanOk ? 'bg-green-50 border-green-500 text-green-700'
-              : scanErr ? 'bg-red-50 border-red-500 text-red-700'
-              : 'bg-white border-primary text-slate-900'
-            }`}
-          />
-          {scanOk && <p className="text-center text-green-400 font-bold text-lg animate-fade-in">✅ Pacco verificato!</p>}
-          {scanErr && <p className="text-center text-red-400 font-semibold animate-fade-in">{scanErr}</p>}
-          {!scanOk && <button type="submit" className="w-full py-4 bg-primary text-white font-bold rounded-2xl">Verifica codice</button>}
-        </form>
-
-        {scanOk && (
-          <button
-            onClick={() => setStep('confirm_delivery')}
-            className="w-full py-4 bg-gradient-to-r from-green-600 to-emerald-600 text-white font-bold text-lg rounded-2xl shadow-lg shadow-green-900/40 animate-fade-in"
-          >
-            Procedi alla consegna →
-          </button>
-        )}
-      </div>
-    </div>
-  );
-
-  // ─── STEP: CONFIRM_DELIVERY ────────────────────────────────────────────
-  if (step === 'confirm_delivery') return (
-    <div className="min-h-screen bg-surface-2 pb-8">
-      <header className="bg-white px-4 pt-10 pb-4 flex items-center gap-3 shadow-sm border-b border-slate-200">
-        <button onClick={() => setStep('scan_check')} className="text-2xl text-slate-600">←</button>
-        <h1 className="font-bold text-slate-900">Conferma consegna</h1>
-        <span className="ml-auto text-xs text-slate-500">#{parcel.code}</span>
-      </header>
-
-      <div className="px-4 py-5 space-y-4">
-        {error && (
-          <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-700 text-sm">{error}</div>
-        )}
-
-        {/* Destinatario recap */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <p className="text-slate-500 text-xs mb-1">Stai consegnando a</p>
-          <p className="font-bold text-slate-900 text-lg">{parcel.recipientName}</p>
-          <p className="text-slate-500 text-sm">📍 {parcel.recipientAddress}, {parcel.recipientCity}</p>
-          {parcel.recipientPhone && (
-            <a href={`tel:${parcel.recipientPhone}`} className="text-primary text-sm mt-1 inline-block">📞 {parcel.recipientPhone}</a>
-          )}
-        </div>
-
-        {/* Status selector */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <h3 className="font-bold text-slate-900 mb-3">📋 Imposta stato</h3>
-          <div className="grid grid-cols-2 gap-2">
-            {[
-              { s:'DELIVERED', label:'✅ Consegnato',  color:'border-green-500 bg-green-50 text-green-700' },
-              { s:'FAILED',    label:'❌ Fallito',      color:'border-red-500   bg-red-50   text-red-700'   },
-              { s:'RETURNED',  label:'↩️ Reso',         color:'border-gray-400  bg-gray-100  text-gray-700'  },
-              { s:'IN_TRANSIT',label:'🚗 In transito',  color:'border-blue-500  bg-blue-50  text-blue-700'  },
-            ].map(({ s, label, color }) => (
-              <button
-                key={s}
-                onClick={() => setStatusOverride(s)}
-                className={`py-3 rounded-xl border-2 font-semibold text-sm transition-all ${
-                  statusOverride === s ? color : 'border-slate-200 bg-slate-100 text-slate-600'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Photo — solo per DELIVERED */}
-        {statusOverride === 'DELIVERED' && (
-          <>
-            <div className="bg-white border border-slate-200 rounded-2xl p-4">
-              <h3 className="font-bold text-slate-900 mb-3">📸 Foto prova consegna</h3>
-              {photo ? (
-                <div>
-                  <img src={photo} alt="prova" className="w-full rounded-xl mb-3 max-h-52 object-cover" />
-                  <button onClick={capturePhoto} className="w-full py-2 bg-slate-100 text-slate-700 rounded-xl text-sm">🔄 Rifai foto</button>
-                </div>
-              ) : (
-                <button onClick={capturePhoto} className="w-full py-4 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-semibold transition">
-                  📸 Scatta foto
-                </button>
-              )}
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-2xl p-4">
-              <div className="flex justify-between items-center mb-2">
-                <h3 className="font-bold text-slate-900">✍️ Firma destinatario</h3>
-                <button onClick={clearSig} className="text-xs text-red-400">Cancella</button>
-              </div>
-              <p className="text-xs text-slate-500 mb-2">Firma con il dito</p>
-              <canvas
-                ref={initCanvas}
-                width={640} height={160}
-                className="w-full rounded-xl border border-slate-200 touch-none"
-                onMouseDown={startDraw} onMouseMove={draw} onMouseUp={endDraw} onMouseLeave={endDraw}
-                onTouchStart={startDraw} onTouchMove={draw} onTouchEnd={endDraw}
-              />
-              <p className={`text-xs mt-1 text-center ${hasSig ? 'text-green-400' : 'text-slate-500'}`}>
-                {hasSig ? '✅ Firma acquisita' : '↑ Firma nell\'area'}
-              </p>
-            </div>
-          </>
-        )}
-
-        {/* Note */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <h3 className="font-bold text-slate-900 mb-2">📝 Note (opzionale)</h3>
-          <textarea
-            value={notes} onChange={e => setNotes(e.target.value)}
-            placeholder="Es. Lasciato al portiere, citofono N.3…"
-            className="w-full bg-slate-50 text-slate-900 placeholder-slate-400 px-3 py-2 rounded-xl text-sm border border-slate-200 focus:border-primary outline-none"
-            rows="3"
-          />
-        </div>
-
-        {/* Swipe confirm */}
-        <SwipeConfirm
-          disabled={statusOverride === 'DELIVERED' && (!photo || !hasSig)}
-          label={loading ? '⏳ Invio…' : `Scorri per confermare — ${statusOverride === 'DELIVERED' ? 'Consegnato' : STATUS_LABELS[statusOverride]} →`}
-          onConfirm={() => {
-            if (statusOverride === 'DELIVERED') submitDelivery();
-            else submitStatusOverride();
-          }}
-        />
-        {statusOverride === 'DELIVERED' && (!photo || !hasSig) && (
-          <p className="text-center text-xs text-slate-500">
-            {!photo && '📸 Foto richiesta'}{!photo && !hasSig && ' · '}{!hasSig && '✍️ Firma richiesta'}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-
+  const queued=pending.some(j=>j.id===id);
+  const next=parcels.find(p=>p.id!==id && active(p) && !pending.some(j=>j.id===p.id));
+  const goNext=()=>navigate(next?'/delivery/'+next.id:'/summary',{replace:true});
+  useEffect(()=>{
+    if(outcome && !queued && !error && next){
+      const timeout=setTimeout(goNext,4500);
+      return ()=>clearTimeout(timeout);
+    }
+  },[outcome,queued,error,next?.id]);
+  useEffect(()=>{window.scrollTo(0,0)},[step,outcome]);
+  async function run(fn){
+    if(busy)return;
+    setBusy(true);setError('');
+    try {await fn()}catch(e){setError(e.message || 'Operazione non riuscita')}
+    finally{setBusy(false)}
+  }
+  function advanceStatus(status){
+    run(async()=>{
+      const note=status==='FAILED'?[reason,notes].filter(Boolean).join(' · '):notes;
+      const r=await fetchAPI('/api/parcels/'+id+'/status',{method:'PATCH',body:JSON.stringify({status,note})});
+      if(!r.ok)throw Error((await r.json()).error || 'Stato non aggiornato');
+      await fetchParcels(true);
+      if(['FAILED','RETURNED'].includes(status))setOutcome(STATUS_LABELS[status]);
+    });
+  }
+  function submit(){
+    run(async()=>{
+      if(!scanCode || !hasSig || !photoFile || !parkedAt)throw Error('Prova incompleta');
+      if(photoFile.size>5242880)throw Error('Foto troppo grande. Scegli un file entro 5 MB.');
+      const signature=await new Promise(resolve=>canvasRef.current.toBlob(resolve,'image/png'));
+      if(!signature)throw Error('Ripeti la firma');
+      await enqueue({id,fields:{scanCode,parkedAt,notes,photo:photoFile,signature:new File([signature],'firma.png',{type:'image/png'}),...(location && {location:JSON.stringify(location)})}});
+      await sync();
+      setOutcome('Prova registrata');
+    })
+  }
+  const link='block text-blue-700 font-semibold py-3';
+  const action='w-full rounded-2xl py-4 font-bold bg-blue-700 text-white disabled:opacity-50';
+  if(outcome || queued)return <section className="max-w-md mx-auto p-6 pt-24 space-y-5">
+    <h1 className="text-2xl font-bold">{queued?'In attesa di sincronizzazione':parcel?.status==='DELIVERED'?'Consegna confermata':outcome}</h1>
+    {queued && <p>La prova è sul dispositivo. Verifica l’invio nel riepilogo.</p>}
+    {next && <p>Prossima fermata<br/><strong>{next.recipientAddress} · {next.recipientCity}</strong></p>}
+    <button className={action} onClick={goNext}>{next?'Prosegui':'Fine giro · Riepilogo'}</button>
+    <button className={link} onClick={()=>navigate('/summary')}>Apri riepilogo</button>
+  </section>;
+  if(!parcel)return <div className="p-8">{loading?'Caricamento…':'Pacco non disponibile'}<button className={link} onClick={()=>navigate('/')}>Torna alla lista</button></div>;
+  const stepIdx=STATUS_FLOW.indexOf(parcel.status);
+  if(step!=='detail' && parcel.status==='IN_TRANSIT')return <section className="max-w-md mx-auto p-5 space-y-5">
+    <button disabled={busy} className={link} onClick={()=>{setStep('detail');setHasSig(false);setError('')}}>← Dettagli fermata</button>
+    <h1 className="font-bold text-2xl">{parcel.recipientAddress}</h1>
+    <p>{parcel.recipientName} · {parcel.recipientCity}</p>
+    {step==='scan' && <>
+      <button className={action} onClick={()=>setCamera(true)}>Scansiona etichetta</button>
+      {camera && <QrScanner title="Verifica pacco" onClose={()=>setCamera(false)} onResult={raw=>{
+        setCamera(false);
+        const code=matchCode(parcel,raw);
+        if(!code){setError('Pacco errato. Controlla l’etichetta.');return}
+        setCode(code);setError('');setStep('proof');
+      }}/>}
+      <button className={link} onClick={()=>{setStep('issue');setError('')}}>Segnala mancata consegna</button>
+    </>}
+    {step==='issue' && <select aria-label="Motivo" className="w-full p-4 rounded-xl" value={reason} onChange={e=>setReason(e.target.value)}>
+      {['Destinatario assente','Consegna rifiutata','Indirizzo errato','Pacco danneggiato','Accesso impossibile'].map(r=><option key={r}>{r}</option>)}
+    </select>}
+    {step==='proof' && <>
+      <p className="text-emerald-800 font-semibold">✓ Pacco verificato · {scanCode}</p>
+      {photo && <img className="max-h-40 rounded-xl" alt="Foto consegna" src={photo}/>}
+      <button className={action} onClick={capturePhoto}>{photo?'Ripeti foto':'Scatta foto'}</button>
+      <div className="flex items-center justify-between">Firma del destinatario<button onClick={clearSig} className={link}>Cancella</button></div>
+      <canvas width="640" height="250" ref={initCanvas} className="w-full rounded-xl border border-slate-300 touch-none"
+       onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);startDraw(e)}} onPointerMove={draw} onPointerUp={endDraw} onPointerCancel={endDraw}/>
+      <p className="text-sm">{location?'Posizione acquisita':'GPS non disponibile'} · {hasSig?'Firma acquisita':'Firma richiesta'}</p>
+    </>}
+    {step!=='scan' && <><textarea placeholder="Note facoltative" className="w-full rounded-xl p-3" value={notes} onChange={e=>setNotes(e.target.value)}/>
+      <Slide disabled={busy || (step==='proof' && (!hasSig || !photo))} label={busy?'Attendi…':step==='issue'?'Registra problema':'Conferma consegna'} confirm={step==='issue'?()=>advanceStatus('FAILED'):submit}/></>}
+    {error && <p role="alert" className="text-red-700">{error}</p>}
+  </section>;
   // ─── STEP: DETAIL (default) ────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-surface-2 pb-40 page-enter">
@@ -510,6 +194,7 @@ export default function DeliveryStatus() {
       <div className="px-4 py-5 space-y-4">
         {error && <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-700 text-sm">{error}</div>}
 
+        {parcel.status==="IN_TRANSIT" && <Guidance parcel={parcel}/> }
         {/* Progress stepper */}
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
           <div className="flex items-center">
@@ -557,7 +242,7 @@ export default function DeliveryStatus() {
         {/* Maps */}
         {parcel.recipientAddress && (
           <a
-            href={`https://www.google.com/maps/search/${encodeURIComponent(`${parcel.recipientAddress}, ${parcel.recipientCity}`)}`}
+            href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${parcel.recipientAddress}, ${parcel.recipientCity}`)}`}
             target="_blank" rel="noopener noreferrer"
             className="flex items-center justify-center gap-2 w-full py-3.5 bg-gradient-to-r from-blue-700 to-indigo-700 text-white rounded-2xl font-bold shadow-lg"
           >
@@ -579,39 +264,14 @@ export default function DeliveryStatus() {
           </div>
         )}
       </div>
-
-      {/* ── Sticky CTA ──────────────────────────────────────────────────── */}
-      {!['DELIVERED','RETURNED','FAILED'].includes(parcel.status) && (
-        <div className="fixed bottom-0 left-0 right-0 p-4 space-y-2 bg-slate-50/95 backdrop-blur border-t border-slate-200">
-          {/* Step intermedi: ASSIGNED → PICKED_UP → IN_TRANSIT */}
-          {parcel.status === 'ASSIGNED' && (
-            <button
-              disabled={loading}
-              onClick={() => advanceStatus('PICKED_UP')}
-              className="w-full py-4 rounded-2xl font-bold text-lg text-white bg-gradient-to-r from-violet-600 to-violet-700 disabled:from-slate-300 disabled:to-slate-300 transition-all shadow-xl"
-            >
-              {loading ? '⏳…' : '📦 Confermo ritiro dal magazzino'}
-            </button>
-          )}
-          {parcel.status === 'PICKED_UP' && (
-            <button
-              disabled={loading}
-              onClick={() => advanceStatus('IN_TRANSIT')}
-              className="w-full py-4 rounded-2xl font-bold text-lg text-white bg-gradient-to-r from-orange-500 to-orange-600 disabled:from-slate-300 disabled:to-slate-300 transition-all shadow-xl"
-            >
-              {loading ? '⏳…' : '🚗 Inizia consegna'}
-            </button>
-          )}
-          {parcel.status === 'IN_TRANSIT' && (
-            <button
-              onClick={() => setStep('scan_check')}
-              className="w-full py-4 rounded-2xl font-bold text-lg text-white bg-gradient-to-r from-green-600 to-emerald-600 shadow-xl"
-            >
-              📷 Sono arrivato — Scansiona pacco
-            </button>
-          )}
-        </div>
-      )}
+    <div className="fixed bottom-0 inset-x-0 bg-white p-4">
+      {parcel.status==='ASSIGNED' && <button className={action} disabled={busy} onClick={()=>advanceStatus('PICKED_UP')}>Conferma ritiro</button>}
+      {parcel.status==='PICKED_UP' && <button className={action} disabled={busy} onClick={()=>advanceStatus('IN_TRANSIT')}>Inizia trasporto</button>}
+      {parcel.status==='FAILED' && <Slide disabled={busy} label="Conferma reso" confirm={()=>advanceStatus('RETURNED')}/>}
+      {parcel.status==='IN_TRANSIT' && <Slide label="Ho parcheggiato" confirm={()=>{
+        park(new Date().toISOString());setStep('scan');setError('');setLocation(null);
+        navigator.geolocation?.getCurrentPosition(({coords})=>setLocation({latitude:coords.latitude,longitude:coords.longitude,accuracy:coords.accuracy}),()=>{},{timeout:8000});
+      }}/>}
     </div>
-  );
+  </div>);
 }

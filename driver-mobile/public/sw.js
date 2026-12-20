@@ -1,52 +1,29 @@
-// Logsy Driver - Service Worker
-const CACHE_NAME = 'logsy-driver-v1';
-const STATIC_ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-];
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS).catch(() => {
-        // Non bloccare l'installazione se alcuni asset falliscono
-      });
-    })
-  );
-  self.skipWaiting();
-});
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
-      )
-    )
-  );
-  self.clients.claim();
-});
-
-self.addEventListener('fetch', (event) => {
-  const { request } = event;
-  const url = new URL(request.url);
-
-  // Passa sempre le richieste API direttamente alla rete
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/')) {
-    return;
-  }
-
-  // Strategia network-first per navigazione, cache-first per asset statici
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response.ok && request.method === 'GET') {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-        }
-        return response;
-      })
-      .catch(() => caches.match(request))
-  );
+const name = 'logsy-driver-v2';
+self.addEventListener('install', event => event.waitUntil((async()=>{
+  const cache = await caches.open(name);
+  const page = await fetch('/index.html',{cache:'reload'});
+  if (!page.ok) throw Error('App non disponibile');
+  const html = await page.clone().text();
+  await cache.addAll([...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(m=>m[1]));
+  await cache.put('/index.html',page);
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  await caches.delete('logsy-driver-v1');
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch',event=>{
+  const r=event.request,u=new URL(r.url);
+  if(r.method!=='GET'||u.origin!==location.origin||!(/^\/assets\//.test(u.pathname)||
+    (r.mode==='navigate'&&!/^\/(api|uploads|socket\.io)\//.test(u.pathname)))) return;
+  event.respondWith((async()=>{
+    const cache=await caches.open(name);
+    try {
+      const response=await fetch(r);
+      if(response.ok && u.pathname.startsWith('/assets/')) await cache.put(r,response.clone());
+      return response;
+    } catch {
+      return (await cache.match(r.mode==='navigate'?'/index.html':r)) || Response.error();
+    }
+  })());
 });

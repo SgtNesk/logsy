@@ -209,6 +209,8 @@ router.get("/:id", authenticateToken, validateId, async (req, res) => {
       },
     });
     if (!parcel) return res.status(404).json({ error: "Pacco non trovato" });
+    if (req.user.role?.toLowerCase() === 'driver' && parcel.waybill?.route?.driverId !== req.user.id)
+      return res.status(403).json({error:'Pacco non assegnato'});
     res.json(parcel);
   } catch (err) {
     logger.error("Errore recupero pacco", { error: err.message });
@@ -419,6 +421,10 @@ router.patch("/:id/status", authenticateToken, csrfProtection, validateId, async
     if (!parcel) return res.status(404).json({ error:"Pacco non trovato" });
 
     const userRole = req.user?.role?.toLowerCase();
+    if (userRole === 'driver' && status === 'DELIVERED')
+      return res.status(422).json({error:'Usa la conferma con codice, foto e firma'});
+    if (userRole === 'driver' && status === 'FAILED' && (typeof note !== 'string' || !note.trim()))
+      return res.status(422).json({error:'Indica il motivo'});
     const currentStatus = parcel.status;
 
     let assignedDriverId = null;
@@ -446,7 +452,7 @@ router.patch("/:id/status", authenticateToken, csrfProtection, validateId, async
 
     // Compare-and-swap: concurrent scanners/operators cannot overwrite a newer state.
     const changed = await prisma.parcel.updateMany({
-      where: { id, status: currentStatus },
+      where: { id, status: currentStatus, ...(userRole === 'driver' && {waybill:{route:{driverId:req.user.id}}}) },
       data: { status, deliveredAt: status === 'DELIVERED' ? new Date() : null },
     });
     if (changed.count !== 1) {
@@ -490,6 +496,7 @@ router.patch("/:id/status", authenticateToken, csrfProtection, validateId, async
 router.put("/:id/mark-delivered", authenticateToken, csrfProtection, validateId, uploadDelivery.fields([
   { name:'photo', maxCount:1 }, { name:'signature', maxCount:1 },
 ]), async (req, res) => {
+  let saved = false;
   try {
     const id = parseInt(req.params.id);
     const userRole = req.user?.role?.toLowerCase();
@@ -521,10 +528,15 @@ router.put("/:id/mark-delivered", authenticateToken, csrfProtection, validateId,
       }
     }
 
-    const { notes, location } = req.body;
+    const error = require('../lib/deliveryProof').proofError(parcel, req.body, req.files);
+    if (error) return res.status(422).json({error});
+    const { notes, location, parkedAt } = req.body;
     let locationParsed = null;
     try { locationParsed = location ? JSON.parse(location) : null; } catch {}
 
+    if (locationParsed && !(Math.abs(locationParsed.latitude) <= 90 && Math.abs(locationParsed.longitude) <= 180 &&
+        Number.isFinite(locationParsed.latitude) && Number.isFinite(locationParsed.longitude)))
+      return res.status(422).json({error:'Coordinate non valide'});
     const base = process.env.BASE_URL || process.env.FRONTEND_URL || 'http://localhost:3000';
 
     // Validate uploaded files are real images (magic bytes)
@@ -543,7 +555,8 @@ router.put("/:id/mark-delivered", authenticateToken, csrfProtection, validateId,
     const signatureUrl = req.files?.signature?.[0] ? `${base}/uploads/deliveries/${req.files.signature[0].filename}` : null;
 
     const changed = await prisma.parcel.updateMany({
-      where: { id, status: parcel.status },
+      where: { id, code:parcel.code, numeroTracking:parcel.numeroTracking, status: parcel.status,
+        ...(userRole === 'driver' && {waybill:{route:{driverId:req.user.id}}}) },
       data: {
         status: 'DELIVERED', deliveredAt: new Date(),
         trackingNotes: notes || parcel.trackingNotes,
@@ -561,10 +574,11 @@ router.put("/:id/mark-delivered", authenticateToken, csrfProtection, validateId,
         code: 'CONCURRENT_UPDATE',
       });
     }
+    saved = true;
     const updated = await prisma.parcel.findUnique({ where: { id } });
 
     const who = `${req.user.name||''} ${req.user.surname||''}`.trim() || req.user.email;
-    await logAction({ entityType:'parcel', entityId:id, action:'status_change', oldValue:{ status:parcel.status }, newValue:{ status:'DELIVERED', hasPhoto:!!photoUrl, hasSignature:!!signatureUrl, location:locationParsed }, performedBy:req.user.id, performedByName:who, note:notes||'Confermato da driver', parcelId:id });
+    await logAction({ entityType:'parcel', entityId:id, action:'status_change', oldValue:{ status:parcel.status }, newValue:{ status:'DELIVERED', parkedAt, codeVerified:true, hasPhoto:!!photoUrl, hasSignature:!!signatureUrl, location:locationParsed }, performedBy:req.user.id, performedByName:who, note:notes||'Confermato da driver', parcelId:id });
 
     await notifyAdmins({ title:`✅ Pacco ${parcel.code} consegnato`, message:`Il driver ${who} ha confermato la consegna a ${parcel.recipientName}${locationParsed?` (GPS: ${locationParsed.latitude?.toFixed(4)}, ${locationParsed.longitude?.toFixed(4)})`:''}.`, type:'success', parcelId:id });
 
@@ -574,6 +588,10 @@ router.put("/:id/mark-delivered", authenticateToken, csrfProtection, validateId,
   } catch (err) {
     logger.error("Errore mark-delivered", { error: err.message, stack: err.stack });
     res.status(500).json({ error:"Errore durante la conferma consegna" });
+  } finally {
+    if (!saved) for (const file of Object.values(req.files || {}).flat()) {
+      try { fs.unlinkSync(file.path); } catch { /* multer may have removed it */ }
+    }
   }
 });
 

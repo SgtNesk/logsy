@@ -1,3 +1,4 @@
+import { matchCode } from '../utils/driver';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useParcels } from '../context/ParcelsContext';
@@ -29,7 +30,7 @@ function filterParcels(parcels, filter) {
   return parcels;
 }
 
-export default function DeliveryApp() {
+export default function DeliveryApp({scanner=false}) {
   const { parcels: rawParcels, loading: ctxLoading, fetchParcels: ctxFetch } = useParcels();
   const [filter, setFilter]       = useState('todo');
   const [onlineStatus, setOnline] = useState(navigator.onLine);
@@ -44,7 +45,7 @@ export default function DeliveryApp() {
   const loading = ctxLoading;
 
   // ── QR scanner ──────────────────────────────────────────────────────────
-  const [scanMode, setScanMode]   = useState(false);
+  const [scanMode, setScanMode]   = useState(scanner);
   const [scanInput, setScanInput] = useState('');
   const [scanError, setScanError] = useState('');
   const scanRef = useRef(null);
@@ -75,12 +76,12 @@ export default function DeliveryApp() {
   }, []);
 
   const handleScanResult = (code) => {
-    const found = parcels.find(p => p.code === code.toUpperCase() || p.numeroTracking === code.toUpperCase());
+    const found = parcels.find(p => matchCode(p,code));
     if (found) {
       navigate(`/delivery/${found.id}`);
       setScanMode(false);
     } else {
-      // If not found, keep scanner open with error
+      setScanMode(false);
       setScanError('❌ Codice non trovato');
       setTimeout(() => setScanError(''), 2000);
     }
@@ -125,6 +126,7 @@ export default function DeliveryApp() {
     <div className="min-h-screen bg-surface-2 pb-safe">
 
       {/* ── QR Scan overlay (real camera) ──────────────────────────── */}
+      {scanError && <p role="alert" className="fixed top-20 inset-x-4 z-50 bg-white p-4 text-red-700">{scanError}</p>}
       {scanMode && (
         <QrScanner
           title="Scansiona pacco"
@@ -132,7 +134,7 @@ export default function DeliveryApp() {
           placeholder="PKG-XXXXXX"
           accentColor="bg-primary"
           onResult={handleScanResult}
-          onClose={() => setScanMode(false)}
+          onClose={() => scanner?navigate("/"):setScanMode(false)}
         />
       )}
 

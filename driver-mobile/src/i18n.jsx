@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 const locales = Object.freeze({ it: 'Italiano', de: 'Deutsch', fr: 'Français', en: 'English', es: 'Español' });
 const words = {
   en: {
+    "Lista":"List","Riepilogo":"Summary",
     'Consegne':'Deliveries','Mappa':'Map','Rotta':'Route','Rifornimento':'Refuel','Profilo':'Profile',
     'Logout':'Sign out','Apri menu':'Open menu','Chiudi menu':'Close menu','Caricamento...':'Loading...',
     'Lingua':'Language','Login':'Sign in','Logging in...':'Signing in...',
@@ -15,6 +16,7 @@ const words = {
     'Invio...':'Sending...','Invia link di reset':'Send reset link',
   },
   de: {
+    "Lista":"Liste","Riepilogo":"Übersicht",
     'Consegne':'Lieferungen','Mappa':'Karte','Rotta':'Route','Rifornimento':'Tanken','Profilo':'Profil',
     'Logout':'Abmelden','Apri menu':'Menü öffnen','Chiudi menu':'Menü schliessen','Caricamento...':'Laden...',
     'Lingua':'Sprache','Login':'Anmelden','Logging in...':'Anmeldung läuft...',
@@ -27,6 +29,7 @@ const words = {
     'Invio...':'Senden...','Invia link di reset':'Rücksetzlink senden',
   },
   fr: {
+    "Lista":"Liste","Riepilogo":"Bilan",
     'Consegne':'Livraisons','Mappa':'Carte','Rotta':'Tournée','Rifornimento':'Carburant','Profilo':'Profil',
     'Logout':'Déconnexion','Apri menu':'Ouvrir le menu','Chiudi menu':'Fermer le menu','Caricamento...':'Chargement...',
     'Lingua':'Langue','Login':'Connexion','Logging in...':'Connexion...',
@@ -39,6 +42,7 @@ const words = {
     'Invio...':'Envoi...','Invia link di reset':'Envoyer le lien',
   },
   es: {
+    "Lista":"Lista","Riepilogo":"Resumen",
     'Consegne':'Entregas','Mappa':'Mapa','Rotta':'Ruta','Rifornimento':'Repostaje','Profilo':'Perfil',
     'Logout':'Cerrar sesión','Apri menu':'Abrir menú','Chiudi menu':'Cerrar menú','Caricamento...':'Cargando...',
     'Lingua':'Idioma','Login':'Iniciar sesión','Logging in...':'Iniciando sesión...',

@@ -5,7 +5,7 @@ import { LocaleProvider } from "./i18n";
 import "./index.css";
 
 // Register Service Worker for offline-first PWA
-if ("serviceWorker" in navigator) {
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker
       .register("/sw.js")

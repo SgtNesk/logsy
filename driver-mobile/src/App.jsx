@@ -1,3 +1,4 @@
+import Summary from './pages/Summary';
 import { BrowserRouter as Router, Routes, Route, Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import Login from './pages/Login';
@@ -23,6 +24,7 @@ function AuthShell() {
   const navigate = useNavigate();
   const location = useLocation();
 
+
   const fullName =
     [localStorage.getItem('userName'), localStorage.getItem('userSurname')]
       .filter(Boolean)
@@ -34,6 +36,7 @@ function AuthShell() {
     setSidebarOpen(false);
   }, [location.pathname]);
 
+  if (location.pathname.startsWith('/delivery/')) return <Outlet/>;
   const logout = () => {
     ['token', 'userId', 'userRole', 'userName', 'userSurname', 'workStartTime'].forEach(k => localStorage.removeItem(k));
     setSidebarOpen(false);
@@ -151,6 +154,8 @@ export default function App() {
               <Route path="/"             element={<DeliveryApp />} />
               <Route path="/delivery/:id" element={<DeliveryStatus />} />
               <Route path="/route"        element={<RouteOverview />} />
+              <Route path="/summary" element={<Summary/>}/>
+              <Route path="/scanner" element={<DeliveryApp key="scanner" scanner/>}/>
               <Route path="/map"          element={<MapView />} />
               <Route path="/refuel"      element={<RefuelForm />} />
               <Route path="/profile"      element={<Profile />} />

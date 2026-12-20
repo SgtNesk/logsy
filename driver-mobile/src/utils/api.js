@@ -39,6 +39,7 @@ export const fetchAPI = async (endpoint, options = {}) => {
     ...options.headers
   };
 
+  if (options.body instanceof FormData) delete headers["Content-Type"];
   // Auto-attach CSRF for mutating requests
   if (MUTATING.has(method) && !headers['X-CSRF-Token']) {
     headers['X-CSRF-Token'] = await getCsrf();

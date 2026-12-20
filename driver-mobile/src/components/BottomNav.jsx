@@ -2,10 +2,11 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useLocale } from '../i18n';
 
 const TABS = [
-  { path: '/',        icon: '📦', label: 'Consegne' },
-  { path: '/map',     icon: '🗺️', label: 'Mappa'    },
-  { path: '/route',   icon: '📋', label: 'Rotta'    },
-  { path: '/profile', icon: '👤', label: 'Profilo'  },
+  {path:'/route',icon:'↱',label:'Rotta'},
+  {path:'/',icon:'☷',label:'Lista'},
+  {path:'/scanner',icon:'⛶',label:'Scanner'},
+  {path:'/summary',icon:'▥',label:'Riepilogo'},
+  {path:'/profile',icon:'◎',label:'Profilo'},
 ];
 
 export default function BottomNav() {
@@ -27,7 +28,7 @@ export default function BottomNav() {
                 active ? 'text-blue-600' : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              <span className="text-xl leading-none">{icon}</span>
+              <span className={path==='/scanner'?'bg-blue-700 rounded-xl px-4 text-white text-2xl leading-6':'text-xl leading-6'}>{icon}</span>
               <span className={`text-[10px] font-semibold ${active ? 'text-blue-600' : ''}`}>
                 {t(label)}
               </span>
