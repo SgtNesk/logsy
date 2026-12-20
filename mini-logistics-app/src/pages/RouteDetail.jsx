@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
-import { API_URL, getCSRFToken } from "../utils/api";
+import { API_URL, fetchWithAuth } from "../utils/api";
+import AssignParcelsDialog from "../components/AssignParcelsDialog";
 
 const statusConfig = {
+  ARCHIVED: {icon:"✓", color:"bg-slate-500", label:"Archiviato", textColor:"text-slate-700", badge:"badge-info"},
   DELIVERED: { icon: "✓", color: "bg-green-500", label: "Consegnato", textColor: "text-green-700", badge: "badge-success" },
   IN_TRANSIT: { icon: "→", color: "bg-blue-500", label: "In transito", textColor: "text-blue-700", badge: "badge-info" },
   ASSIGNED: { icon: "◎", color: "bg-indigo-500", label: "Assegnato", textColor: "text-indigo-700", badge: "badge-info" },
@@ -14,6 +16,7 @@ const statusConfig = {
 };
 
 const routeStatusConfig = {
+  cancelled: { label:"Annullata", color:"text-slate-700", dot:"bg-slate-400" },
   planned: { label: "Pianificata", color: "text-gray-600", dot: "bg-gray-400" },
   assigned: { label: "Assegnata", color: "text-indigo-600", dot: "bg-indigo-500" },
   in_transit: { label: "In corso", color: "text-blue-600", dot: "bg-blue-500 animate-pulse" },
@@ -30,64 +33,36 @@ export default function RouteDetail() {
   const [optimizing, setOptimizing] = useState(false);
   const [optimizeResult, setOptimizeResult] = useState(null);
   const [showAddParcels, setShowAddParcels] = useState(false);
-  const [availableParcels, setAvailableParcels] = useState([]);
-  const [selectedParcels, setSelectedParcels] = useState([]);
-  const [parcelSearch, setParcelSearch] = useState("");
-  const [addingParcels, setAddingParcels] = useState(false);
+  const [message, setMessage] = useState('');
+  const [pendingRemove, setPendingRemove] = useState(null);
+  const admin = localStorage.getItem('userRole') === 'Admin';
+  const canManageParcels = admin && route && ['planned', 'assigned'].includes(route.status);
 
-  const canManageParcels = route && ['planned', 'assigned'].includes(route.status);
-
-  const reloadRoute = async () => {
-    const token = localStorage.getItem("token");
-    const routeRes = await fetch(`${API_URL}/api/routes/${id}`, { headers: { Authorization: `Bearer ${token}` } });
-    const routeData = await routeRes.json();
-    setRoute(routeData);
-  };
-
-  const loadAvailableParcels = async () => {
+  const reloadRoute = async (notice) => {
     try {
-      const token = localStorage.getItem("token");
-      const res = await fetch(`${API_URL}/api/parcels?status=REGISTERED&limit=200`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setAvailableParcels(data.data || data || []);
-      }
-    } catch (err) { console.error("Errore caricamento pacchi:", err); }
-  };
-
-  const handleAddParcels = async () => {
-    if (selectedParcels.length === 0) return;
-    setAddingParcels(true);
-    try {
-      const csrf = await getCSRFToken();
-      const token = localStorage.getItem("token");
-      const res = await fetch(`${API_URL}/api/routes/${id}/parcels`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "x-csrf-token": csrf },
-        body: JSON.stringify({ parcelIds: selectedParcels }),
-      });
-      if (!res.ok) { const err = await res.json(); throw new Error(err.error); }
-      setShowAddParcels(false);
-      setSelectedParcels([]);
-      await reloadRoute();
-    } catch (err) { alert("Errore: " + err.message); }
-    finally { setAddingParcels(false); }
+      const response = await fetchWithAuth('/api/routes/' + id);
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      setRoute(data);
+      setMessage(notice);
+    } catch {
+      setError('Modifica registrata. Ricarica la pagina per verificare la rotta.');
+    }
   };
 
   const handleRemoveParcel = async (parcelId) => {
-    if (!window.confirm("Rimuovere questo pacco dalla rotta?")) return;
+    if (pendingRemove || !window.confirm('Riportare il pacco in magazzino?')) return;
+    setPendingRemove(parcelId);
     try {
-      const csrf = await getCSRFToken();
-      const token = localStorage.getItem("token");
-      const res = await fetch(`${API_URL}/api/routes/${id}/parcels/${parcelId}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}`, "x-csrf-token": csrf },
-      });
-      if (!res.ok) { const err = await res.json(); throw new Error(err.error); }
-      await reloadRoute();
-    } catch (err) { alert("Errore: " + err.message); }
+      const response = await fetchWithAuth('/api/routes/' + id + '/parcels/' + parcelId, {method:'DELETE'});
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || 'Rimozione non riuscita.');
+      }
+      await reloadRoute('Pacco rimosso e di nuovo disponibile in magazzino.');
+    } catch (error) {
+      setMessage(error instanceof TypeError ? 'Verifica la connessione e ricarica la rotta.' : error.message);
+    } finally { setPendingRemove(null); }
   };
 
   const handleOptimize = async () => {
@@ -161,7 +136,9 @@ export default function RouteDetail() {
   const allParcels = route.waybills?.flatMap(w => w.parcels || []) || [];
   const completed = allParcels.filter((p) => p.status === "DELIVERED").length;
   const total = allParcels.length;
-  const progress = total > 0 ? (completed / total) * 100 : 0;
+  const returned = allParcels.filter(p => p.status === "RETURNED").length;
+  const closed = completed + returned + allParcels.filter(p => p.status === "ARCHIVED").length;
+  const progress = total > 0 ? (closed / total) * 100 : 0;
 
   const inTransit = allParcels.filter(p => p.status === "IN_TRANSIT").length;
   const pending = allParcels.filter(p => ["PENDING", "ASSIGNED", "PICKED_UP"].includes(p.status)).length;
@@ -179,8 +156,8 @@ export default function RouteDetail() {
           </button>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6 pb-6 border-b border-slate-200">
             <div>
-              <p className="text-slate-600 text-sm font-medium">Rotta ID</p>
-              <h1 className="text-3xl font-bold text-slate-900 mt-1">RT-{String(route.id).padStart(3, '0')}</h1>
+              <p className="text-slate-600 text-sm font-medium">Rotta #{route.id}</p>
+              <h1 className="text-3xl font-bold text-slate-900 mt-1">{route.name || 'RT-' + route.id}</h1>
             </div>
             <div>
               <p className="text-slate-600 text-sm font-medium">Stato</p>
@@ -229,8 +206,8 @@ export default function RouteDetail() {
                     style={{ width: `${progress}%` }}
                   ></div>
                 </div>
-                <p className="text-2xl font-bold text-slate-900">{completed}/{total}</p>
-                <p className="text-xs text-slate-600">Consegne completate ({Math.round(progress)}%)</p>
+                <p className="text-2xl font-bold text-slate-900">{closed}/{total}</p>
+                <p className="text-xs text-slate-600">Pacchi con esito finale ({Math.round(progress)}%)</p>
               </div>
 
               <div className="mt-6 space-y-3">
@@ -246,6 +223,9 @@ export default function RouteDetail() {
                   <span className="text-sm text-slate-600">In attesa</span>
                   <span className="font-bold text-gray-600">{pending}</span>
                 </div>
+                {returned > 0 && <div className="flex justify-between rounded-lg bg-orange-50 p-3 text-sm text-orange-800">
+                  <span>Resi</span><strong>{returned}</strong>
+                </div>}
                 {failed > 0 && (
                   <div className="flex justify-between items-center p-3 bg-red-50 rounded-lg">
                     <span className="text-sm text-red-600">Falliti</span>
@@ -278,18 +258,19 @@ export default function RouteDetail() {
           {/* Timeline pacchi */}
           <div className="lg:col-span-2">
             <div className="card p-6 border border-slate-200">
-              <div className="flex items-center justify-between mb-6">
+              {message && <p role="status" className="mb-4 rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-900">{message}</p>}
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
                 <h2 className="text-lg font-bold text-slate-900">📍 Pacchi nella rotta ({total})</h2>
                 <div className="flex gap-2">
                   {canManageParcels && (
                     <button
-                      onClick={() => { setShowAddParcels(true); loadAvailableParcels(); }}
+                      onClick={() => { setShowAddParcels(true); setMessage(''); }}
                       className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 transition-colors"
                     >
                       ➕ Aggiungi pacchi
                     </button>
                   )}
-                  {!['completed', 'cancelled'].includes(route.status) && allParcels.length >= 2 && (
+                  {admin && !['completed', 'cancelled'].includes(route.status) && allParcels.length >= 2 && (
                   <button
                     onClick={handleOptimize}
                     disabled={optimizing}
@@ -347,12 +328,12 @@ export default function RouteDetail() {
                               <span className={`badge ${config.badge}`}>
                                 {config.label}
                               </span>
-                              {canManageParcels && (
+                              {canManageParcels && ["PENDING","ASSIGNED"].includes(parcel.status) && (
                                 <button
                                   onClick={(e) => { e.stopPropagation(); handleRemoveParcel(parcel.id); }}
-                                  className="ml-2 text-red-400 hover:text-red-600 text-sm"
-                                  title="Rimuovi dalla rotta"
-                                >✕</button>
+                                  className="ml-2 rounded-lg px-2 py-1 text-red-700 hover:bg-red-50 text-sm"
+                                  title="Rimuovi dalla rotta" disabled={pendingRemove !== null} aria-label={"Rimuovi " + parcel.code + " dalla rotta"}
+                                >Rimuovi</button>
                               )}
                             </div>
 
@@ -415,70 +396,11 @@ export default function RouteDetail() {
         </div>
       </div>
 
-      {/* Add parcels modal */}
       {showAddParcels && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[80vh] flex flex-col">
-            <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center">
-              <h3 className="text-lg font-bold text-slate-900">➕ Aggiungi pacchi alla rotta</h3>
-              <button onClick={() => { setShowAddParcels(false); setSelectedParcels([]); setParcelSearch(""); }} className="text-slate-400 hover:text-slate-600 text-2xl">×</button>
-            </div>
-            <div className="px-6 py-3">
-              <input
-                type="text"
-                placeholder="Cerca per codice, destinatario..."
-                value={parcelSearch}
-                onChange={(e) => setParcelSearch(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
-              />
-            </div>
-            <div className="flex-1 overflow-y-auto px-6 pb-4">
-              {availableParcels
-                .filter((p) => {
-                  if (!parcelSearch) return true;
-                  const s = parcelSearch.toLowerCase();
-                  return (p.code || "").toLowerCase().includes(s) ||
-                         (p.recipientName || "").toLowerCase().includes(s) ||
-                         (p.recipientCity || "").toLowerCase().includes(s);
-                })
-                .map((p) => (
-                  <label key={p.id} className="flex items-center gap-3 p-3 hover:bg-slate-50 rounded-lg cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={selectedParcels.includes(p.id)}
-                      onChange={() => setSelectedParcels((prev) =>
-                        prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]
-                      )}
-                      className="checkbox checkbox-sm"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-slate-900">{p.code}</p>
-                      <p className="text-xs text-slate-500 truncate">
-                        {p.recipientName} — {p.recipientCity}
-                      </p>
-                    </div>
-                    <span className="text-xs text-slate-400">{p.weight} kg</span>
-                  </label>
-                ))}
-              {availableParcels.length === 0 && (
-                <p className="text-center text-slate-400 py-8">Nessun pacco disponibile</p>
-              )}
-            </div>
-            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-between items-center">
-              <span className="text-sm text-slate-500">{selectedParcels.length} selezionati</span>
-              <div className="flex gap-2">
-                <button onClick={() => { setShowAddParcels(false); setSelectedParcels([]); }} className="px-4 py-2 rounded-lg text-sm text-slate-600 hover:bg-slate-200">Annulla</button>
-                <button
-                  onClick={handleAddParcels}
-                  disabled={selectedParcels.length === 0 || addingParcels}
-                  className="px-5 py-2 rounded-lg text-sm font-semibold text-white bg-green-600 hover:bg-green-700 disabled:opacity-40 transition"
-                >
-                  {addingParcels ? "Aggiungendo..." : "✅ Aggiungi"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <AssignParcelsDialog route={route} onClose={() => setShowAddParcels(false)} onSaved={count => {
+          setShowAddParcels(false);
+          reloadRoute(count === 1 ? 'Un pacco aggiunto alla rotta.' : count + ' pacchi aggiunti alla rotta.');
+        }} />
       )}
     </Layout>
   );

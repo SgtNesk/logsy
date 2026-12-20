@@ -78,7 +78,7 @@ export const fetchWithAuth = async (endpoint, options = {}) => {
   
   // If CSRF token is invalid, refresh and retry once
   if (response.status === 403) {
-    const errorData = await response.json().catch(() => ({}));
+    const errorData = await response.clone().json().catch(() => ({}));
     if (errorData.error === 'CSRF token validation failed') {
       await fetchCSRFToken();
       const retryHeaders = { ...getAuthHeaders(), ...options.headers };

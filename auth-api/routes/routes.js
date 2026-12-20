@@ -6,6 +6,11 @@ const { logger } = require('../middleware/logger');
 const { emailDriverAssigned } = require('../services/emailService');
 
 const prisma = require('../lib/prisma');
+const flow = require('../services/routeWorkflow');
+
+function refreshDriver(id) {
+  if (id) global.io?.to('user:' + id).emit('parcelUpdated');
+}
 
 // Admin check middleware
 function requireAdmin(req, res, next) {
@@ -20,14 +25,13 @@ router.post("/create", authenticateToken, requireAdmin, csrfProtection, async (r
   try {
     const { parcelIds, name, origin, destination, driverId } = req.body;
 
-    if (!name || !name.trim()) {
+    if ([origin,destination].some(v => v != null && typeof v !== 'string'))
+      return res.status(400).json({error: 'Origine o destinazione non valida'});
+    if (typeof name !== "string" || !name.trim()) {
       return res.status(400).json({ error: "Nome rotta obbligatorio" });
     }
 
-    if (!Array.isArray(parcelIds) || parcelIds.length === 0) {
-      return res.status(400).json({ error: "Seleziona almeno un pacco" });
-    }
-
+    const ids = flow.idsOf(parcelIds);
     const departure_time = new Date();
     const arrival_time = new Date(Date.now() + 8 * 60 * 60 * 1000); // +8 ore
 
@@ -37,45 +41,35 @@ router.post("/create", authenticateToken, requireAdmin, csrfProtection, async (r
 
     if (driverId) {
       const driver = await prisma.user.findUnique({
-        where: { id: parseInt(driverId) },
+        where: { id: flow.positive(driverId) },
         include: { role: true },
       });
-      if (!driver) return res.status(404).json({ error: "Driver non trovato" });
+      if (!driver || driver.is_deleted || driver.status !== 'attivo') return res.status(404).json({ error: "Driver non trovato" });
       if (driver.role.name.toLowerCase() !== "driver")
         return res.status(400).json({ error: "Utente non è un driver" });
       resolvedDriverId = driver.id;
       initialStatus = "assigned";
     }
 
-    // Step 1: Crea la rotta (senza veicolo — verrà assegnato dal driver via QR)
-    const newRoute = await prisma.route.create({
-      data: {
-        name: name.trim(),
-        origin: origin?.trim() || null,
-        destination: destination?.trim() || null,
-        status: initialStatus,
-        departure_time,
-        arrival_time,
-        ...(resolvedDriverId && { driverId: resolvedDriverId }),
-      },
+    const newRoute = await flow.transaction(prisma, async tx => {
+      const route = await tx.route.create({
+        data: {
+          name: name.trim(), origin: origin?.trim() || null, destination: destination?.trim() || null,
+          status: initialStatus, departure_time, arrival_time, driverId: resolvedDriverId
+        },
+        include: { waybills: true }
+      });
+      await flow.attach(tx, route, ids, req.user.id);
+      return tx.route.findUniqueOrThrow({
+        where: { id: route.id },
+        include: {
+          driver: { select: { id: true, name: true, surname: true } },
+          vehicle: true, waybills: { include: { parcels: true } }
+        }
+      });
     });
 
-    // Step 2: Crea un waybill per questa rotta
-    const waybill = await prisma.waybill.create({
-      data: {
-        code: `WBL-${newRoute.id}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
-        userId: req.user.id,
-        routeId: newRoute.id,
-      },
-    });
-
-    // Step 3: Associa i parcels al waybill
-    await prisma.parcel.updateMany({
-      where: { id: { in: parcelIds.map(id => parseInt(id)) } },
-      data: { waybillId: waybill.id, status: "ASSIGNED" },
-    });
-
-    // Step 4: Notifica driver se assegnato
+    // Only notify after commit. A notification failure must not invite a second creation.
     if (resolvedDriverId) {
       const { sendNotification } = require('../services/notificationService');
       await sendNotification({
@@ -83,26 +77,18 @@ router.post("/create", authenticateToken, requireAdmin, csrfProtection, async (r
         title: `📦 Nuova rotta assegnata: ${name.trim()}`,
         message: `Ti è stata assegnata la rotta "${name.trim()}" con ${parcelIds.length} pacco${parcelIds.length !== 1 ? 'i' : ''}.`,
         type: 'info',
-      });
+      }).catch(() => logger.warn('Notifica rotta non inviata'));
       // L15: email al driver
-      const driverForEmail = await prisma.user.findUnique({ where: { id: resolvedDriverId } });
+      const driverForEmail = await prisma.user.findUnique({ where: { id: resolvedDriverId } }).catch(() => null);
       if (driverForEmail) emailDriverAssigned(driverForEmail, newRoute, parcelIds.length).catch(() => {});
     }
 
-    // Step 5: Ritorna route con i dettagli
-    const fullRoute = await prisma.route.findUnique({
-      where: { id: newRoute.id },
-      include: {
-        driver: { select: { id: true, name: true, surname: true } },
-        vehicle: true,
-        waybills: { include: { parcels: true } },
-      },
-    });
-
-    res.status(201).json(fullRoute);
+    refreshDriver(resolvedDriverId);
+    res.status(201).json(newRoute);
   } catch (err) {
+    if (flow.respond(res, err)) return;
     logger.error("Errore creazione rotta", { error: err.message, stack: err.stack });
-    res.status(500).json({ error: "Errore creazione rotta: " + err.message });
+    res.status(500).json({ error: "Errore creazione rotta." });
   }
 });
 
@@ -115,7 +101,7 @@ router.post("/optimize", authenticateToken, requireAdmin, csrfProtection, async 
       return res.status(400).json({ error: "Servono almeno 2 pacchi per ottimizzare" });
     }
 
-    const ids = parcelIds.map(id => parseInt(id)).filter(n => !isNaN(n));
+    const ids = flow.idsOf(parcelIds);
     const parcels = await prisma.parcel.findMany({
       where: { id: { in: ids } },
       select: { id: true, code: true, recipientName: true, recipientCity: true, recipientZip: true },
@@ -162,15 +148,16 @@ router.post("/optimize", authenticateToken, requireAdmin, csrfProtection, async 
 
     res.json({ order: ordered, estimatedKm });
   } catch (err) {
+    if (flow.respond(res, err)) return;
     logger.error("Errore ottimizzazione percorso L12", { error: err.message });
-    res.status(500).json({ error: "Errore ottimizzazione: " + err.message });
+    res.status(500).json({ error: "Errore ottimizzazione." });
   }
 });
 
 // 🚚 PATCH /api/routes/:id/assign - Assegna driver a una rotta (senza richiedere veicolo)
 router.patch("/:id/assign", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
-    const routeId = parseInt(req.params.id);
+    const routeId = flow.positive(req.params.id);
     const { driverId } = req.body;
 
     if (!driverId) {
@@ -179,11 +166,11 @@ router.patch("/:id/assign", authenticateToken, requireAdmin, csrfProtection, asy
 
     // Verifica che il driver esista
     const driver = await prisma.user.findUnique({
-      where: { id: parseInt(driverId) },
+      where: { id: flow.positive(driverId) },
       include: { role: true }
     });
 
-    if (!driver) {
+    if (!driver || driver.is_deleted || driver.status !== 'attivo') {
       return res.status(404).json({ error: "Driver non trovato" });
     }
 
@@ -191,9 +178,10 @@ router.patch("/:id/assign", authenticateToken, requireAdmin, csrfProtection, asy
       return res.status(400).json({ error: "Utente non è un driver" });
     }
 
+    const previous = await flow.loadRoute(prisma, routeId);
     // Assegna driver alla rotta — il veicolo verrà assegnato via QR scan dal driver
     const updatedRoute = await prisma.route.update({
-      where: { id: routeId },
+      where: { id: routeId, driverId:previous.driverId, status: previous.status },
       data: {
         driverId: driver.id,
         status: "assigned"
@@ -205,23 +193,26 @@ router.patch("/:id/assign", authenticateToken, requireAdmin, csrfProtection, asy
       }
     });
 
+    if (previous.driverId !== driver.id) refreshDriver(previous.driverId);
     // L15: email al driver
     emailDriverAssigned(driver, updatedRoute, updatedRoute.waybills?.reduce((s, w) => s + w.parcels.length, 0) || 0).catch(() => {});
 
+    refreshDriver(updatedRoute.driverId);
     res.json(updatedRoute);
   } catch (err) {
+    if (flow.respond(res, err)) return;
     logger.error("Errore assegnazione driver", { error: err.message, stack: err.stack });
-    res.status(500).json({ error: "Errore assegnazione: " + err.message });
+    res.status(500).json({ error: "Errore assegnazione." });
   }
 });
 
 // 🔗 POST /api/routes/:id/assign-vehicle — Driver scansiona QR del veicolo per presa in carico
 router.post("/:id/assign-vehicle", authenticateToken, csrfProtection, async (req, res) => {
   try {
-    const routeId = parseInt(req.params.id);
+    const routeId = flow.positive(req.params.id);
     const { vehiclePlate } = req.body;
 
-    if (!vehiclePlate) {
+    if (typeof vehiclePlate !== 'string' || !vehiclePlate.trim()) {
       return res.status(400).json({ error: "Targa veicolo obbligatoria" });
     }
 
@@ -231,6 +222,9 @@ router.post("/:id/assign-vehicle", authenticateToken, csrfProtection, async (req
     });
 
     if (!route) return res.status(404).json({ error: "Rotta non trovata" });
+
+    if (!['assigned','in_transit'].includes(route.status))
+      return res.status(409).json({error:'Il veicolo richiede una rotta assegnata o in transito.'});
 
     // Solo il driver assegnato alla rotta (o un admin) può scansionare il veicolo
     const isAdmin = req.user.role?.toLowerCase() === "admin";
@@ -253,7 +247,7 @@ router.post("/:id/assign-vehicle", authenticateToken, csrfProtection, async (req
 
     // Assegna il veicolo alla rotta
     const updatedRoute = await prisma.route.update({
-      where: { id: routeId },
+      where: { id: routeId, driverId: route.driverId, status: route.status },
       data: { vehicleId: vehicle.id },
       include: {
         driver: { select: { id: true, name: true, surname: true } },
@@ -289,8 +283,9 @@ router.post("/:id/assign-vehicle", authenticateToken, csrfProtection, async (req
 
     res.json({ success: true, route: updatedRoute, vehicle: { id: vehicle.id, plate: vehicle.plate, model: vehicle.model } });
   } catch (err) {
+    if (flow.respond(res, err)) return;
     logger.error("Errore assegnazione veicolo a rotta", { error: err.message, stack: err.stack });
-    res.status(500).json({ error: "Errore assegnazione veicolo: " + err.message });
+    res.status(500).json({ error: "Errore assegnazione veicolo." });
   }
 });
 
@@ -300,17 +295,16 @@ const DEFAULT_PAGE_SIZE = 100;
 // ✅ GET /api/routes - Lista tutte le rotte (con filtri e paginazione)
 router.get("/", authenticateToken, async (req, res) => {
   try {
-    const page = Math.max(parseInt(req.query.page || '1', 10), 1);
-    const limit = Math.min(Math.max(parseInt(req.query.limit || `${DEFAULT_PAGE_SIZE}`, 10), 1), MAX_PAGE_SIZE);
-
+    const {page,limit} = flow.paging(req.query, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
     const where = {};
     if (req.query.status) where.status = req.query.status;
-    if (req.query.driverId) where.driverId = parseInt(req.query.driverId);
-    if (req.query.vehicleId) where.vehicleId = parseInt(req.query.vehicleId);
+    if (req.user.role?.toLowerCase() === 'driver') where.driverId = req.user.id;
+    else if (req.query.driverId) where.driverId = flow.positive(req.query.driverId);
+    if (req.query.vehicleId) where.vehicleId = flow.positive(req.query.vehicleId);
 
     // Search by name, origin, destination, or driver name
     if (req.query.search) {
-      const s = req.query.search.trim();
+      const s = String(req.query.search).trim();
       where.OR = [
         { name: { contains: s, mode: 'insensitive' } },
         { origin: { contains: s, mode: 'insensitive' } },
@@ -322,7 +316,7 @@ router.get("/", authenticateToken, async (req, res) => {
     // Sort
     const sortField = req.query.sortBy || 'departure_time';
     const sortOrder = req.query.sortOrder === 'asc' ? 'asc' : 'desc';
-    const allowedSortFields = ['departure_time', 'name', 'status', 'createdAt'];
+    const allowedSortFields = ['departure_time', 'name', 'status'];
     const orderBy = allowedSortFields.includes(sortField)
       ? { [sortField]: sortOrder }
       : { departure_time: 'desc' };
@@ -340,7 +334,7 @@ router.get("/", authenticateToken, async (req, res) => {
             }
           }
         },
-        orderBy,
+        orderBy: [orderBy, { id: sortOrder }],
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -348,6 +342,7 @@ router.get("/", authenticateToken, async (req, res) => {
 
     res.json({ data: routes, total, page, limit });
   } catch (err) {
+    if (flow.respond(res, err)) return;
     logger.error("Errore recupero rotte", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore recupero rotte" });
   }
@@ -356,110 +351,74 @@ router.get("/", authenticateToken, async (req, res) => {
 // ✏️ PATCH /api/routes/:id - Modifica rotta (origine, destinazione, orari)
 router.patch("/:id", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
-    const routeId = parseInt(req.params.id);
+    const routeId = flow.positive(req.params.id);
     const { origin, destination, departure_time, arrival_time, status } = req.body;
 
-    const existing = await prisma.route.findUnique({ where: { id: routeId } });
-    if (!existing) return res.status(404).json({ error: "Rotta non trovata" });
-
-    const validStatuses = ['planned', 'assigned', 'in_transit', 'completed', 'cancelled'];
-    if (status && !validStatuses.includes(status)) {
-      return res.status(400).json({ error: `Status non valido. Validi: ${validStatuses.join(', ')}` });
-    }
-
-    // Enforce valid status transitions
-    const ROUTE_TRANSITIONS = {
-      planned:    ['assigned', 'cancelled'],
-      assigned:   ['in_transit', 'cancelled'],
-      in_transit: ['completed', 'cancelled'],
-      completed:  [], // terminal
-      cancelled:  ['planned'], // can reopen to planned only
-    };
-    if (status && status !== existing.status) {
-      const allowed = ROUTE_TRANSITIONS[existing.status] || [];
-      if (!allowed.includes(status)) {
-        return res.status(400).json({
-          error: `Transizione non valida: ${existing.status} \u2192 ${status}. Transizioni ammesse: ${allowed.join(', ') || 'nessuna (stato terminale)'}`,
-        });
-      }
-    }
-
-    const updatedRoute = await prisma.route.update({
-      where: { id: routeId },
-      data: {
-        ...(origin && { origin }),
-        ...(destination && { destination }),
-        ...(departure_time && { departure_time: new Date(departure_time) }),
-        ...(arrival_time && { arrival_time: new Date(arrival_time) }),
-        ...(status && { status }),
-      },
-      include: {
-        driver: { select: { id: true, name: true, surname: true, email: true } },
-        vehicle: true,
-        waybills: { include: { parcels: true } }
-      }
+    const updatedRoute = await flow.transaction(prisma, async tx => {
+      const existing = await flow.loadRoute(tx, routeId, null);
+      if (existing.status === 'completed')
+        throw new flow.WorkflowError(409, 'Lo storico delle rotte completate è in sola lettura.');
+      if ([origin,destination].some(v => v != null && typeof v !== 'string'))
+        throw new flow.WorkflowError(400, 'Origine o destinazione non valida.');
+      await flow.validateChange(tx, existing, status);
+      if ([departure_time,arrival_time].some(v => v !== undefined && (typeof v !== 'string' || !v)))
+        throw new flow.WorkflowError(400, 'Orario non valido.');
+      const start = departure_time ? new Date(departure_time) : existing.departure_time;
+      const end = arrival_time ? new Date(arrival_time) : existing.arrival_time;
+      if ((departure_time || arrival_time) && !(start <= end))
+        throw new flow.WorkflowError(400, 'Verifica orari di partenza e arrivo.');
+      return tx.route.update({
+        where: { id: routeId },
+        data: {
+          ...(origin && {origin}), ...(destination && {destination}),
+          ...(departure_time && {departure_time:start}), ...(arrival_time && {arrival_time:end}),
+          ...(status && {status})
+        },
+        include: {
+          driver: {select: {id:true, name:true, surname:true, email:true}},
+          vehicle: true, waybills: {include: {parcels:true}}
+        }
+      });
     });
 
-    // Se lo stato diventa completed, segna i pacchi come DELIVERED
-    if (status === 'completed') {
-      const waybills = await prisma.waybill.findMany({ where: { routeId }, select: { id: true } });
-      const waybillIds = waybills.map(w => w.id);
-      if (waybillIds.length > 0) {
-        await prisma.parcel.updateMany({
-          where: { waybillId: { in: waybillIds }, status: { not: 'DELIVERED' } },
-          data: { status: 'DELIVERED', deliveredAt: new Date() }
-        });
-      }
-    }
-
+    refreshDriver(updatedRoute.driverId);
     res.json(updatedRoute);
   } catch (err) {
+    if (flow.respond(res, err)) return;
     logger.error("Errore modifica rotta", { error: err.message, stack: err.stack });
-    res.status(500).json({ error: "Errore modifica rotta: " + err.message });
+    res.status(500).json({ error: "Errore modifica rotta." });
   }
 });
 
 // 🗑️ DELETE /api/routes/:id - Elimina rotta (scollega pacchi)
 router.delete("/:id", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
-    const routeId = parseInt(req.params.id);
+    const routeId = flow.positive(req.params.id);
 
-    const existing = await prisma.route.findUnique({
-      where: { id: routeId },
-      include: { waybills: { include: { parcels: true } } }
+    const affectedDriver = await flow.transaction(prisma, async tx => {
+      const current = await flow.loadRoute(tx, routeId, ['planned','assigned','cancelled']);
+      await flow.detach(tx, current);
+      await tx.waybill.deleteMany({where:{routeId}});
+      await tx.route.delete({where:{id:routeId}});
+      return current.driverId;
     });
-    if (!existing) return res.status(404).json({ error: "Rotta non trovata" });
-
-    // Scollega i pacchi (rimuovi waybillId, resetta status a PENDING)
-    for (const waybill of existing.waybills) {
-      if (waybill.parcels.length > 0) {
-        await prisma.parcel.updateMany({
-          where: { waybillId: waybill.id },
-          data: { waybillId: null, status: 'PENDING' }
-        });
-      }
-    }
-
-    // Elimina waybills associati
-    await prisma.waybill.deleteMany({ where: { routeId } });
-
-    // Elimina la rotta
-    await prisma.route.delete({ where: { id: routeId } });
+    refreshDriver(affectedDriver);
 
     res.json({ message: "Rotta eliminata con successo" });
   } catch (err) {
+    if (flow.respond(res, err)) return;
     logger.error("Errore eliminazione rotta", { error: err.message, stack: err.stack });
-    res.status(500).json({ error: "Errore eliminazione rotta: " + err.message });
+    res.status(500).json({ error: "Errore eliminazione rotta." });
   }
 });
 
 // 🔎 GET /api/routes/:id - Dettaglio di una singola rotta
 router.get("/:id", authenticateToken, async (req, res) => {
   try {
-    const routeId = parseInt(req.params.id);
+    const routeId = flow.positive(req.params.id);
 
     const route = await prisma.route.findUnique({
-      where: { id: routeId },
+      where: { id: routeId, ...(req.user.role?.toLowerCase() === 'driver' && {driverId:req.user.id}) },
       include: {
         driver: { select: { id: true, name: true, surname: true, email: true } },
         vehicle: true,
@@ -478,6 +437,7 @@ router.get("/:id", authenticateToken, async (req, res) => {
 
     res.json(route);
   } catch (err) {
+    if (flow.respond(res, err)) return;
     logger.error("Errore dettaglio rotta", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore nel recupero della rotta" });
   }
@@ -487,8 +447,8 @@ router.get("/:id", authenticateToken, async (req, res) => {
 // Ordina i pacchi della rotta con algoritmo nearest-neighbor (geocoding Nominatim)
 // partendo dall'origin della rotta. Aggiorna routeOrder su ogni parcel.
 router.post("/:id/optimize-order", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
-  const routeId = parseInt(req.params.id);
   try {
+    const routeId = flow.positive(req.params.id);
     const route = await prisma.route.findUnique({
       where: { id: routeId },
       include: {
@@ -584,7 +544,9 @@ router.post("/:id/optimize-order", authenticateToken, requireAdmin, csrfProtecti
     // ── Scrittura routeOrder in DB (transazione) ─────────────────────────────
     await prisma.$transaction(
       finalOrder.map((p, idx) =>
-        prisma.parcel.update({ where: { id: p.id }, data: { routeOrder: idx + 1 } })
+        prisma.parcel.update({ where: { id:p.id, waybillId:p.waybillId,
+          waybill:{route:{id:routeId,status:{in:['planned','assigned','in_transit']}}} },
+          data: { routeOrder: idx + 1 } })
       )
     );
 
@@ -598,50 +560,26 @@ router.post("/:id/optimize-order", authenticateToken, requireAdmin, csrfProtecti
       routeOrder: finalOrder.map((p, i) => ({ id: p.id, code: p.code, order: i + 1, geocoded: !!coordsMap[p.id] })),
     });
   } catch (err) {
-    logger.error("Errore ottimizzazione ordine rotta", { error: err.message, stack: err.stack, routeId });
-    res.status(500).json({ error: "Errore durante l'ottimizzazione: " + err.message });
+    if (flow.respond(res, err)) return;
+    logger.error("Errore ottimizzazione ordine rotta", { error: err.message, stack: err.stack, routeId:req.params.id });
+    res.status(500).json({ error: "Errore durante l'ottimizzazione." });
   }
 });
 
 // 📦 POST /api/routes/:id/parcels - Aggiungi pacchi a una rotta esistente
 router.post("/:id/parcels", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
-    const routeId = parseInt(req.params.id);
-    const { parcelIds } = req.body;
-
-    if (!Array.isArray(parcelIds) || parcelIds.length === 0) {
-      return res.status(400).json({ error: "Fornire almeno un parcelId" });
-    }
-
-    const route = await prisma.route.findUnique({
-      where: { id: routeId },
-      include: { waybills: true },
+    const routeId = flow.positive(req.params.id);
+    const ids = flow.idsOf(req.body.parcelIds);
+    const affectedDriver = await flow.transaction(prisma, async tx => {
+      const route = await flow.loadRoute(tx, routeId);
+      await flow.attach(tx, route, ids, req.user.id);
+      return route.driverId;
     });
-    if (!route) return res.status(404).json({ error: "Rotta non trovata" });
-    if (!['planned', 'assigned'].includes(route.status)) {
-      return res.status(400).json({ error: "Puoi aggiungere pacchi solo a rotte in stato planned o assigned" });
-    }
-
-    // Use existing waybill or create one
-    let waybill = route.waybills[0];
-    if (!waybill) {
-      waybill = await prisma.waybill.create({
-        data: {
-          code: `WBL-${routeId}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
-          userId: req.user.id,
-          routeId,
-        },
-      });
-    }
-
-    const ids = parcelIds.map((id) => parseInt(id));
-    const updated = await prisma.parcel.updateMany({
-      where: { id: { in: ids }, waybillId: null },
-      data: { waybillId: waybill.id, status: "ASSIGNED" },
-    });
-
-    res.json({ success: true, assigned: updated.count });
+    refreshDriver(affectedDriver);
+    res.json({ success:true, assigned:ids.length });
   } catch (err) {
+    if (flow.respond(res, err)) return;
     logger.error("Errore aggiunta pacchi a rotta", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore aggiunta pacchi" });
   }
@@ -650,31 +588,17 @@ router.post("/:id/parcels", authenticateToken, requireAdmin, csrfProtection, asy
 // 🗑️ DELETE /api/routes/:id/parcels/:parcelId - Rimuovi un pacco da una rotta
 router.delete("/:id/parcels/:parcelId", authenticateToken, requireAdmin, csrfProtection, async (req, res) => {
   try {
-    const routeId = parseInt(req.params.id);
-    const parcelId = parseInt(req.params.parcelId);
-
-    const route = await prisma.route.findUnique({
-      where: { id: routeId },
-      include: { waybills: true },
+    const routeId = flow.positive(req.params.id);
+    const parcelId = flow.positive(req.params.parcelId);
+    const affectedDriver = await flow.transaction(prisma, async tx => {
+      const route = await flow.loadRoute(tx, routeId);
+      await flow.detach(tx, route, parcelId);
+      return route.driverId;
     });
-    if (!route) return res.status(404).json({ error: "Rotta non trovata" });
-    if (!['planned', 'assigned'].includes(route.status)) {
-      return res.status(400).json({ error: "Puoi rimuovere pacchi solo da rotte in stato planned o assigned" });
-    }
-
-    const waybillIds = route.waybills.map((w) => w.id);
-    const parcel = await prisma.parcel.findFirst({
-      where: { id: parcelId, waybillId: { in: waybillIds } },
-    });
-    if (!parcel) return res.status(404).json({ error: "Pacco non trovato in questa rotta" });
-
-    await prisma.parcel.update({
-      where: { id: parcelId },
-      data: { waybillId: null, status: "REGISTERED" },
-    });
-
+    refreshDriver(affectedDriver);
     res.json({ success: true });
   } catch (err) {
+    if (flow.respond(res, err)) return;
     logger.error("Errore rimozione pacco da rotta", { error: err.message, stack: err.stack });
     res.status(500).json({ error: "Errore rimozione pacco" });
   }

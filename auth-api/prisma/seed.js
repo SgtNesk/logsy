@@ -133,8 +133,23 @@ function generateEmployeeMetrics(role) {
 //                     MAIN SEED
 // ═══════════════════════════════════════════════════════
 async function main() {
-  const SEED_MODE = process.env.RUN_SEED || 'true'; // 'true' = full, 'minimal' = roles + admin only
+  const mode = process.env.RUN_SEED || 'false';
+  if (mode === 'false') return;
+  if (!['true','minimal'].includes(mode)) throw new Error('RUN_SEED deve essere true, minimal o false');
+  if (process.env.NODE_ENV === 'production')
+    throw new Error('Creazione account predefiniti e dati dimostrativi disabilitata in produzione');
 
+  return prisma.$transaction(async tx => {
+    if (mode === 'true' && (await tx.user.count() || await tx.parcel.count() ||
+        await tx.route.count() || await tx.vehicle.count())) {
+      console.log('Database popolato. Nessun dato dimostrativo aggiunto.');
+      return;
+    }
+    await populate(tx, mode);
+  }, {isolationLevel:'Serializable', timeout:120000});
+}
+
+async function populate(prisma, SEED_MODE) {
   console.log('');
   console.log('╔═══════════════════════════════════════╗');
   console.log(`║   🌱 LOGSY — Database Seed v2.0      ║`);
@@ -414,17 +429,33 @@ async function main() {
   // ──────────────────────────────────────
   //  5. PARCELS (60 pacchi realistici)
   // ──────────────────────────────────────
-  const STATUSES = ['PENDING', 'ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'DELIVERED', 'DELIVERED', 'DELIVERED', 'FAILED', 'RETURNED'];
+  const routeDefs = [
+    { origin: 'Milano', dest: 'Torino', status: 'completed', dIdx: 0, vIdx: 0, parcelSlice: [0, 6], daysAgo: 10 },
+    { origin: 'Milano', dest: 'Roma', status: 'completed', dIdx: 1, vIdx: 1, parcelSlice: [6, 12], daysAgo: 9 },
+    { origin: 'Milano', dest: 'Bologna', status: 'completed', dIdx: 2, vIdx: 2, parcelSlice: [12, 17], daysAgo: 8 },
+    { origin: 'Torino', dest: 'Genova', status: 'completed', dIdx: 3, vIdx: 3, parcelSlice: [17, 22], daysAgo: 7 },
+    { origin: 'Milano', dest: 'Brescia', status: 'completed', dIdx: 0, vIdx: 0, parcelSlice: [22, 27], daysAgo: 6 },
+    { origin: 'Milano', dest: 'Firenze', status: 'completed', dIdx: 4, vIdx: 4, parcelSlice: [27, 32], daysAgo: 5 },
+    { origin: 'Milano', dest: 'Varese', status: 'completed', dIdx: 1, vIdx: 1, parcelSlice: [32, 36], daysAgo: 4 },
+    { origin: 'Milano', dest: 'Napoli', status: 'completed', dIdx: 5, vIdx: 5, parcelSlice: [36, 40], daysAgo: 3 },
+    { origin: 'Milano', dest: 'Verona', status: 'in_transit', dIdx: 2, vIdx: 2, parcelSlice: [40, 45], daysAgo: 1 },
+    { origin: 'Milano', dest: 'Padova', status: 'in_transit', dIdx: 6, vIdx: 6, parcelSlice: [45, 49], daysAgo: 1 },
+    { origin: 'Bologna', dest: 'Bergamo', status: 'assigned', dIdx: 3, vIdx: 3, parcelSlice: [49, 53], daysAgo: 0 },
+    { origin: 'Milano', dest: 'Como', status: 'planned', dIdx: null, vIdx: null, parcelSlice: [53, 56], daysAgo: 0 },
+    { origin: 'Milano', dest: 'Monza', status: 'planned', dIdx: null, vIdx: null, parcelSlice: [56, 60], daysAgo: 0 },
+  ];
+
   const parcelsData = [];
 
   for (let i = 0; i < 60; i++) {
     const num = String(i + 1).padStart(3, '0');
-    const status = STATUSES[i % STATUSES.length];
+    // Create unassigned stock first. Only the matching waybill can set an outcome.
+    const planned = routeDefs.find(rd => rd.parcelSlice[0] <= i && i < rd.parcelSlice[1]);
     const senderCity = pickCity();
     let recipientCity = pickCity();
     while (recipientCity.city === senderCity.city) recipientCity = pickCity();
 
-    const daysAgo = Math.floor(Math.random() * 30);
+    const daysAgo = (planned?.daysAgo ?? 0) + 1;
     const createdAt = new Date();
     createdAt.setDate(createdAt.getDate() - daysAgo);
     createdAt.setHours(8 + Math.floor(Math.random() * 10), Math.floor(Math.random() * 60), 0, 0);
@@ -444,11 +475,11 @@ async function main() {
       weight,
       dimensions: `${w}x${h}x${d}`,
       quantity: Math.random() > 0.8 ? Math.floor(Math.random() * 4) + 2 : 1,
-      status,
+      status: 'PENDING',
       createdAt,
-      deliveredAt: status === 'DELIVERED' ? new Date(createdAt.getTime() + (1 + Math.random() * 3) * 86400000) : null,
+      deliveredAt: null,
       numeroTracking: generateTracking(),
-      ordineId: `ORD-${2025}${String(i + 1).padStart(5, '0')}`,
+      ordineId: `ORD-${createdAt.getFullYear()}${String(i + 1).padStart(5, '0')}`,
       tipoContenuto: pick(CONTENT_TYPES),
       valoreDichiarato: Math.random() > 0.5 ? +(10 + Math.random() * 500).toFixed(2) : 0,
       corriere,
@@ -488,22 +519,6 @@ async function main() {
   // ──────────────────────────────────────
   //  6. ROUTES & WAYBILLS
   // ──────────────────────────────────────
-  const routeDefs = [
-    { origin: 'Milano', dest: 'Torino', status: 'completed', dIdx: 0, vIdx: 0, parcelSlice: [0, 6], daysAgo: 10 },
-    { origin: 'Milano', dest: 'Roma', status: 'completed', dIdx: 1, vIdx: 1, parcelSlice: [6, 12], daysAgo: 9 },
-    { origin: 'Milano', dest: 'Bologna', status: 'completed', dIdx: 2, vIdx: 2, parcelSlice: [12, 17], daysAgo: 8 },
-    { origin: 'Torino', dest: 'Genova', status: 'completed', dIdx: 3, vIdx: 3, parcelSlice: [17, 22], daysAgo: 7 },
-    { origin: 'Milano', dest: 'Brescia', status: 'completed', dIdx: 0, vIdx: 0, parcelSlice: [22, 27], daysAgo: 6 },
-    { origin: 'Milano', dest: 'Firenze', status: 'completed', dIdx: 4, vIdx: 4, parcelSlice: [27, 32], daysAgo: 5 },
-    { origin: 'Milano', dest: 'Varese', status: 'completed', dIdx: 1, vIdx: 1, parcelSlice: [32, 36], daysAgo: 4 },
-    { origin: 'Milano', dest: 'Napoli', status: 'completed', dIdx: 5, vIdx: 5, parcelSlice: [36, 40], daysAgo: 3 },
-    { origin: 'Milano', dest: 'Verona', status: 'in_transit', dIdx: 2, vIdx: 2, parcelSlice: [40, 45], daysAgo: 1 },
-    { origin: 'Milano', dest: 'Padova', status: 'in_transit', dIdx: 6, vIdx: 6, parcelSlice: [45, 49], daysAgo: 1 },
-    { origin: 'Bologna', dest: 'Bergamo', status: 'assigned', dIdx: 3, vIdx: 3, parcelSlice: [49, 53], daysAgo: 0 },
-    { origin: 'Milano', dest: 'Como', status: 'planned', dIdx: null, vIdx: null, parcelSlice: [53, 56], daysAgo: 0 },
-    { origin: 'Milano', dest: 'Monza', status: 'planned', dIdx: null, vIdx: null, parcelSlice: [56, 60], daysAgo: 0 },
-  ];
-
   const allParcels = await prisma.parcel.findMany({ orderBy: { id: 'asc' }, select: { id: true } });
 
   for (const rd of routeDefs) {
@@ -543,9 +558,16 @@ async function main() {
         data: {
           waybillId: waybill.id,
           status: parcelStatus,
-          ...(parcelStatus === 'DELIVERED' ? { deliveredAt: arrDate } : {}),
+          deliveredAt: parcelStatus === 'DELIVERED' ? arrDate : null,
         },
       });
+      // Keep one return and one failed delivery in the demo for the driver workflow.
+      if (rd === routeDefs[0] || rd === routeDefs[8]) {
+        await prisma.parcel.update({
+          where: { id: parcelIds[0] },
+          data: { status: rd.status === 'completed' ? 'RETURNED' : 'FAILED', deliveredAt: null },
+        });
+      }
     }
   }
   console.log(`✅ ${routeDefs.length} rotte create con waybill e pacchi assegnati`);

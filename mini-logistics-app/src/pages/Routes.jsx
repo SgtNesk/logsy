@@ -5,7 +5,11 @@ import { fetchRoutes, deleteRoute, assignRouteToDriver, updateRoute } from "../u
 import RouteDetailsModal from "../components/RouteDetailsModal";
 import { API_URL } from "../utils/api";
 
+const names = { planned:'Pianificata', assigned:'Assegnata', in_transit:'In transito',
+  completed:'Completata', cancelled:'Annullata' };
+
 export default function Routes() {
+  const admin = localStorage.getItem('userRole') === 'Admin';
   const [routes, setRoutes] = useState([]);
   const [drivers, setDrivers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -13,6 +17,7 @@ export default function Routes() {
   const [selectedRouteId, setSelectedRouteId] = useState(null);
   const [driverId, setDriverId] = useState("");
   const [viewingRoute, setViewingRoute] = useState(null);
+  const [editError, setEditError] = useState("");
   const [editingRoute, setEditingRoute] = useState(null);
   const [editForm, setEditForm] = useState({ origin: "", destination: "", status: "planned" });
 
@@ -27,6 +32,7 @@ export default function Routes() {
 
   const loadRoutes = async () => {
     try {
+      setError("");
       setLoading(true);
       const result = await fetchRoutes({
         search, status: statusFilter, sortBy, sortOrder, page, limit: 20,
@@ -63,7 +69,7 @@ export default function Routes() {
       await deleteRoute(id);
       await loadRoutes();
     } catch (err) {
-      alert("Errore eliminazione rotta");
+      alert(err.message || "Errore eliminazione rotta");
     }
   };
 
@@ -76,11 +82,12 @@ export default function Routes() {
       setSelectedRouteId(null);
       await loadRoutes();
     } catch (err) {
-      alert("Errore assegnazione driver");
+      alert(err.message || "Errore assegnazione driver");
     }
   };
 
   const openEdit = (route) => {
+    setEditError("");
     setEditingRoute(route);
     setEditForm({
       origin: route.origin || "",
@@ -96,7 +103,7 @@ export default function Routes() {
       setEditingRoute(null);
       await loadRoutes();
     } catch (err) {
-      alert("Errore modifica rotta");
+      setEditError(err.message || "Modifica non riuscita");
     }
   };
 
@@ -110,8 +117,8 @@ export default function Routes() {
   }, [search, statusFilter, sortBy, sortOrder, page]);
 
   useEffect(() => {
-    loadDrivers();
-  }, []);
+    if (admin) loadDrivers();
+  }, [admin]);
 
   return (
     <Layout>
@@ -138,11 +145,11 @@ export default function Routes() {
             className="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
           >
             <option value="">Tutti gli stati</option>
-            <option value="planned">🟡 Planned</option>
-            <option value="assigned">🟣 Assigned</option>
-            <option value="in_transit">🔵 In Transit</option>
-            <option value="completed">🟢 Completed</option>
-            <option value="cancelled">⚫ Cancelled</option>
+            <option value="planned">🟡 Pianificata</option>
+            <option value="assigned">🟣 Assegnata</option>
+            <option value="in_transit">🔵 In transito</option>
+            <option value="completed">🟢 Completata</option>
+            <option value="cancelled">⚫ Annullata</option>
           </select>
           <select
             value={sortBy}
@@ -190,7 +197,7 @@ export default function Routes() {
                     route.status === 'in_transit' ? 'bg-blue-100 text-blue-800' :
                     'bg-yellow-100 text-yellow-800'
                   }`}>
-                    {route.status || "pending"}
+                    {names[route.status] || route.status}
                   </span>
                 </td>
                 <td>
@@ -211,13 +218,13 @@ export default function Routes() {
                 </td>
                 <td>{route.waybills?.reduce((acc, w) => acc + w.parcels.length, 0) || 0}</td>
                 <td className="flex gap-2 p-2">
-                  <button
+                  {admin && ['planned','assigned'].includes(route.status) && (<button
                     className="bg-blue-600 text-white px-3 py-1 rounded text-xs"
                     title="Assegna driver"
                     onClick={() => setSelectedRouteId(route.id)}
                   >
                     Assegna
-                  </button>
+                  </button>)}
                   <Link
                     to={`/routes/${route.id}`}
                     className="bg-green-600 text-white px-3 py-1 rounded text-xs text-center hover:bg-green-700"
@@ -230,22 +237,22 @@ export default function Routes() {
                     title="Anteprima rotta"
                     onClick={() => setViewingRoute(route)}
                   >
-                    Preview
+                    Anteprima
                   </button>
-                  <button
+                  {admin && route.status !== 'completed' && (<button
                     className="bg-indigo-600 text-white px-3 py-1 rounded text-xs"
                     title="Modifica rotta"
                     onClick={() => openEdit(route)}
                   >
                     Modifica
-                  </button>
-                  <button
+                  </button>)}
+                  {admin && ['planned','assigned','cancelled'].includes(route.status) && (<button
                     className="bg-red-600 text-white px-3 py-1 rounded text-xs"
                     title="Elimina rotta"
                     onClick={() => handleDelete(route.id)}
                   >
                     Elimina
-                  </button>
+                  </button>)}
                 </td>
               </tr>
             ))}
@@ -357,14 +364,19 @@ export default function Routes() {
                   onChange={(e) => setEditForm((prev) => ({ ...prev, status: e.target.value }))}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                 >
-                  <option value="planned">🟡 Planned</option>
-                  <option value="assigned">🟣 Assigned</option>
-                  <option value="in_transit">🔵 In transit</option>
-                  <option value="completed">🟢 Completed</option>
-                  <option value="cancelled">⚫ Cancelled</option>
+                  {[editingRoute.status, ...({
+                    planned:['cancelled'], assigned:['in_transit','cancelled'],
+                    in_transit:['completed','cancelled'], completed:[], cancelled:['planned']
+                  }[editingRoute.status] || [])].map(status => (
+                    <option key={status} value={status}>
+                      {{planned:'Pianificata', assigned:'Assegnata', in_transit:'In corso',
+                        completed:'Completata', cancelled:'Annullata'}[status] || status}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
+            {editError && <p role="alert" className="mx-6 mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{editError}</p>}
             {/* Footer */}
             <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
               <button className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-200 transition" onClick={() => setEditingRoute(null)}>Annulla</button>

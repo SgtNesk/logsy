@@ -2,12 +2,11 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useParcels } from '../context/ParcelsContext';
 import { fetchAPI } from '../utils/api';
-import { initSocket, getSocket } from '../utils/socket';
 import QrScanner from '../components/QrScanner';
 
 const STATUS_LABELS = {
   PENDING:'In attesa', ASSIGNED:'Assegnato', PICKED_UP:'Ritirato',
-  IN_TRANSIT:'In transito', DELIVERED:'Consegnato', FAILED:'Fallito', RETURNED:'Reso',
+  IN_TRANSIT:'In transito', DELIVERED:'Consegnato', FAILED:'Da rendere', RETURNED:'Reso',
 };
 const STATUS_DOT = {
   PENDING:'bg-yellow-400', ASSIGNED:'bg-violet-400', PICKED_UP:'bg-orange-400',
@@ -19,18 +18,18 @@ const STATUS_PRIORITY = { IN_TRANSIT:0, PICKED_UP:1, ASSIGNED:2, PENDING:3, DELI
 const FILTERS = [
   { key:'all',  label:'Tutte'   },
   { key:'todo', label:'Da fare' },
-  { key:'done', label:'Fatte'   },
+  { key:'done', label:'Chiuse'   },
 ];
 
 function filterParcels(parcels, filter) {
-  const done = ['DELIVERED','RETURNED','FAILED'];
+  const done = ['DELIVERED','RETURNED','ARCHIVED'];
   if (filter === 'todo') return parcels.filter(p => !done.includes(p.status));
   if (filter === 'done') return parcels.filter(p =>  done.includes(p.status));
   return parcels;
 }
 
 export default function DeliveryApp() {
-  const { parcels: rawParcels, loading: ctxLoading, fetchParcels: ctxFetch } = useParcels();
+  const { parcels: rawParcels, loadError, loading: ctxLoading, fetchParcels: ctxFetch } = useParcels();
   const [filter, setFilter]       = useState('todo');
   const [onlineStatus, setOnline] = useState(navigator.onLine);
 
@@ -63,7 +62,6 @@ export default function DeliveryApp() {
   const fetchParcels = useCallback(() => ctxFetch(true), [ctxFetch]);
 
   useEffect(() => {
-    initSocket();
     const onOnline  = () => setOnline(true);
     const onOffline = () => setOnline(false);
     window.addEventListener('online',  onOnline);
@@ -111,15 +109,29 @@ export default function DeliveryApp() {
   };
 
   const visible   = filterParcels(parcels, filter);
-  const completed = parcels.filter(p => p.status === 'DELIVERED').length;
+  const completed = filterParcels(parcels, 'done').length;
   const total     = parcels.length;
-  const todoCount = parcels.filter(p => !['DELIVERED','RETURNED','FAILED'].includes(p.status)).length;
+  const todoCount = parcels.filter(p => !['DELIVERED','RETURNED','ARCHIVED'].includes(p.status)).length;
 
   // Prossima fermata attiva
   const nextParcel = parcels.find(p => ['IN_TRANSIT','PICKED_UP','ASSIGNED'].includes(p.status));
 
-  const activeRoute = parcels.find(p => p.waybill?.route)?.waybill?.route || null;
+  const activeRoute = nextParcel?.waybill?.route || null;
   const needsVehicleScan = activeRoute && !activeRoute.vehicleId;
+
+  if (loadError) return (
+    <main className="min-h-screen bg-slate-50 px-5 pt-24">
+      <h1 className="text-2xl font-bold text-slate-900">Le tue consegne</h1>
+      <div role="alert" className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 p-5 text-amber-950">
+        <h2 className="font-bold">Elenco non aggiornato</h2>
+        <p className="mt-2 text-sm leading-6">Non è stato possibile verificare le tue consegne. Controlla la connessione e riprova prima di chiudere il giro.</p>
+      </div>
+      <button type="button" disabled={loading} onClick={fetchParcels}
+        className="mt-5 w-full rounded-xl bg-blue-700 py-3.5 font-semibold text-white disabled:opacity-60">
+        {loading ? 'Aggiornamento…' : 'Riprova'}
+      </button>
+    </main>
+  );
 
   return (
     <div className="min-h-screen bg-surface-2 pb-safe">
@@ -149,7 +161,7 @@ export default function DeliveryApp() {
       )}
 
       {/* ── Header ──────────────────────────────────────────────────── */}
-      <header className="bg-white px-4 pt-10 pb-4 shadow-sm border-b border-slate-200">
+      <header className="bg-white px-4 pt-16 pb-4 shadow-sm border-b border-slate-200">
         <div className="flex justify-between items-start">
           <div>
             <p className="text-slate-500 text-sm">Ciao, {driverName} 👋</p>
@@ -166,12 +178,12 @@ export default function DeliveryApp() {
         {/* Stats rapido */}
         <div className="mt-3 flex gap-3">
           <div className="flex-1 bg-slate-100 rounded-xl px-3 py-2 text-center">
-            <p className="text-lg font-bold text-yellow-400">{todoCount}</p>
+            <p className="text-lg font-bold text-amber-700">{todoCount}</p>
             <p className="text-[10px] text-slate-500">Da fare</p>
           </div>
           <div className="flex-1 bg-slate-100 rounded-xl px-3 py-2 text-center">
-            <p className="text-lg font-bold text-green-400">{completed}</p>
-            <p className="text-[10px] text-slate-500">Completate</p>
+            <p className="text-lg font-bold text-emerald-700">{completed}</p>
+            <p className="text-[10px] text-slate-500">Chiuse</p>
           </div>
           <div className="flex-1 bg-slate-100 rounded-xl px-3 py-2 text-center">
             <p className="text-lg font-bold text-slate-900">{total}</p>
@@ -260,7 +272,7 @@ export default function DeliveryApp() {
         >
           📷 Scansiona pacco
         </button>
-        <button onClick={fetchParcels} className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-4 py-3 rounded-2xl text-sm">↻</button>
+        <button aria-label="Aggiorna elenco" onClick={fetchParcels} className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-4 py-3 rounded-2xl text-sm">↻</button>
       </div>
 
       {/* ── Filter tabs ─────────────────────────────────────────────── */}
@@ -286,12 +298,12 @@ export default function DeliveryApp() {
           <div className="text-center py-16">
             <p className="text-4xl mb-3">{filter === 'done' ? '🎉' : '📭'}</p>
             <p className="text-slate-400">
-              {filter === 'done' ? 'Nessuna consegna completata ancora' : 'Tutte le consegne completate!'}
+              {!total ? 'Nessuna consegna assegnata' : filter === 'done' ? 'Nessuna consegna chiusa' : 'Non ci sono altre consegne da gestire'}
             </p>
           </div>
         ) : visible.map((parcel, idx) => {
           const isActive = ['IN_TRANSIT','PICKED_UP'].includes(parcel.status);
-          const isDone   = ['DELIVERED','RETURNED','FAILED'].includes(parcel.status);
+          const isDone   = ['DELIVERED','RETURNED','ARCHIVED'].includes(parcel.status);
           return (
             <div
               key={parcel.id}

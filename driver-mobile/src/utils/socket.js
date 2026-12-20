@@ -4,7 +4,8 @@ import { API_URL } from './api';
 let socket = null;
 
 export const initSocket = () => {
-  if (socket?.connected) return socket;
+  if (socket && socket.auth.token === localStorage.getItem('token')) return socket;
+  if (socket) closeSocket();
 
   // Se API_URL è vuoto usa window.location.origin (stesso host, stessa porta)
   const token = localStorage.getItem('token');

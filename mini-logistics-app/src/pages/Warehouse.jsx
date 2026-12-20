@@ -149,7 +149,7 @@ export default function Warehouse() {
   const handleDeleteParcel = async (id) => {
     if (!window.confirm("Eliminare questo pacco?")) return;
     try { await deleteParcel(id); flash("Pacco eliminato ✓"); await fetchParcels(); }
-    catch { setError("Errore eliminazione."); }
+    catch (e) { setError(e.message || "Errore eliminazione."); }
   };
 
   const handleCreateRoute = async () => {
@@ -381,15 +381,15 @@ export default function Warehouse() {
                           <div className="flex gap-1 items-center">
                             <select className="select select-xs select-bordered" value={newStatus} onChange={e => setNewStatus(e.target.value)}>
                               <option value="">—</option>
-                              {STATUS_ORDER.map(s => <option key={s} value={s}>{s}</option>)}
+                              {STATUS_ORDER.filter(s => s !== 'PENDING').map(s => <option key={s} value={s}>{STATUS_CONFIG[s].label}</option>)}
                             </select>
-                            <button disabled={!newStatus || loading} onClick={() => handleChangeStatus(p.id, newStatus)} className="btn btn-xs btn-success">✓</button>
+                            <button disabled={!newStatus || newStatus === p.status || loading} onClick={() => handleChangeStatus(p.id, newStatus)} className="btn btn-xs btn-success">✓</button>
                             <button onClick={() => { setEditingStatusId(null); setNewStatus(""); }} className="btn btn-xs btn-ghost">✕</button>
                           </div>
                         ) : (
                           <div className="flex items-center gap-1.5">
                             <span className={`badge badge-sm ${cfg.badge}`}>{cfg.label}</span>
-                            {isAdmin && <button onClick={() => { setEditingStatusId(p.id); setNewStatus(p.status); }} className="btn btn-xs btn-ghost opacity-30 hover:opacity-100" title="Cambia stato">✏️</button>}
+                            {isAdmin && p.waybillId && !['DELIVERED','RETURNED','ARCHIVED'].includes(p.status) && <button onClick={() => { setEditingStatusId(p.id); setNewStatus(p.status); }} className="btn btn-xs btn-ghost opacity-30 hover:opacity-100" title="Cambia stato">✏️</button>}
                           </div>
                         )}
                       </td>
@@ -414,7 +414,7 @@ export default function Warehouse() {
                           }} className="btn btn-xs btn-ghost">📄</button>
                           {isAdmin && <>
                             <button title="Modifica" onClick={() => setEditingParcel(p)} className="btn btn-xs btn-ghost">✏️</button>
-                            <button title="Elimina" onClick={() => handleDeleteParcel(p.id)} className="btn btn-xs btn-ghost text-red-400 hover:text-red-600">🗑️</button>
+                            {p.status === 'PENDING' && !p.waybillId && !p.deliveredAt && <button title="Elimina" onClick={() => handleDeleteParcel(p.id)} className="btn btn-xs btn-ghost text-red-400 hover:text-red-600">🗑️</button>}
                           </>}
                         </div>
                       </td>

@@ -34,6 +34,9 @@ function AuthShell() {
     setSidebarOpen(false);
   }, [location.pathname]);
 
+  // Parcel screens have their own header and sticky action controls.
+  if (location.pathname.startsWith('/delivery/')) return <Outlet key={location.pathname} />;
+
   const logout = () => {
     ['token', 'userId', 'userRole', 'userName', 'userSurname', 'workStartTime'].forEach(k => localStorage.removeItem(k));
     setSidebarOpen(false);

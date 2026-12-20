@@ -1,4 +1,4 @@
-import { API_URL, getAuthHeaders } from "./api";
+import { fetchWithAuth } from "./api";
 
 // 📥 Ottieni tutte le rotte (con filtri opzionali)
 export async function fetchRoutes(params = {}) {
@@ -10,9 +10,7 @@ export async function fetchRoutes(params = {}) {
   if (params.page) qs.append('page', params.page);
   if (params.limit) qs.append('limit', params.limit);
 
-  const res = await fetch(`${API_URL}/api/routes?${qs}`, {
-    headers: getAuthHeaders()
-  });
+  const res = await fetchWithAuth(`/api/routes?${qs}`);
 
   if (!res.ok) {
     const error = await res.json();
@@ -25,9 +23,8 @@ export async function fetchRoutes(params = {}) {
 
 // 🗑️ Elimina una rotta
 export async function deleteRoute(id) {
-  const res = await fetch(`${API_URL}/api/routes/${id}`, {
+  const res = await fetchWithAuth(`/api/routes/${id}`, {
     method: "DELETE",
-    headers: getAuthHeaders()
   });
 
   if (!res.ok) {
@@ -40,12 +37,8 @@ export async function deleteRoute(id) {
 
 // 🚚 Assegna rotta a driver
 export async function assignRouteToDriver(routeId, driverId) {
-  const res = await fetch(`${API_URL}/api/routes/${routeId}/assign`, {
+  const res = await fetchWithAuth(`/api/routes/${routeId}/assign`, {
     method: "PATCH",
-    headers: {
-      ...getAuthHeaders(),
-      "Content-Type": "application/json"
-    },
     body: JSON.stringify({ driverId })
   });
 
@@ -59,12 +52,8 @@ export async function assignRouteToDriver(routeId, driverId) {
 
 // ✏️ Modifica una rotta
 export async function updateRoute(routeId, data) {
-  const res = await fetch(`${API_URL}/api/routes/${routeId}`, {
+  const res = await fetchWithAuth(`/api/routes/${routeId}`, {
     method: "PATCH",
-    headers: {
-      ...getAuthHeaders(),
-      "Content-Type": "application/json"
-    },
     body: JSON.stringify(data)
   });
 
@@ -78,12 +67,8 @@ export async function updateRoute(routeId, data) {
 
 // ✅ Completa una rotta
 export async function completeRoute(routeId) {
-  const res = await fetch(`${API_URL}/api/routes/${routeId}`, {
+  const res = await fetchWithAuth(`/api/routes/${routeId}`, {
     method: "PATCH",
-    headers: {
-      ...getAuthHeaders(),
-      "Content-Type": "application/json"
-    },
     body: JSON.stringify({ status: "completed" })
   });
 

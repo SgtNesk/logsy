@@ -39,6 +39,8 @@ export const fetchAPI = async (endpoint, options = {}) => {
     ...options.headers
   };
 
+  if (options.body instanceof FormData) delete headers['Content-Type'];
+
   // Auto-attach CSRF for mutating requests
   if (MUTATING.has(method) && !headers['X-CSRF-Token']) {
     headers['X-CSRF-Token'] = await getCsrf();
@@ -47,7 +49,8 @@ export const fetchAPI = async (endpoint, options = {}) => {
   const response = await fetch(url, { ...options, headers, credentials: 'include' });
 
   // 403 may mean CSRF expired → refresh and retry once
-  if (response.status === 403 && MUTATING.has(method)) {
+  if (response.status === 403 && MUTATING.has(method) &&
+    (await response.clone().json().catch(() => ({}))).error === 'CSRF token validation failed') {
     const newCsrf = await refreshCsrf();
     headers['X-CSRF-Token'] = newCsrf;
     const retry = await fetch(url, { ...options, headers, credentials: 'include' });

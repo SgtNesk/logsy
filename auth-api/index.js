@@ -7,9 +7,11 @@ const { createServer } = require('http');
 const { Server } = require('socket.io');
 const { authenticateToken } = require('./middleware/auth');
 const { requestLogger, logger } = require('./middleware/logger');
-const { initRedis, cacheMiddleware } = require('./middleware/cache');
+const { initRedis } = require('./middleware/cache');
 const rateLimiters = require('./middleware/rateLimiters');
 const cookieParser = require('cookie-parser');
+const {ParcelStatus} = require('@prisma/client');
+const routeWorkflow = require('./services/routeWorkflow');
 
 // Import rotte
 const authRoutes = require('./routes/auth');
@@ -132,22 +134,29 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // Request logging
 app.use(requestLogger);
 
+// Authentication is performed inside each router. Do not cache private
+// responses before the caller and their permissions have been established.
+app.use('/api', (_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
+
 // Mount routes
 app.use('/api/auth', rateLimiters.api, authRoutes);
 app.use('/api/users', rateLimiters.api, userRoutes);
-app.use('/api/vehicles', rateLimiters.api, cacheMiddleware(300), vehicleRoutes);
+app.use('/api/vehicles', rateLimiters.api, vehicleRoutes);
 app.use('/api/vehicle-docs', rateLimiters.fileUpload, vehicleDocRoutes);
-app.use('/api/employees', rateLimiters.api, cacheMiddleware(300), employeeRoutes);
+app.use('/api/employees', rateLimiters.api, employeeRoutes);
 app.use('/api/employee-docs', rateLimiters.fileUpload, employeeDocRoutes);
-app.use('/api/parcels', rateLimiters.api, cacheMiddleware(300), parcelsRoute);
-app.use('/api/routes', rateLimiters.api, cacheMiddleware(300), routeRoutes);
-app.use('/api/dashboard', rateLimiters.api, cacheMiddleware(600), dashboardRoutes);
-app.use('/api/refuels', rateLimiters.api, cacheMiddleware(300), refuelsRoutes);
-app.use('/api/maintenance', rateLimiters.api, cacheMiddleware(300), maintenanceRoutes);
-app.use('/api/fines', rateLimiters.api, cacheMiddleware(300), finesRoutes);
-app.use('/api/archive', rateLimiters.api, cacheMiddleware(600), archiveRoutes);
+app.use('/api/parcels', rateLimiters.api, parcelsRoute);
+app.use('/api/routes', rateLimiters.api, routeRoutes);
+app.use('/api/dashboard', rateLimiters.api, dashboardRoutes);
+app.use('/api/refuels', rateLimiters.api, refuelsRoutes);
+app.use('/api/maintenance', rateLimiters.api, maintenanceRoutes);
+app.use('/api/fines', rateLimiters.api, finesRoutes);
+app.use('/api/archive', rateLimiters.api, archiveRoutes);
 app.use('/api/notifications', rateLimiters.api, notificationsRoutes);
-app.use('/api/reports', rateLimiters.api, cacheMiddleware(300), reportsRoutes);
+app.use('/api/reports', rateLimiters.api, reportsRoutes);
 app.use('/api/audit', rateLimiters.api, auditRoutes);
 app.use('/api/doc-expiry', rateLimiters.api, docExpiryRoutes);
 app.use('/api/shipments', rateLimiters.api, shipmentsRoutes);
@@ -184,19 +193,20 @@ app.get('/api/me', authenticateToken, async (req, res) => {
 // Parcels reach drivers through: Parcel → Waybill → Route → driver
 app.get('/api/my-deliveries', authenticateToken, async (req, res) => {
   try {
-    const page = Math.max(1, parseInt(req.query.page) || 1);
-    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 50));
+    const {page,limit} = routeWorkflow.paging(req.query, 50, 100);
     const skip = (page - 1) * limit;
 
     // Filter by status if requested (e.g. active=true shows only non-delivered)
     const { status, active } = req.query;
     const where = {
-      waybill: { route: { driverId: req.user.id } }
+      waybill: { route: { driverId:req.user.id, status:{not:'cancelled'} } }
     };
     if (status) {
+      if (!Object.values(ParcelStatus).includes(status))
+        return res.status(400).json({error:'Stato pacco non valido'});
       where.status = status;
     } else if (active === 'true') {
-      where.status = { notIn: ['DELIVERED', 'ARCHIVED', 'RETURNED', 'FAILED'] };
+      where.status = { notIn: ['DELIVERED', 'ARCHIVED', 'RETURNED'] };
     }
 
     const [parcels, total] = await prisma.$transaction([
@@ -246,6 +256,7 @@ app.get('/api/my-deliveries', authenticateToken, async (req, res) => {
       }))
     });
   } catch (err) {
+    if (routeWorkflow.respond(res,err)) return;
     logger.error("Errore in /api/my-deliveries", { error: err.message, stack: err.stack });
     res.status(500).json({ error: 'Errore interno al server' });
   }
@@ -311,6 +322,7 @@ io.use((socket, next) => {
   }
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (decoded.preAuth || !decoded.role) return next(new Error('Authentication incomplete'));
     socket.user = decoded;
     next();
   } catch (err) {
@@ -326,11 +338,10 @@ io.on('connection', (socket) => {
 
   // Auto-join personal room based on verified JWT identity
   socket.join(`user:${userId}`);
-  socket.join('fleet');
-
-  // Compatibility event: joining a room must not allow clients to broadcast fleet data.
+  const fleetUser = ['admin','dispatcher','warehouse manager'].includes(socket.user.role?.toLowerCase());
+  if (fleetUser) socket.join('fleet');
   socket.on('joinFleet', () => {
-    socket.join('fleet');
+    if (fleetUser) socket.join('fleet');
   });
 
   // WebSocket is a notification channel, never the source of truth for shipment state.

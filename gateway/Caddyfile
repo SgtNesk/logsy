@@ -6,6 +6,10 @@
 logsy.it {
 	encode gzip zstd
 
+	handle /health {
+		reverse_proxy auth_api:3000
+	}
+
 	# ── API ──
 	handle /api/* {
 		reverse_proxy auth_api:3000

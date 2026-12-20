@@ -15,6 +15,9 @@ function authenticateToken(req, res, next) {
       logger.error("Token verification error", { error: err.message });
       return res.status(403).json({ message: 'Token non valido' });
     }
+    if (user.preAuth || !user.role) {
+      return res.status(401).json({message: 'Completa il login per continuare'});
+    }
     req.user = user;
     logger.info("Token verified for user", { email: user.email, role: user.role });
     next();

@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { fetchAPI, getAuthHeaders, API_URL, getCsrf } from '../utils/api';
-import { emitParcelUpdate } from '../utils/socket';
+import { fetchAPI } from '../utils/api';
 import { useParcels } from '../context/ParcelsContext';
 import BackHeader from '../components/BackHeader';
 
@@ -24,12 +23,12 @@ function SwipeConfirm({ onConfirm, label = 'Scorri per confermare →', disabled
   const startX    = useRef(0);
   const isDragging = useRef(false);
   const [progress, setProgress] = useState(0);
-  const [confirmed, setConfirmed] = useState(false);
+  const pending = useRef(false);
 
   const reset = () => { setProgress(0); isDragging.current = false; };
 
   const onStart = (clientX) => {
-    if (disabled || confirmed) return;
+    if (disabled || pending.current) return;
     isDragging.current = true;
     startX.current = clientX;
   };
@@ -41,15 +40,16 @@ function SwipeConfirm({ onConfirm, label = 'Scorri per confermare →', disabled
     const dx = Math.max(0, Math.min(clientX - startX.current, maxW));
     setProgress(dx / maxW);
   };
-  const onEnd = () => {
-    if (!isDragging.current) return;
+  const onEnd = async () => {
+    if (!isDragging.current || pending.current) return;
+    if (progress < 0.85 || disabled) return reset();
     isDragging.current = false;
-    if (progress >= 0.85) {
-      setConfirmed(true);
-      setProgress(1);
-      onConfirm();
-    } else {
-      setProgress(0);
+    pending.current = true;
+    try {
+      await onConfirm();
+    } finally {
+      pending.current = false;
+      reset();
     }
   };
 
@@ -57,15 +57,15 @@ function SwipeConfirm({ onConfirm, label = 'Scorri per confermare →', disabled
     <div
       ref={trackRef}
       className={`relative h-14 rounded-2xl overflow-hidden select-none ${
-        disabled ? 'bg-slate-700 opacity-40 cursor-not-allowed' : 'bg-surface-3 cursor-pointer'
+        disabled ? 'bg-slate-200 opacity-70 cursor-not-allowed' : 'bg-blue-100 cursor-pointer'
       }`}
       onMouseDown={e => onStart(e.clientX)}
       onMouseMove={e => onMove(e.clientX)}
       onMouseUp={onEnd}
-      onMouseLeave={onEnd}
+      onMouseLeave={reset}
       onTouchStart={e => onStart(e.touches[0].clientX)}
-      onTouchMove={e => { e.preventDefault(); onMove(e.touches[0].clientX); }}
-      onTouchEnd={onEnd}
+      onTouchMove={e => onMove(e.touches[0].clientX)}
+      onTouchEnd={onEnd} onTouchCancel={reset} style={{touchAction:"pan-y"}}
     >
       {/* Fill */}
       <div
@@ -73,10 +73,10 @@ function SwipeConfirm({ onConfirm, label = 'Scorri per confermare →', disabled
         style={{ width: `${progress * 100}%` }}
       />
       {/* Label */}
-      <p className={`absolute inset-0 flex items-center justify-center text-sm font-bold transition-opacity ${
-        progress > 0.4 ? 'text-white' : 'text-slate-400'
+      <p className={`absolute inset-0 flex items-center justify-center text-xs pl-14 pr-2 text-center font-bold transition-opacity ${
+        progress > 0.4 ? 'text-white' : 'text-slate-700'
       }`}>
-        {confirmed ? '✅ Confermato!' : label}
+        {label}
       </p>
       {/* Thumb */}
       <div
@@ -84,7 +84,7 @@ function SwipeConfirm({ onConfirm, label = 'Scorri per confermare →', disabled
         className="absolute top-1 bottom-1 w-12 bg-white rounded-xl shadow-lg flex items-center justify-center text-slate-800 text-xl font-bold transition-none"
         style={{ left: `${4 + progress * (trackRef.current ? (trackRef.current.offsetWidth - 64) : 200)}px` }}
       >
-        {confirmed ? '✓' : '›'}
+        ›
       </div>
     </div>
   );
@@ -93,9 +93,13 @@ function SwipeConfirm({ onConfirm, label = 'Scorri per confermare →', disabled
 // ── Main component ────────────────────────────────────────────────────────
 export default function DeliveryStatus() {
   const { id } = useParams();
+  return <ParcelScreen key={id} id={id} />;
+}
+
+function ParcelScreen({id}) {
   const navigate = useNavigate();
 
-  const { parcels: allParcels, fetchParcels: ctxFetch } = useParcels();
+  const { parcels: allParcels, fetchParcels: ctxFetch, loading: refreshing, loadError } = useParcels();
 
   const [parcel, setParcel]     = useState(null);
   const [location, setLocation] = useState(null);
@@ -140,22 +144,38 @@ export default function DeliveryStatus() {
     );
   };
 
-  const advanceStatus = async (newStatus) => {
-    setLoading(true); setError('');
+  const save = async (target, form) => {
+    if (loading) return;
+    setLoading(true);
+    setError('');
     try {
-      const r = await fetchAPI(`/api/parcels/${id}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status: newStatus }),
+      const endpoint = '/api/parcels/' + id + (form ? '/mark-delivered' : '/status');
+      const response = await fetchAPI(endpoint, {
+        method: form ? 'PUT' : 'PATCH',
+        body: form || JSON.stringify({ status: target, note: notes.trim() || undefined }),
       });
-      if (!r.ok) { const d = await r.json(); throw new Error(d.error || 'Errore'); }
-      await fetchParcel();
-      emitParcelUpdate(id, newStatus, location);
-    } catch (e) { setError(e.message); }
-    setLoading(false);
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || result.message || 'Salvataggio non riuscito.');
+      const saved = form ? result.parcel : result;
+      if (saved?.status !== target || String(saved.id) !== String(id)) {
+        throw new Error('Esito non verificato. Ricarica il pacco.');
+      }
+      setParcel(previous => ({...previous, ...saved}));
+      void ctxFetch(true);
+      if (['DELIVERED','FAILED','RETURNED'].includes(target)) {
+        setStatusOverride(target);
+        setStep('done');
+      }
+    } catch (e) {
+      setError(e instanceof TypeError ? 'Connessione interrotta. Verifica lo stato prima di riprovare.' : e.message);
+    } finally { setLoading(false); }
   };
 
   // Next undelivered parcel
-  const nextParcel = allParcels
+  const currentList = !refreshing && !loadError && allParcels.some(p =>
+    String(p.id) === String(id) && p.status === statusOverride);
+  const returnsDue = allParcels.filter(p => p.status === 'FAILED').length;
+  const nextParcel = currentList && allParcels
     .filter(p => String(p.id) !== String(id) && !['DELIVERED','RETURNED','FAILED'].includes(p.status))
     .sort((a, b) => (a.routeOrder ?? 99) - (b.routeOrder ?? 99))[0] || null;
 
@@ -194,51 +214,17 @@ export default function DeliveryStatus() {
   };
 
   const submitDelivery = async () => {
-    if (!hasSig || !photo) { setError('Firma e foto obbligatorie.'); return; }
-    setLoading(true); setError('');
+    if (!hasSig || !photoFile || !canvasRef.current) return setError('Firma e foto obbligatorie.');
     try {
-      const sigBlob = await new Promise(resolve => canvasRef.current.toBlob(resolve, 'image/png'));
+      const signature = await new Promise(resolve => canvasRef.current.toBlob(resolve, 'image/png'));
+      if (!signature) throw new Error('Firma non acquisita. Riprova.');
       const form = new FormData();
       form.append('photo', photoFile, photoFile.name);
-      form.append('signature', sigBlob, 'signature.png');
-      if (notes)    form.append('notes', notes);
+      form.append('signature', signature, 'signature.png');
+      if (notes) form.append('notes', notes);
       if (location) form.append('location', JSON.stringify(location));
-
-      const token = localStorage.getItem('token');
-      const csrf = await getCsrf();
-      const r = await fetch(`${API_URL}/api/parcels/${id}/mark-delivered`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}`, 'X-CSRF-Token': csrf },
-        credentials: 'include',
-        body: form,
-      });
-      if (r.status === 401) { localStorage.removeItem('token'); window.location.href = '/login'; return; }
-      if (r.status === 403) {
-        // CSRF expired — retry once
-        const { refreshCsrf } = await import('../utils/api.js');
-        const newCsrf = await refreshCsrf();
-        const retry = await fetch(`${API_URL}/api/parcels/${id}/mark-delivered`, {
-          method: 'PUT',
-          headers: { Authorization: `Bearer ${token}`, 'X-CSRF-Token': newCsrf },
-          credentials: 'include',
-          body: form,
-        });
-        if (retry.status === 401) { localStorage.removeItem('token'); window.location.href = '/login'; return; }
-        if (!retry.ok) { const d = await retry.json(); throw new Error(d.error || 'Errore'); }
-        emitParcelUpdate(id, 'DELIVERED', location);
-        setStep('done');
-        return;
-      }
-      if (!r.ok) { const d = await r.json(); throw new Error(d.error || 'Errore'); }
-      emitParcelUpdate(id, 'DELIVERED', location);
-      setStep('done');
+      await save('DELIVERED', form);
     } catch (e) { setError(e.message); }
-    setLoading(false);
-  };
-
-  const submitStatusOverride = async () => {
-    await advanceStatus(statusOverride);
-    setStep('done');
   };
 
   // ─── STEP: DONE ────────────────────────────────────────────────────────
@@ -247,7 +233,8 @@ export default function DeliveryStatus() {
       <div className="text-center animate-fade-in">
         <div className="text-7xl mb-4">✅</div>
         <h2 className="text-2xl font-bold text-slate-900 mb-2">
-          {statusOverride === 'DELIVERED' ? 'Consegnato!' : STATUS_LABELS[statusOverride] || 'Aggiornato!'}
+          {statusOverride === 'DELIVERED' ? 'Consegna registrata' :
+            statusOverride === 'FAILED' ? 'Mancata consegna registrata' : 'Reso registrato'}
         </h2>
         <p className="text-slate-500 mb-8">#{parcel?.code}</p>
       </div>
@@ -278,9 +265,20 @@ export default function DeliveryStatus() {
         </div>
       ) : (
         <div className="w-full max-w-sm space-y-3 text-center">
-          <div className="bg-green-50 border border-green-200 rounded-2xl p-5">
-            <div className="text-3xl mb-2">🎉</div>
-            <p className="font-bold text-green-700">Tutte le consegne completate!</p>
+          <div role="status" className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-800">
+            {refreshing ? 'Aggiornamento elenco…' : !currentList ? (
+              <p>Riapri l’elenco per verificare le altre fermate.</p>
+            ) : returnsDue ? (
+              <p className="font-semibold text-amber-900">Pacchi da rendere al magazzino: {returnsDue}</p>
+            ) : (
+              <>
+                <p className="font-bold">Riepilogo delle tue consegne</p>
+                <div className="mt-3 flex justify-around">
+                  <span>Consegnati: {allParcels.filter(p => p.status === 'DELIVERED').length}</span>
+                  <span>Resi: {allParcels.filter(p => p.status === 'RETURNED').length}</span>
+                </div>
+              </>
+            )}
           </div>
           <button onClick={() => navigate('/')} className="w-full py-4 bg-white border border-slate-200 text-slate-800 font-semibold rounded-2xl">
             ← Torna alla lista
@@ -313,7 +311,7 @@ export default function DeliveryStatus() {
     <div className="min-h-screen bg-surface-2">
       <header className="bg-white px-4 pt-10 pb-4 flex items-center gap-3 shadow-sm border-b border-slate-200">
         <button onClick={() => setStep('detail')} className="text-2xl text-slate-600">←</button>
-        <h1 className="font-bold text-slate-900">Doublecheck pacco</h1>
+        <h1 className="font-bold text-slate-900">Verifica pacco</h1>
         <span className="ml-auto text-xs text-slate-500">#{parcel.code}</span>
       </header>
 
@@ -391,7 +389,11 @@ export default function DeliveryStatus() {
 
       <div className="px-4 py-5 space-y-4">
         {error && (
-          <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-700 text-sm">{error}</div>
+          <div role="alert" className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-800 text-sm">
+            <strong className="block mb-1">Esito non confermato</strong>{error}
+            <button type="button" onClick={() => {setError(''); setStep('detail'); fetchParcel();}}
+              className="mt-2 block font-semibold underline">Ricarica il pacco</button>
+          </div>
         )}
 
         {/* Destinatario recap */}
@@ -406,17 +408,16 @@ export default function DeliveryStatus() {
 
         {/* Status selector */}
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <h3 className="font-bold text-slate-900 mb-3">📋 Imposta stato</h3>
+          <h3 className="font-bold text-slate-900 mb-3">Esito della consegna</h3>
           <div className="grid grid-cols-2 gap-2">
             {[
               { s:'DELIVERED', label:'✅ Consegnato',  color:'border-green-500 bg-green-50 text-green-700' },
-              { s:'FAILED',    label:'❌ Fallito',      color:'border-red-500   bg-red-50   text-red-700'   },
-              { s:'RETURNED',  label:'↩️ Reso',         color:'border-gray-400  bg-gray-100  text-gray-700'  },
-              { s:'IN_TRANSIT',label:'🚗 In transito',  color:'border-blue-500  bg-blue-50  text-blue-700'  },
+              { s:'FAILED',    label:'Non consegnato',      color:'border-red-500   bg-red-50   text-red-700'   },
             ].map(({ s, label, color }) => (
               <button
                 key={s}
-                onClick={() => setStatusOverride(s)}
+                disabled={loading} aria-pressed={statusOverride === s}
+                onClick={() => { if (s !== statusOverride) { setHasSig(false); setStatusOverride(s); setError(''); } }}
                 className={`py-3 rounded-xl border-2 font-semibold text-sm transition-all ${
                   statusOverride === s ? color : 'border-slate-200 bg-slate-100 text-slate-600'
                 }`}
@@ -477,12 +478,9 @@ export default function DeliveryStatus() {
 
         {/* Swipe confirm */}
         <SwipeConfirm
-          disabled={statusOverride === 'DELIVERED' && (!photo || !hasSig)}
-          label={loading ? '⏳ Invio…' : `Scorri per confermare — ${statusOverride === 'DELIVERED' ? 'Consegnato' : STATUS_LABELS[statusOverride]} →`}
-          onConfirm={() => {
-            if (statusOverride === 'DELIVERED') submitDelivery();
-            else submitStatusOverride();
-          }}
+          disabled={loading || (statusOverride === 'DELIVERED' && (!photo || !hasSig))}
+          label={loading ? 'Invio…' : 'Scorri per confermare'}
+          onConfirm={() => statusOverride === 'DELIVERED' ? submitDelivery() : save('FAILED')}
         />
         {statusOverride === 'DELIVERED' && (!photo || !hasSig) && (
           <p className="text-center text-xs text-slate-500">
@@ -581,13 +579,18 @@ export default function DeliveryStatus() {
       </div>
 
       {/* ── Sticky CTA ──────────────────────────────────────────────────── */}
-      {!['DELIVERED','RETURNED','FAILED'].includes(parcel.status) && (
+      {['ASSIGNED','PICKED_UP','IN_TRANSIT','FAILED'].includes(parcel.status) && (
         <div className="fixed bottom-0 left-0 right-0 p-4 space-y-2 bg-slate-50/95 backdrop-blur border-t border-slate-200">
+          {parcel.status === 'FAILED' && (
+            <button disabled={loading} onClick={() => {
+              if (window.confirm('Il pacco è stato restituito al magazzino?')) save('RETURNED');
+            }} className="w-full rounded-2xl bg-slate-900 py-4 text-white font-semibold">Registra reso</button>
+          )}
           {/* Step intermedi: ASSIGNED → PICKED_UP → IN_TRANSIT */}
           {parcel.status === 'ASSIGNED' && (
             <button
               disabled={loading}
-              onClick={() => advanceStatus('PICKED_UP')}
+              onClick={() => save('PICKED_UP')}
               className="w-full py-4 rounded-2xl font-bold text-lg text-white bg-gradient-to-r from-violet-600 to-violet-700 disabled:from-slate-300 disabled:to-slate-300 transition-all shadow-xl"
             >
               {loading ? '⏳…' : '📦 Confermo ritiro dal magazzino'}
@@ -596,7 +599,7 @@ export default function DeliveryStatus() {
           {parcel.status === 'PICKED_UP' && (
             <button
               disabled={loading}
-              onClick={() => advanceStatus('IN_TRANSIT')}
+              onClick={() => save('IN_TRANSIT')}
               className="w-full py-4 rounded-2xl font-bold text-lg text-white bg-gradient-to-r from-orange-500 to-orange-600 disabled:from-slate-300 disabled:to-slate-300 transition-all shadow-xl"
             >
               {loading ? '⏳…' : '🚗 Inizia consegna'}
